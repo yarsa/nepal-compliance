@@ -2,9 +2,13 @@ name: CI Test Runner
 
 on:
   push:
-    branches: ["master", "staging"]
+    branches: ["master", "develop", "version-16"]
+    paths-ignore:
+      - "**/*.md"
   pull_request:
-    branches: ["master", "staging", "develop"]
+    branches: ["master", "develop", "version-16"]
+    paths-ignore:
+      - "**/*.md"
 
 # Stop the older run when a new commit is pushed to the same branch.
 concurrency:
@@ -46,7 +50,7 @@ jobs:
           fi
 
   tests:
-    name: Frappe Tests (v15)
+    name: Frappe Tests (v16)
     needs: changes
     # A skipped job counts as passed, so docs-only PRs can still merge.
     if: needs.changes.outputs.code == 'true'
@@ -58,10 +62,10 @@ jobs:
         shell: bash
 
     env:
-      # Same versions as the Docker build.
-      FRAPPE_BRANCH: version-15
-      ERPNEXT_BRANCH: version-15
-      HRMS_BRANCH: version-15
+      # match versions used by Docker build
+      FRAPPE_BRANCH: version-16
+      ERPNEXT_BRANCH: version-16
+      HRMS_BRANCH: version-16
       TZ: Asia/Kathmandu
 
     services:
@@ -107,12 +111,13 @@ jobs:
         id: python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          # Frappe v16 needs Python 3.14+ and Node 24+
+          python-version: "3.14"
 
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "18"
+          node-version: "24"
 
       - name: Cache pip
         uses: actions/cache@v6
