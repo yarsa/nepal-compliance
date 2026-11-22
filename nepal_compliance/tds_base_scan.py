@@ -6,10 +6,9 @@ from frappe.utils import cint, flt, getdate
 from frappe.utils.background_jobs import enqueue
 
 from nepal_compliance.utils import (
-    category_calculates_tds_on_taxable_amount,
     get_configured_vat_accounts,
-    get_purchase_taxable_tds_base,
-    get_purchase_tds_category,
+    get_purchase_item_tds_bases,
+    get_taxable_amount_tds_categories,
     tax_row_amount,
 )
 
@@ -57,13 +56,7 @@ def _iter_rows(from_date, to_date):
         rows = frappe.get_all(
             "Purchase Invoice",
             filters=_filters(from_date, to_date),
-            fields=[
-                "name",
-                "company",
-                "posting_date",
-                "tax_withholding_net_total",
-                "base_tax_withholding_net_total",
-            ],
+            fields=["name", "company", "posting_date"],
             order_by="posting_date, name",
             limit_start=start,
             limit_page_length=BATCH_SIZE,
@@ -96,8 +89,29 @@ def _wrong_historical_vat_ledger(doc):
     return None
 
 
-def _precision(doc, fieldname):
-    return doc.precision(fieldname) if hasattr(doc, "precision") else 2
+def _own_withholding_entries(doc, category):
+    """Tax Withholding Entries that record this invoice's own base for a category.
+
+    ERPNext 16 keeps the withholding base as the entry's taxable_amount, in
+    company currency. Entries for other documents (an older invoice caught up
+    here) are not this invoice's base.
+    """
+    return [
+        entry
+        for entry in doc.get("tax_withholding_entries") or []
+        if entry.taxable_doctype == doc.doctype
+        and entry.taxable_name == doc.name
+        and entry.tax_withholding_category == category
+    ]
+
+
+def _exception(row, reason):
+    return {
+        "name": row.name,
+        "company": row.company,
+        "posting_date": str(row.posting_date),
+        "reason": reason,
+    }
 
 
 def _audit_row(row):
@@ -105,8 +119,8 @@ def _audit_row(row):
         return "denied", None, None
 
     doc = frappe.get_doc("Purchase Invoice", row.name)
-    category = get_purchase_tds_category(doc)
-    if not category_calculates_tds_on_taxable_amount(category):
+    categories = get_taxable_amount_tds_categories(doc)
+    if not categories:
         return "option_off", None, doc
 
     wrong_account = _wrong_historical_vat_ledger(doc)
@@ -122,32 +136,47 @@ def _audit_row(row):
             doc,
         )
 
-    taxable, reason = get_purchase_taxable_tds_base(
-        doc, throw_on_unavailable=False
-    )
+    bases, reason = get_purchase_item_tds_bases(doc, throw_on_unavailable=False)
     if reason:
-        return (
-            "unavailable",
-            {
-                "name": row.name,
-                "company": row.company,
-                "posting_date": str(row.posting_date),
-                "reason": reason,
-            },
-            doc,
-        )
+        return "unavailable", _exception(row, reason), doc
 
-    corrected = flt(taxable, _precision(doc, "tax_withholding_net_total"))
-    corrected_base = flt(
-        taxable * flt(doc.get("conversion_rate") or 1),
-        _precision(doc, "base_tax_withholding_net_total"),
-    )
-    old = flt(row.tax_withholding_net_total, _precision(doc, "tax_withholding_net_total"))
-    old_base = flt(
-        row.base_tax_withholding_net_total,
-        _precision(doc, "base_tax_withholding_net_total"),
-    )
-    if old == corrected and old_base == corrected_base:
+    precision = doc.precision("taxable_amount", "tax_withholding_entries")
+    conversion_rate = flt(doc.get("conversion_rate") or 1)
+    expected = dict.fromkeys(categories, 0.0)
+    for item, base in zip(doc.get("items") or [], bases, strict=True):
+        category = item.get("tax_withholding_category")
+        if category in expected and cint(item.get("apply_tds")):
+            expected[category] += base * conversion_rate
+
+    changes = []
+    for category in categories:
+        entries = _own_withholding_entries(doc, category)
+        if len(entries) != 1:
+            # A base split over several entries (threshold or lower deduction
+            # certificate) cannot be reassigned without an accounting decision.
+            return (
+                "unavailable",
+                _exception(
+                    row,
+                    _("{0} Tax Withholding Entries record the base for {1}; exactly one is expected.").format(
+                        len(entries), category
+                    ),
+                ),
+                doc,
+            )
+        old = flt(entries[0].taxable_amount, precision)
+        corrected = flt(expected[category], precision)
+        if old != corrected:
+            changes.append(
+                {
+                    "entry": entries[0].name,
+                    "tax_withholding_category": category,
+                    "old_taxable_amount": old,
+                    "new_taxable_amount": corrected,
+                }
+            )
+
+    if not changes:
         return "unchanged", None, doc
 
     return (
@@ -156,10 +185,7 @@ def _audit_row(row):
             "name": row.name,
             "company": row.company,
             "posting_date": str(row.posting_date),
-            "old_tax_withholding_net_total": old,
-            "new_tax_withholding_net_total": corrected,
-            "old_base_tax_withholding_net_total": old_base,
-            "new_base_tax_withholding_net_total": corrected_base,
+            "entries": changes,
         },
         doc,
     )
@@ -218,27 +244,28 @@ def _apply(from_date, to_date):
                 result[status] += 1
                 frappe.db.release_savepoint(savepoint)
                 continue
-            frappe.db.set_value(
-                "Purchase Invoice",
-                row.name,
-                {
-                    "tax_withholding_net_total": detail["new_tax_withholding_net_total"],
-                    "base_tax_withholding_net_total": detail[
-                        "new_base_tax_withholding_net_total"
-                    ],
-                },
-                update_modified=False,
-            )
+            for change in detail["entries"]:
+                frappe.db.set_value(
+                    "Tax Withholding Entry",
+                    change["entry"],
+                    "taxable_amount",
+                    change["new_taxable_amount"],
+                    update_modified=False,
+                )
             doc.add_comment(
                 "Comment",
                 _(
-                    "Nepal Compliance TDS-base backfill: transaction base {0} → {1}; "
-                    "company-currency base {2} → {3}. Historical TDS tax, VAT rows, and GL entries were not changed."
+                    "Nepal Compliance TDS-base backfill: {0}. "
+                    "Historical TDS tax, VAT rows, and GL entries were not changed."
                 ).format(
-                    detail["old_tax_withholding_net_total"],
-                    detail["new_tax_withholding_net_total"],
-                    detail["old_base_tax_withholding_net_total"],
-                    detail["new_base_tax_withholding_net_total"],
+                    "; ".join(
+                        _("{0} taxable amount {1} → {2}").format(
+                            change["tax_withholding_category"],
+                            change["old_taxable_amount"],
+                            change["new_taxable_amount"],
+                        )
+                        for change in detail["entries"]
+                    )
                 ),
             )
         except Exception:

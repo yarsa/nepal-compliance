@@ -1,15 +1,17 @@
+import frappe
 from erpnext.assets.doctype.asset_depreciation_schedule.asset_depreciation_schedule import (
     AssetDepreciationSchedule,
-    _get_pro_rata_amt,
 )
 from frappe.utils import (
     add_days,
     add_months,
     cint,
+    date_diff,
     flt,
     get_last_day,
     getdate,
     is_last_day_of_the_month,
+    month_diff,
 )
 
 from nepal_compliance.nepali_date_utils.bs_periods import (
@@ -19,6 +21,28 @@ from nepal_compliance.nepali_date_utils.bs_periods import (
     next_fiscal_period_end,
 )
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
+
+
+def get_total_days(date, frequency):
+    """Days in the depreciation period that ends on date (ERPNext's own rule)."""
+    period_start_date = add_months(date, cint(frequency) * -1)
+    if is_last_day_of_the_month(date):
+        period_start_date = get_last_day(period_start_date)
+    return date_diff(date, period_start_date)
+
+
+def _get_pro_rata_amt(row, depreciation_amount, from_date, to_date):
+    """Share of one period's depreciation for from_date..to_date, as (amount, days, months).
+
+    ERPNext 16 moved this onto the schedule controller, where it reads the
+    amount and finance book row from the document being built. The BS
+    recalculation works on rows after ERPNext is done, so it keeps this
+    stateless form with the same arithmetic.
+    """
+    days = date_diff(to_date, from_date) + 1
+    months = month_diff(to_date, from_date)
+    total_days = get_total_days(to_date, row.frequency_of_depreciation)
+    return (depreciation_amount * flt(days)) / flt(total_days), days, months
 
 
 def bs_aligned_depreciation_start(available_for_use_date, depreciation_start_date, frequency):
@@ -116,38 +140,44 @@ def _finance_book_total_depreciations(schedule_doc, asset_doc=None):
 class CustomAssetDepreciationSchedule(AssetDepreciationSchedule):
     """Snap ERPNext depreciation rows onto BS fiscal period ends and fix amounts.
 
-    Before ERPNext builds the schedule, depreciation_start_date is forced to the
-    next Nepali fiscal period end after available_for_use (for the chosen
-    frequency). That stops a stale yearly Ashadh start from skipping earlier
-    half-year / quarter ends. After generation we still snap pending dates onto
-    consecutive BS period ends and recompute Straight Line / Manual amounts.
+    ERPNext 16 builds the schedule in create_depreciation_schedule. Before it
+    creates rows, depreciation_start_date is forced to the next Nepali fiscal
+    period end after available_for_use (for the chosen frequency). That stops a
+    stale yearly Ashadh start from skipping earlier half-year / quarter ends.
+    After generation we still snap pending dates onto consecutive BS period
+    ends and recompute Straight Line / Manual amounts.
     """
 
-    def make_depr_schedule(
-        self,
-        asset_doc,
-        row,
-        date_of_disposal=None,
-        update_asset_finance_book_row=True,
-        value_after_depreciation=None,
-    ):
+    def get_finance_book_row(self, fb_row=None):
+        """Resolve the finance book row, then move its start to a BS period end.
+
+        ERPNext calls this from create_depreciation_schedule after loading the
+        asset and before building any row, which is where the start date has
+        to be corrected.
+        """
+        super().get_finance_book_row(fb_row)
+        self.align_depreciation_start_to_bs_period_end(self.get_asset_doc(), self.fb_row)
+
+    def create_depreciation_schedule(self, fb_row=None, disposal_date=None):
         """Build the ERPNext schedule, then snap pending dates and amounts to BS periods."""
-        self.align_depreciation_start_to_bs_period_end(asset_doc, row)
-        super().make_depr_schedule(
-            asset_doc,
-            row,
-            date_of_disposal=date_of_disposal,
-            update_asset_finance_book_row=update_asset_finance_book_row,
-            value_after_depreciation=value_after_depreciation,
-        )
-        self.add_missing_bs_pro_rata_stub(asset_doc, row, date_of_disposal=date_of_disposal)
-        self.snap_schedule_dates_to_bs_month_end(asset_doc, date_of_disposal=date_of_disposal)
-        self.recalculate_amounts_after_bs_snap(
-            asset_doc, row, date_of_disposal=date_of_disposal
-        )
+        super().create_depreciation_schedule(fb_row, disposal_date)
+
+        asset_doc, row = self.get_asset_doc(), self.fb_row
+        if not asset_doc or not asset_doc.available_for_use_date:
+            return
+
+        self.add_missing_bs_pro_rata_stub(asset_doc, row, date_of_disposal=disposal_date)
+        self.snap_schedule_dates_to_bs_month_end(asset_doc, date_of_disposal=disposal_date)
+        self.recalculate_amounts_after_bs_snap(asset_doc, row, date_of_disposal=disposal_date)
+        # A schedule built for a disposal date is an estimate or a final
+        # truncation; neither may move the finance book's start date.
         self.sync_finance_book_start_to_first_pending(
-            row, update_asset_finance_book_row=update_asset_finance_book_row
+            row, update_asset_finance_book_row=not disposal_date
         )
+
+    def get_asset_doc(self):
+        """Asset loaded by ERPNext while building the schedule, if any."""
+        return getattr(self, "asset_doc", None)
 
     def align_depreciation_start_to_bs_period_end(self, asset_doc, row):
         """Set finance-book start to the next BS period end after available-for-use.
@@ -207,7 +237,14 @@ class CustomAssetDepreciationSchedule(AssetDepreciationSchedule):
         if not bs_has_pro_rata(available, freq):
             return
 
-        self.add_depr_schedule_row(life_end_date(available, total, freq), 0, len(rows))
+        self.append_pending_schedule_row(life_end_date(available, total, freq))
+
+    def append_pending_schedule_row(self, schedule_date):
+        """Add an unposted row; its amount is set by recalculate_amounts_after_bs_snap."""
+        self.append(
+            "depreciation_schedule",
+            {"schedule_date": schedule_date, "depreciation_amount": 0},
+        )
 
     def snap_schedule_dates_to_bs_month_end(self, asset_doc=None, date_of_disposal=None):
         """Move pending rows onto consecutive BS fiscal period ends.
@@ -292,6 +329,7 @@ class CustomAssetDepreciationSchedule(AssetDepreciationSchedule):
         period amount; the last pending row takes the residual so accumulated
         depreciation hits salvage, except on early disposal where that row is
         pro-rated to date_of_disposal instead of absorbing remaining life.
+        Rows that end up with no amount are dropped.
         """
         if not asset_doc or not self._recalculates_bs_amounts(row):
             return
@@ -301,9 +339,9 @@ class CustomAssetDepreciationSchedule(AssetDepreciationSchedule):
         if not pending:
             return
 
-        precision = asset_doc.precision("gross_purchase_amount")
+        precision = asset_doc.precision("net_purchase_amount")
         full_amt = (
-            flt(asset_doc.gross_purchase_amount) - flt(row.expected_value_after_useful_life)
+            flt(asset_doc.net_purchase_amount) - flt(row.expected_value_after_useful_life)
         ) / flt(row.total_number_of_depreciations)
 
         freq = cint(row.get("frequency_of_depreciation")) or cint(
@@ -327,7 +365,7 @@ class CustomAssetDepreciationSchedule(AssetDepreciationSchedule):
             accum = flt(self.opening_accumulated_depreciation)
             period_from = getdate(asset_doc.available_for_use_date)
 
-        target_total = flt(asset_doc.gross_purchase_amount) - flt(
+        target_total = flt(asset_doc.net_purchase_amount) - flt(
             row.expected_value_after_useful_life
         )
         total_depreciations = cint(row.total_number_of_depreciations)
@@ -378,6 +416,22 @@ class CustomAssetDepreciationSchedule(AssetDepreciationSchedule):
             accum = flt(accum + amount, precision)
             schedule_row.accumulated_depreciation_amount = accum
 
+        self._drop_empty_pending_rows(pending)
+
+    def _drop_empty_pending_rows(self, pending):
+        """Remove pending rows left with no amount once the asset is written off.
+
+        ERPNext 16 spreads the remaining value evenly over every remaining
+        period, so it always creates all of them. Charging the full period
+        amount instead uses the value up early when the opening accumulated
+        depreciation is more than the opening periods account for, and the
+        rows after that point would post empty journal entries.
+        """
+        rows = self.get("depreciation_schedule") or []
+        for schedule_row in pending:
+            if flt(schedule_row.depreciation_amount) <= 0:
+                rows.remove(schedule_row)
+
     def _recalculates_bs_amounts(self, row):
         """Only Straight Line / Manual without daily or shift pro-rata are rebuilt."""
         if not row or row.get("depreciation_method") not in ("Straight Line", "Manual"):
@@ -385,7 +439,12 @@ class CustomAssetDepreciationSchedule(AssetDepreciationSchedule):
         return not (cint(row.get("daily_prorata_based")) or cint(row.get("shift_based")))
 
     def sync_finance_book_start_to_first_pending(self, row, update_asset_finance_book_row=True):
-        """Persist the first pending BS period end as depreciation_start_date."""
+        """Persist the first pending BS period end as depreciation_start_date.
+
+        ERPNext 16 builds the schedule after the Asset and its finance books
+        are written, and no longer saves the finance book row itself, so the
+        date is stored here.
+        """
         if not update_asset_finance_book_row or not row:
             return
 
@@ -394,9 +453,12 @@ class CustomAssetDepreciationSchedule(AssetDepreciationSchedule):
             return
 
         first_date = getdate(rows[0].schedule_date)
-        if getdate(row.depreciation_start_date) == first_date:
-            return
-
         row.depreciation_start_date = first_date
-        if row.get("name"):
-            row.db_update()
+        if row.get("name") and not row.get("__islocal"):
+            frappe.db.set_value(
+                "Asset Finance Book",
+                row.name,
+                "depreciation_start_date",
+                first_date,
+                update_modified=False,
+            )

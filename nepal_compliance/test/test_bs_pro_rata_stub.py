@@ -24,10 +24,11 @@ class FakeSchedule(frappe._dict):
     recalculate_amounts_after_bs_snap = CustomAssetDepreciationSchedule.recalculate_amounts_after_bs_snap
     _recalculates_bs_amounts = CustomAssetDepreciationSchedule._recalculates_bs_amounts
     _cap_pending_rows_at_disposal = CustomAssetDepreciationSchedule._cap_pending_rows_at_disposal
+    _drop_empty_pending_rows = CustomAssetDepreciationSchedule._drop_empty_pending_rows
 
-    def add_depr_schedule_row(self, schedule_date, depreciation_amount, schedule_idx):
+    def append_pending_schedule_row(self, schedule_date):
         self.depreciation_schedule.append(
-            frappe._dict(schedule_date=schedule_date, depreciation_amount=depreciation_amount)
+            frappe._dict(schedule_date=schedule_date, depreciation_amount=0)
         )
 
 
@@ -39,7 +40,7 @@ def make_yearly(available_for_use_date, rows=5):
         total_number_of_depreciations=5,
         expected_value_after_useful_life=0,
     )
-    asset = FakeAsset(available_for_use_date=available_for_use_date, gross_purchase_amount=100000)
+    asset = FakeAsset(available_for_use_date=available_for_use_date, net_purchase_amount=100000)
     schedule = FakeSchedule(
         frequency_of_depreciation=12,
         total_number_of_depreciations=5,
@@ -92,6 +93,18 @@ class TestBSProRataStub(unittest.TestCase):
         schedule, asset, fb_row = make_yearly(bs_to_ad(2082, 4, 10))
         schedule.add_missing_bs_pro_rata_stub(asset, fb_row, date_of_disposal="2027-01-01")
         self.assertEqual(len(schedule.depreciation_schedule), 5)
+
+    def test_rows_after_full_write_off_are_dropped(self):
+        """Opening depreciation above one period's share ends the schedule early."""
+        schedule, asset, fb_row = make_yearly(bs_to_ad(2081, 4, 1), rows=4)
+        schedule.opening_number_of_booked_depreciations = 1
+        schedule.opening_accumulated_depreciation = 45000
+        schedule.snap_schedule_dates_to_bs_month_end(asset)
+        schedule.recalculate_amounts_after_bs_snap(asset, fb_row)
+
+        rows = schedule.depreciation_schedule
+        self.assertEqual([r.depreciation_amount for r in rows], [20000, 20000, 15000])
+        self.assertEqual(rows[-1].accumulated_depreciation_amount, 100000)
 
 
 if __name__ == "__main__":

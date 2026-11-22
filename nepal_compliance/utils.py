@@ -403,15 +403,87 @@ def accumulate_item_vat(item_vat, item_key, rate, amount):
     else:
         item_vat[item_key] = [rate or prev_rate, total_amount]
 
-def add_item_wise_vat(item_vat, item_wise_tax_detail):
-    """Merge one tax row's item_wise_tax_detail into the per-item VAT map."""
-    detail = item_wise_tax_detail
-    if isinstance(detail, str):
+LEGACY_ITEM_WISE_TAX_FIELD = "item_wise_tax_detail"
+# ERPNext 15 stored unrounded item amounts; their total differs from the row's tax by rounding only.
+LEGACY_ITEM_WISE_TAX_TOLERANCE = 0.05
+
+
+def parse_item_wise_tax_detail(value):
+    """Return an ERPNext 15 item_wise_tax_detail value (JSON text or dict) as a dict."""
+    if isinstance(value, str):
         try:
-            detail = json.loads(detail)
+            value = json.loads(value)
         except (TypeError, ValueError):
-            detail = {}
-    for item_key, rate_amount in (detail or {}).items():
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
+def legacy_item_wise_tax_is_current(detail, base_tax_amount):
+    """True when ERPNext 15 item amounts still add up to the tax row's amount.
+
+    A draft saved again on ERPNext 16 keeps its old JSON in the database, but the
+    row's amount is recalculated, so the two stop agreeing once the items change.
+    """
+    total = sum(parse_item_vat_entry(entry)[1] for entry in detail.values())
+    return abs(abs(total) - abs(flt(base_tax_amount))) <= LEGACY_ITEM_WISE_TAX_TOLERANCE
+
+
+def collect_item_wise_tax(rows):
+    """Fold (item key, rate, amount) rows into {item key: [rate, amount]}.
+
+    Rows of the same item are added up under one key, the way ERPNext 15 kept
+    them, because the per-row split is redone from net amounts afterwards.
+    """
+    detail = {}
+    for item_key, rate, amount in rows:
+        previous = detail.get(item_key)
+        detail[item_key] = [flt(rate), flt(amount) + (previous[1] if previous else 0.0)]
+    return detail
+
+
+def get_item_wise_tax_detail(doc, tax):
+    """Item-wise amounts of one tax row as {item code or name: [rate, amount]}.
+
+    ERPNext 16 replaced the JSON on the tax row with rows: on the document while
+    taxes are being calculated, and in the Item Wise Tax Detail child table once
+    it is saved. A document last calculated on ERPNext 15 still has its JSON,
+    which stays the source while it agrees with the row's tax amount: the
+    upgrade's conversion spreads the tax over every item when an item's tax
+    rates name another account than the tax row (a renamed VAT account).
+    """
+    calculated = doc.get("_item_wise_tax_details")
+    if isinstance(calculated, list):
+        return collect_item_wise_tax(
+            (row.item.get("item_code") or row.item.get("item_name"), row.rate, row.amount)
+            for row in calculated
+            if row.get("tax") is tax and row.get("item") is not None
+        )
+
+    legacy = parse_item_wise_tax_detail(tax.get(LEGACY_ITEM_WISE_TAX_FIELD))
+    saved = [
+        row
+        for row in doc.get("item_wise_tax_details") or []
+        if tax.get("name") and row.get("tax_row") == tax.get("name")
+    ]
+    if legacy and (
+        not saved
+        or legacy_item_wise_tax_is_current(legacy, tax.get("base_tax_amount_after_discount_amount"))
+    ):
+        return legacy
+
+    item_keys = {
+        item.get("name"): item.get("item_code") or item.get("item_name")
+        for item in doc.get("items") or []
+    }
+    return collect_item_wise_tax(
+        (item_keys[row.item_row], row.rate, row.amount) for row in saved if row.item_row in item_keys
+    )
+
+
+def add_item_wise_vat(item_vat, item_wise_tax_detail):
+    """Merge one tax row's item-wise detail into the per-item VAT map."""
+    detail = parse_item_wise_tax_detail(item_wise_tax_detail)
+    for item_key, rate_amount in detail.items():
         rate, amount = parse_item_vat_entry(rate_amount)
         accumulate_item_vat(item_vat, item_key, rate, amount)
 
@@ -644,7 +716,7 @@ def set_taxable_amounts(doc, method, consider_is_non_taxable_item=False):
             if tax.account_head not in all_vat_accounts:
                 continue
             vat_amount += tax_row_amount(tax)
-            add_item_wise_vat(item_vat, tax.item_wise_tax_detail)
+            add_item_wise_vat(item_vat, get_item_wise_tax_detail(doc, tax))
             if tax.get("included_in_print_rate") and flt(tax.get("rate")):
                 vat_divisor = 1 + flt(tax.rate) / 100
 
@@ -662,6 +734,9 @@ def set_taxable_amounts(doc, method, consider_is_non_taxable_item=False):
     )
     for item, item_row_vat in zip(items, row_vat, strict=True):
         amt = flt(item.get("net_amount"))
+        if doc.doctype == "Purchase Invoice":
+            # Taxable amount of the row for TDS; read by get_purchase_item_tds_bases.
+            item._tds_taxable_amount = 0.0
         if consider_is_non_taxable_item:
             is_non_taxable = bool(
                 force_all_non_taxable or item.get("is_nontaxable_item")
@@ -694,6 +769,8 @@ def set_taxable_amounts(doc, method, consider_is_non_taxable_item=False):
         taxable_amount += item_taxable
         if item_applies_tds(item):
             tds_taxable_amount += item_taxable
+            if doc.doctype == "Purchase Invoice":
+                item._tds_taxable_amount = item_taxable
 
     doc.taxable_amount = taxable_amount
     if doc.doctype == "Purchase Invoice":
@@ -814,6 +891,18 @@ def get_vat_breakup(invoice_doctype, invoice_company_map):
             alert=True,
         )
 
+    fields = [
+        "name",
+        "parent",
+        "account_head",
+        "tax_amount",
+        "tax_amount_after_discount_amount",
+        "base_tax_amount_after_discount_amount",
+    ]
+    # ERPNext 16 no longer has the field; the column stays on a site upgraded from 15.
+    if frappe.db.has_column(taxes_doctype, LEGACY_ITEM_WISE_TAX_FIELD):
+        fields.append(LEGACY_ITEM_WISE_TAX_FIELD)
+
     tax_rows = []
     invoice_names = list(invoice_company_map)
     for start in range(0, len(invoice_names), REPORT_QUERY_BATCH_SIZE):
@@ -827,36 +916,75 @@ def get_vat_breakup(invoice_doctype, invoice_company_map):
                     ],
                     "parenttype": invoice_doctype,
                 },
-                fields=[
-                    "parent",
-                    "account_head",
-                    "tax_amount",
-                    "tax_amount_after_discount_amount",
-                    "item_wise_tax_detail",
-                ],
+                fields=fields,
             )
         )
 
     company_accounts = {company: vat_accounts(company, side) for company in set(invoice_company_map.values())}
-    for row in tax_rows:
-        if row.account_head not in company_accounts.get(invoice_company_map.get(row.parent), ()):
-            continue
+    vat_rows = [
+        row
+        for row in tax_rows
+        if row.account_head in company_accounts.get(invoice_company_map.get(row.parent), ())
+    ]
 
+    # Rows whose ERPNext 15 JSON still adds up are read from it; the rest from the child table.
+    legacy_detail = {}
+    table_rows = []
+    for row in vat_rows:
+        detail = parse_item_wise_tax_detail(row.get(LEGACY_ITEM_WISE_TAX_FIELD))
+        legacy_detail[row.name] = detail
+        if not detail or not legacy_item_wise_tax_is_current(
+            detail, row.base_tax_amount_after_discount_amount
+        ):
+            table_rows.append(row)
+    saved_detail = get_saved_item_wise_tax_detail(invoice_doctype, table_rows)
+
+    for row in vat_rows:
         entry = result[row.parent]
         entry["total_vat"] += flt(
             row.tax_amount_after_discount_amount
             if row.tax_amount_after_discount_amount is not None
             else row.tax_amount
         )
-        try:
-            detail = json.loads(row.item_wise_tax_detail) if row.item_wise_tax_detail else {}
-        except (TypeError, ValueError):
-            detail = {}
+        detail = saved_detail.get(row.name) or legacy_detail[row.name]
         for item_key, rate_amount in detail.items():
             if isinstance(rate_amount, (list, tuple)) and len(rate_amount) > 1:
                 entry["item_vat"][item_key] = entry["item_vat"].get(item_key, 0.0) + flt(rate_amount[1])
 
     return result
+
+
+def get_saved_item_wise_tax_detail(invoice_doctype, tax_rows):
+    """Item Wise Tax Detail rows of the given tax rows as {tax row name: {item key: [rate, amount]}}."""
+    if not tax_rows or not frappe.db.exists("DocType", "Item Wise Tax Detail"):
+        return {}
+
+    tax_row_names = {row.name for row in tax_rows}
+    parents = sorted({row.parent for row in tax_rows})
+    collected = {}
+    for start in range(0, len(parents), REPORT_QUERY_BATCH_SIZE):
+        batch = parents[start : start + REPORT_QUERY_BATCH_SIZE]
+        item_keys = {
+            item.name: item.item_code or item.item_name
+            for item in frappe.get_all(
+                f"{invoice_doctype} Item",
+                filters={"parent": ["in", batch], "parenttype": invoice_doctype},
+                fields=["name", "item_code", "item_name"],
+            )
+        }
+        details = frappe.get_all(
+            "Item Wise Tax Detail",
+            filters={"parent": ["in", batch], "parenttype": invoice_doctype},
+            fields=["tax_row", "item_row", "rate", "amount"],
+            order_by="parent, idx",
+        )
+        for detail in details:
+            if detail.tax_row in tax_row_names and detail.item_row in item_keys:
+                collected.setdefault(detail.tax_row, []).append(
+                    (item_keys[detail.item_row], detail.rate, detail.amount)
+                )
+    return {tax_row: collect_item_wise_tax(rows) for tax_row, rows in collected.items()}
+
 
 def distribute_item_vat(items, item_vat_map):
     """
@@ -1193,11 +1321,43 @@ def category_calculates_tds_on_taxable_amount(category_name):
         )
     )
 
+def get_purchase_tds_categories(doc):
+    """Tax Withholding Categories ERPNext withholds for on a Purchase Invoice.
+
+    ERPNext 16 moved the category from the invoice to its item rows and
+    withholds per category for the rows with Apply TDS ticked.
+    """
+    if not doc.get("apply_tds"):
+        return []
+    categories = []
+    for item in doc.get("items") or []:
+        category = item.get("tax_withholding_category")
+        if category and cint(item.get("apply_tds")) and category not in categories:
+            categories.append(category)
+    return categories
+
+
 def get_purchase_tds_category(doc):
-    """Return the invoice or supplier Tax Withholding Category."""
+    """Return the invoice or supplier Tax Withholding Category.
+
+    The first item category when there is one; an invoice saved on ERPNext 15
+    may still carry its own, and a document without either uses the supplier's.
+    """
+    categories = get_purchase_tds_categories(doc)
+    if categories:
+        return categories[0]
     return doc.get("tax_withholding_category") or frappe.db.get_value(
         "Supplier", doc.get("supplier"), "tax_withholding_category"
     )
+
+
+def get_taxable_amount_tds_categories(doc):
+    """Categories on the invoice that are set to withhold on Taxable Amount."""
+    return [
+        category
+        for category in get_purchase_tds_categories(doc)
+        if category_calculates_tds_on_taxable_amount(category)
+    ]
 
 def get_purchase_taxable_tds_base(doc, throw_on_unavailable=True):
     """Compute the transaction-currency taxable base or report it unavailable."""
@@ -1250,28 +1410,67 @@ def item_applies_tds(item):
     """Purchase Invoice Item 'Apply TDS'; a row without the field counts as ticked."""
     return item.get("apply_tds") is None or bool(cint(item.get("apply_tds")))
 
-def apply_taxable_amount_as_tds_base(doc):
-    """Point ERPNext withholding at taxable_amount when the category asks for it.
+def get_purchase_item_tds_bases(doc, throw_on_unavailable=True):
+    """Transaction-currency TDS base of every item row, in the order of doc.items.
 
-    Must run after taxes have been calculated so VAT (and thus taxable amount)
-    is available, and before set_tax_withholding reads tax_withholding_net_total.
+    Returns (bases, None), or (None, reason) when the taxable base cannot be
+    worked out. The bases add up to get_purchase_taxable_tds_base.
+    """
+    _total, reason = get_purchase_taxable_tds_base(doc, throw_on_unavailable=throw_on_unavailable)
+    if reason:
+        return None, reason
+
+    items = doc.get("items") or []
+    if doc.get("is_pan_or_abbreviated_bill"):
+        # No taxable split on a PAN bill: each Apply TDS row takes its share of the Bill Total.
+        net_total = sum(flt(item.get("net_amount")) for item in items)
+        bill_total = flt(doc.get("summary_grand_total"))
+        return [
+            bill_total * flt(item.get("net_amount")) / net_total
+            if net_total and item_applies_tds(item)
+            else 0.0
+            for item in items
+        ], None
+
+    return [
+        flt(item.get("_tds_taxable_amount")) if item_applies_tds(item) else 0.0 for item in items
+    ], None
+
+
+def apply_taxable_amount_as_tds_base(doc, category_details=None):
+    """Make ERPNext withhold on Taxable Amount for the categories that ask for it.
+
+    ERPNext 16 takes each Apply TDS row's net amount as its withholding base
+    and adds them up per category. This replaces both with the row's taxable
+    amount (a non-taxable row counts as zero). It has to run after taxes are
+    calculated, so that VAT is known, and before ERPNext creates the Tax
+    Withholding Entries: category_details is the controller's own map, whose
+    taxable_amount the entries are built from.
     """
     if doc.doctype != "Purchase Invoice" or not doc.get("apply_tds"):
         return False
-    category = get_purchase_tds_category(doc)
-    if not category_calculates_tds_on_taxable_amount(category):
+    categories = get_taxable_amount_tds_categories(doc)
+    if not categories:
         return False
 
-    taxable, _reason = get_purchase_taxable_tds_base(doc)
-    doc.tax_withholding_net_total = taxable
+    bases, _reason = get_purchase_item_tds_bases(doc)
+    conversion_rate = flt(doc.get("conversion_rate") or 1)
     precision = (
-        doc.precision("base_tax_withholding_net_total")
-        if hasattr(doc, "precision")
+        doc.precision("base_net_rate", "items")
+        if callable(getattr(doc, "precision", None))
         else None
     )
-    doc.base_tax_withholding_net_total = flt(
-        taxable * flt(doc.get("conversion_rate") or 1), precision
-    )
+    totals = dict.fromkeys(categories, 0.0)
+    for item, base in zip(doc.get("items") or [], bases, strict=True):
+        category = item.get("tax_withholding_category")
+        if category not in totals or not cint(item.get("apply_tds")):
+            continue
+        item._base_tax_withholding_net_total = flt(base * conversion_rate, precision)
+        totals[category] += item._base_tax_withholding_net_total
+
+    for category, total in totals.items():
+        if category_details and category in category_details:
+            category_details[category]["taxable_amount"] = flt(total, precision)
     return True
 
 def resolve_report_vat_source(inv, vat_breakup):

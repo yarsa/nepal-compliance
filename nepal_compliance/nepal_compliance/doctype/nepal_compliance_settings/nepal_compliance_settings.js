@@ -882,7 +882,7 @@ function show_tds_base_help() {
 		title: __("About Audit TDS Bases"),
 		message: `
 			<p>${__(
-				"Use this tool to check the transaction-currency and company-currency TDS base fields on submitted Purchase Invoices where TDS is enabled and the withholding category calculates TDS on the taxable amount."
+				"Use this tool to check the TDS base recorded in the Tax Withholding Entries of submitted Purchase Invoices where TDS is enabled and the withholding category calculates TDS on the taxable amount."
 			)}</p>
 			<p><b>${__("Example")}</b></p>
 			<p>${__(
@@ -890,7 +890,7 @@ function show_tds_base_help() {
 				[fmt(1000), fmt(130), fmt(1130)]
 			)}</p>
 			<p>${__(
-				"Applying updates only the two TDS base fields and adds an audit comment. It does not recalculate historical TDS, change VAT rows, or alter General Ledger entries."
+				"Applying updates only the Taxable Amount of the invoice's own Tax Withholding Entry and adds an audit comment. It does not recalculate historical TDS, change VAT rows, or alter General Ledger entries."
 			)}</p>
 		`,
 		indicator: "blue",
@@ -948,7 +948,7 @@ function show_tds_base_preview(result, values) {
 				fieldname: "summary",
 				fieldtype: "HTML",
 				options: `
-					<p>${__("Only TDS base fields will be updated. Historical tax and accounting entries remain unchanged.")}</p>
+					<p>${__("Only the Taxable Amount of Tax Withholding Entries will be updated. Historical tax and accounting entries remain unchanged.")}</p>
 					<ul>
 						<li>${__("Scanned")}: <b>${result.scanned}</b></li>
 						<li>${__("Would change")}: <b>${result.changed}</b></li>
