@@ -73,6 +73,8 @@ Nepal Compliance is an open source project that everyone is welcome to contribut
 
 If you're interested in contributing to the project:
 * Start by reading our [Contributing Guide](/CONTRIBUTING.md).
+* Open pull requests against `develop`.
+* Changes move `develop` → `staging` (pre-prod) → `master` (prod).
 
 ### License
 Nepal Compliance is licensed under the [GNU General Public License v3.0 (GPL-3.0)](/LICENSE).
