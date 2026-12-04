@@ -38,6 +38,7 @@ Before submitting, please ensure that the PR meets the following checklist:
 _Put an `x` in the boxes that apply._
 -->
 
+- [ ] 🌿 This PR targets `develop` (not `staging`, not `master`).
 - [ ] 📖 Updated documentation as required.
 - [ ] ✅ All local tests passed with my changes.
 - [ ] 🔍 Checked for duplicate PRs with similar changes.
