@@ -1,14 +1,12 @@
 name: CI Test Runner
 
 on:
+  # Every PR into a long-lived branch is tested. Pushes are tested only on
+  # staging and master: a push to develop is a merged PR, already tested.
   push:
-    branches: ["master", "develop"]
-    paths-ignore:
-      - "**/*.md"
+    branches: ["master", "staging"]
   pull_request:
-    branches: ["master", "develop"]
-    paths-ignore:
-      - "**/*.md"
+    branches: ["master", "staging", "develop"]
 
 # cancel superseded runs on the same ref to save runner minutes.
 concurrency:
@@ -20,8 +18,42 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect test-relevant changes
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+
+      - id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Pushes to staging/master always run the tests.
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Files that cannot change test results; anything else runs the tests.
+          docs_only='(\.md$|^docs/|^LICENSE$|^\.github/ISSUE_TEMPLATE/|^\.github/PULL_REQUEST_TEMPLATE\.md$)'
+          changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          echo "$changed"
+          if echo "$changed" | grep -qvE "$docs_only"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   tests:
     name: Frappe Tests (v15)
+    needs: changes
+    # A job skipped by `if` counts as passed for required status checks,
+    # so docs-only PRs can still merge without running the suite.
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -109,8 +141,10 @@ jobs:
 
       - name: Initialise bench
         run: |
+          # --skip-assets: Python tests do not need built JS/CSS (saves ~1 min).
           bench init \
             --skip-redis-config-generation \
+            --skip-assets \
             --frappe-branch "${FRAPPE_BRANCH}" \
             --python "$(which python)" \
             frappe-bench
@@ -127,13 +161,13 @@ jobs:
         run: |
           # nepal_compliance's tests import from erpnext and hrms, so both must
           # be present in the bench before we install this app.
-          bench get-app --branch "${ERPNEXT_BRANCH}" erpnext https://github.com/frappe/erpnext
-          bench get-app --branch "${HRMS_BRANCH}" hrms https://github.com/frappe/hrms
+          bench get-app --skip-assets --branch "${ERPNEXT_BRANCH}" erpnext https://github.com/frappe/erpnext
+          bench get-app --skip-assets --branch "${HRMS_BRANCH}" hrms https://github.com/frappe/hrms
 
       - name: Install nepal_compliance into bench
         working-directory: frappe-bench
         run: |
-          bench get-app --soft-link "${GITHUB_WORKSPACE}/src/nepal_compliance"
+          bench get-app --skip-assets --soft-link "${GITHUB_WORKSPACE}/src/nepal_compliance"
 
       - name: Create test site and install apps
         working-directory: frappe-bench
