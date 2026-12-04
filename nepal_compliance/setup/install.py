@@ -4,7 +4,7 @@ from frappe.model.document import Document
 from frappe.utils import nowdate
 from typing import Optional
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def generate_test_masters(docname: Optional[str] = None) -> bool:
     if not docname:
         frappe.throw(_("Missing IRD Certification document name."))
@@ -110,7 +110,7 @@ def generate_test_masters(docname: Optional[str] = None) -> bool:
         frappe.log_error(frappe.get_traceback(), "Error in generate_test_masters")
         frappe.throw(f"Failed to create test masters: {e}")
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def generate_test_transactions(docname: Optional[str] = None) -> bool:
     if not docname:
         frappe.throw(_("Missing IRD Certification document name."))
