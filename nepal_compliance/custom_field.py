@@ -121,6 +121,7 @@ def create_custom_fields(quiet=False):
             {"fieldname": "qr_code", "label": "QR Code", "fieldtype": "Attach", "insert_after": "customer_vat_number", "hidden": 1, "allow_on_submit": 1},
             {"fieldname": "reason", "label": "Reason For Return", "fieldtype": "Data", "insert_after": "customer_vat_number", "depends_on": "eval:doc.is_return == 1", "mandatory_depends_on": "eval:doc.is_return == 1"},
             {"fieldname": "customs_declaration_number", "label": "Customs Declaration Number", "fieldtype": "Data", "insert_after": "bill_no", "no_copy": 1},
+            {"fieldname": "exclude_from_ird_register", "label": "Exclude from IRD Register", "fieldtype": "Check", "default": "0", "insert_after": "customs_declaration_number", "allow_on_submit": 1, "no_copy": 0, "description": "Foreign supplier invoice (CI) whose import value is reported through the Pragyapan Patra"},
             {
                 "fieldname": "is_pan_or_abbreviated_bill",
                 "label": "Is PAN/Abbreviated Bill",
@@ -408,6 +409,14 @@ def create_custom_fields(quiet=False):
     created_fields = [] 
 
     for doctype_name, fields in custom_fields.items():
+        # Upstream apps remove DocTypes over time (e.g. hrms dropped "Upload Attendance"
+        # in v16.16.0). A Custom Field on a missing DocType fails Link validation and
+        # aborts the whole install, so skip those DocTypes instead.
+        if not frappe.db.exists("DocType", doctype_name):
+            frappe.logger("nepal_compliance").info(
+                f"Skipping custom fields for missing DocType {doctype_name!r}"
+            )
+            continue
         for field in fields:
             existing_name = frappe.db.exists(
                 "Custom Field", {"dt": doctype_name, "fieldname": field["fieldname"]}
