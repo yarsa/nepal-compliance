@@ -104,7 +104,7 @@ def get_bs_eligible_leave_types():
     }, fields=["name", "bs_monthly_allocation_amount"])
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def allocate_monthly_leave_bs(bs_year: int, bs_month: int, leave_types: Optional[Union[str, List[str]]] = None, force: bool = False, silent: bool = False) -> dict:
 
     if not frappe.has_permission("Leave Allocation", "write"):
