@@ -160,7 +160,6 @@ before_uninstall = "nepal_compliance.uninstall.cleanup_salary_structures"
 # Override standard doctype classes
 # nosemgrep: frappe-semgrep-rules.rules.override-doctype-class
 # Keep this hook for Frappe versions without extend_doctype_class.
-override_doctype_class = {
 # `extend_doctype_class` does not exist in v15. `override_doctype_class` is only available mechanism
 override_doctype_class = {  # nosemgrep: frappe-semgrep-rules.rules.override-doctype-class
     "Sales Invoice": "nepal_compliance.overrides.custom_sales_invoice.CustomSalesInvoice",
