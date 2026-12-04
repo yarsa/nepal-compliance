@@ -26,17 +26,20 @@ add_to_apps_screen = [
 # include js, css files in header of desk.html
 app_include_css = [
     "/assets/nepal_compliance/css/nepali_calendar.css",
-    "/assets/nepal_compliance/css/date.css"]
+    "/assets/nepal_compliance/css/date.css?v=ird-checks-1"]
 
 app_include_js = [
     "https://unpkg.com/react@18.3.1/umd/react.production.min.js",
     "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js",
     "/assets/nepal_compliance/js/nepali_date_lib.js",
     "/assets/nepal_compliance/js/nepali_calendar_lib.js",
-    "/assets/nepal_compliance/js/nepali_date_override.js",
+    "/assets/nepal_compliance/js/nepali_date_override.js?v=bs-between-1",
     "/assets/nepal_compliance/js/filter_patch.js",
     "/assets/nepal_compliance/js/formatter.js",
     "/assets/nepal_compliance/js/report_filter.js",
+    "/assets/nepal_compliance/js/ird_bs_dates.js",
+    "/assets/nepal_compliance/js/ird_month_picker.js",
+    "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js"]
 
@@ -59,18 +62,22 @@ boot_session = "nepal_compliance.boot.get_boot_info"
 # include js in doctype views
 doctype_js = {
     "Company": "public/js/validate.js",
-    "Purchase Invoice": "public/js/purchase_invoice.js",
-    "Sales Invoice": "public/js/sales_invoice.js",
+    "Purchase Invoice": ["public/js/purchase_invoice.js", "public/js/bill_summary.js", "public/js/field_help.js"],
+    "Purchase Order": "public/js/field_help.js",
+    "Sales Invoice": ["public/js/sales_invoice.js", "public/js/bill_summary.js"],
+    "Sales Order": ["public/js/sales_order.js", "public/js/bill_summary.js"],
     "CBMS Settings": "nepal_compliance/doctype/cbms_settings/cbms_settings.js",
     "Supplier": "public/js/validate.js",
     "Customer": "public/js/validate.js",
-    "Salary Slip": "public/js/salary_slip.js"
+    "Salary Slip": "public/js/salary_slip.js",
+    "Payroll Entry": "public/js/payroll_entry.js",
+    "Payment Entry": "public/js/payment_entry.js"
 }
 
 doctype_list_js = {
     "Salary Component": "public/js/custom_button.js",
     "Leave Allocation": "public/js/utils.js",
-    "Sales Invoice" : "public/js/bulk_update_nepali_date.js"
+    "Sales Invoice" : ["public/js/bulk_update_nepali_date.js", "public/js/sales_invoice_list.js"]
 }
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -104,13 +111,16 @@ doctype_list_js = {
 jinja = {
     "methods": ["nepal_compliance.nepali_date_utils.nepali_date.format_bs",
                 "nepal_compliance.nepali_date_utils.nepali_date.format_bs_datetime",
-                "nepal_compliance.nepali_date_utils.utils.bs_date"
+                "nepal_compliance.nepali_date_utils.utils.bs_date",
+                "nepal_compliance.print_seal.get_print_seal",
+                "nepal_compliance.utils.vat_free_item_keys",
                 ]
 }
 
 # Installation
 # ------------
 after_install = "nepal_compliance.install.install"
+after_migrate = ["nepal_compliance.form_layout.apply_form_layout"]
 after_sync = ["nepal_compliance.custom_code.payroll.salary_structure.create_salary_structures",
               "nepal_compliance.custom_code.leave_type.leave_type.setup_default_leave_types"]
 
@@ -156,13 +166,16 @@ before_uninstall = "nepal_compliance.uninstall.cleanup_salary_structures"
 # DocType Class
 # ---------------
 # Override standard doctype classes
-override_doctype_class = {
+# `extend_doctype_class` does not exist in v15. `override_doctype_class` is only available mechanism
+override_doctype_class = {  # nosemgrep: frappe-semgrep-rules.rules.override-doctype-class
     "Sales Invoice": "nepal_compliance.overrides.custom_sales_invoice.CustomSalesInvoice",
     "Salary Structure": "nepal_compliance.overrides.salary_structure.CustomSalaryStructure",
     "Employee Benefit Claim": "nepal_compliance.overrides.employee_benefit_claim.CustomEmployeeBenefitClaim",
     "Salary Slip": "nepal_compliance.overrides.salary_slip.CustomSalarySlip",
     "Payroll Entry": "nepal_compliance.overrides.salary_slip.CustomPayrollEntry",
-    "Leave Policy Assignment": "nepal_compliance.custom_code.leave_allocation.monthly_leave_bs.LeavePolicyAssignment"
+    "Leave Policy Assignment": "nepal_compliance.custom_code.leave_allocation.monthly_leave_bs.LeavePolicyAssignment",
+    "Asset Depreciation Schedule": "nepal_compliance.overrides.asset_depreciation_schedule.CustomAssetDepreciationSchedule",
+    "Purchase Invoice": "nepal_compliance.overrides.purchase_invoice.CustomPurchaseInvoice",
 }
 
 # Document Events
@@ -172,17 +185,77 @@ doc_events = {
     "*": {
         "validate": "nepal_compliance.backdated_doctype_restriction.validate_backdate_and_sequence"
     },
+    "Item": {
+        "validate": "nepal_compliance.utils.ensure_side_specific_item_tax_mappings",
+    },
+    "Item Group": {
+        "validate": "nepal_compliance.utils.ensure_side_specific_item_tax_mappings",
+    },
+    "Company": {
+        "validate": "nepal_compliance.print_seal.secure_company_stamp",
+        "on_change": "nepal_compliance.print_seal.detach_company_stamp",
+    },
+    "User": {
+        "validate": "nepal_compliance.print_seal.secure_user_signature",
+    },
     "Purchase Invoice" : {
         "on_trash": "nepal_compliance.utils.prevent_invoice_deletion",
         "before_insert": "nepal_compliance.utils.set_vat_numbers",
+        "before_validate": [
+            "nepal_compliance.pan_supplier.set_pan_bill_from_supplier",
+            "nepal_compliance.excise.fold_excise_into_item_rate",
+            "nepal_compliance.utils.apply_side_specific_vat_template",
+            "nepal_compliance.utils.apply_vat_exemption_for_nontaxable_items",
+        ],
+        "validate": [
+            "nepal_compliance.ird_country.set_invoice_party_country",
+            "nepal_compliance.utils.set_taxable_amounts",
+            "nepal_compliance.utils.validate_duplicate_bill_no",
+        ],
         "on_submit": "nepal_compliance.qr_code.create_qr_code",
-        "before_submit": "nepal_compliance.utils.bill_no_required"
+        "before_submit": ["nepal_compliance.utils.bill_no_required", "nepal_compliance.utils.require_purchase_invoice_attachment"]
     },
     "Sales Invoice" : {
         "autoname": "nepal_compliance.utils.custom_autoname",
-        "before_insert": ["nepal_compliance.utils.set_vat_numbers", "nepal_compliance.utils.load_nepali_date"],
+        "before_insert": [
+            "nepal_compliance.utils.set_manual_sales_invoice_name",
+            "nepal_compliance.utils.set_vat_numbers",
+        ],
+        "before_validate": [
+            "nepal_compliance.excise.fold_excise_into_item_rate",
+            "nepal_compliance.utils.apply_side_specific_vat_template",
+            "nepal_compliance.utils.apply_vat_exemption_for_nontaxable_items",
+        ],
+        "before_submit": [
+            "nepal_compliance.utils.require_manual_sales_invoice_attachment",
+            "nepal_compliance.utils.set_signed_by",
+        ],
         "on_submit": "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",
-        "validate": "nepal_compliance.qr_code.create_qr_code"
+        # on_change runs after every app's on_submit
+        "on_change": "nepal_compliance.invoice_pdf.attach_invoice_pdf",
+        "on_update_after_submit": "nepal_compliance.invoice_pdf.clear_not_attached_tag",
+        "validate": [
+            "nepal_compliance.ird_country.set_invoice_party_country",
+            "nepal_compliance.qr_code.create_qr_code",
+            "nepal_compliance.utils.load_nepali_date",
+            "nepal_compliance.utils.set_taxable_amounts",
+            "nepal_compliance.utils.validate_manual_sales_invoice_name",
+        ]
+    },
+    "Sales Order" : {
+        "validate": [
+            "nepal_compliance.utils.load_nepali_date",
+            "nepal_compliance.utils.set_taxable_amounts",
+        ]
+    },
+    "Purchase Order": {
+        "before_validate": "nepal_compliance.pan_supplier.set_pan_bill_from_supplier",
+    },
+    "Payment Entry": {
+        "before_validate": "nepal_compliance.customer_tds.apply_customer_tds",
+    },
+    "Supplier": {
+        "validate": "nepal_compliance.pan_supplier.validate_non_vat_supplier",
     },
     "Salary Slip": {
         "after_insert": "nepal_compliance.patches.payroll_entry.execute",
@@ -199,7 +272,7 @@ scheduler_events = {
 # Testing
 # -------
 
-# before_tests = "nepal_compliance.install.before_tests"
+before_tests = "nepal_compliance.install.before_tests"
 
 # Overriding Methods
 # ------------------------------

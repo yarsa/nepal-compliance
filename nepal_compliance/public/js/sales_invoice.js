@@ -5,10 +5,25 @@ frappe.require([
 ], function () {
 
     frappe.ui.form.on("Sales Invoice", {
-        refresh(frm) {
+        async refresh(frm) {
             if (typeof handle_send_email === "function") {
                 handle_send_email(frm, "Sales Invoice");
             }
+            sync_nepali_date(frm, "posting_date");
+            attach_bs_picker(frm, "posting_date");
+            use_company_print_format(frm);
+            await apply_manual_invoice_settings(frm);
+        },
+        async company(frm) {
+            // the switches are per company, so re-read them when it changes
+            use_company_print_format(frm);
+            await apply_manual_invoice_settings(frm);
+        },
+        posting_date(frm) {
+            sync_nepali_date(frm, "posting_date");
+        },
+        nepali_date(frm) {
+            sync_ad_date(frm, "posting_date");
         },
         on_submit(frm) {
             frappe.call({
@@ -69,3 +84,129 @@ frappe.require([
         }
     });
 });
+
+// Keep the BS "Nepali Date" field in sync with the AD date field both ways.
+function sync_nepali_date(frm, ad_field) {
+    if (typeof NepaliFunctions === "undefined") return;
+    const ad_value = frm.doc[ad_field];
+    if (!ad_value) return;
+
+    const bs = NepaliFunctions.AD2BS(ad_value);
+    if (bs && frm.doc.nepali_date !== bs) {
+        frm.set_value("nepali_date", bs);
+    }
+}
+
+function sync_ad_date(frm, ad_field) {
+    if (typeof NepaliFunctions === "undefined") return;
+    if (!frm.doc.nepali_date) return;
+
+    const ad = NepaliFunctions.BS2AD(frm.doc.nepali_date);
+    if (ad && frm.doc[ad_field] !== ad) {
+        frm.set_value(ad_field, ad);
+    }
+}
+
+// Open a BS calendar popover when the user clicks the "Nepali Date" field,
+// so it can be set manually with a picker (not just typed).
+function attach_bs_picker(frm, ad_field) {
+    if (typeof NepaliCalendarLib === "undefined" || typeof NepaliFunctions === "undefined") return;
+
+    const field = frm.get_field("nepali_date");
+    if (!field || !field.$input || field._bs_picker_attached) return;
+    field._bs_picker_attached = true;
+
+    field.$input.on("focus", () => open_bs_popover(frm, field, ad_field));
+}
+
+function open_bs_popover(frm, field, ad_field) {
+    if (field._popover || !field.$input) return;
+
+    const rect = field.$input[0].getBoundingClientRect();
+    const pop = document.createElement("div");
+    pop.classList.add("nepali-calendar-popover");
+    Object.assign(pop.style, {
+        position: "absolute",
+        top: rect.bottom + window.scrollY + "px",
+        left: rect.left + window.scrollX + "px",
+        zIndex: 99999,
+    });
+    document.body.appendChild(pop);
+    field._popover = pop;
+
+    const close = () => {
+        NepaliCalendarLib.unmount?.(pop);
+        pop.remove();
+        field._popover = null;
+        document.removeEventListener("mousedown", outside);
+    };
+    const outside = (e) => {
+        if (!pop.contains(e.target) && e.target !== field.$input[0]) close();
+    };
+    document.addEventListener("mousedown", outside);
+
+    let selectedBS;
+    if (frm.doc.nepali_date) {
+        const ad = NepaliFunctions.BS2AD(frm.doc.nepali_date);
+        if (ad) selectedBS = NepaliFunctions.AD2BS(ad, false);
+    } else if (frm.doc[ad_field]) {
+        selectedBS = NepaliFunctions.AD2BS(frm.doc[ad_field], false);
+    }
+
+    NepaliCalendarLib.render(pop, {
+        selectedDateBS: selectedBS,
+        onSelect: (selected) => {
+            const adDate = selected.format({ format: "YYYY-MM-DD", calendar: "AD" });
+            frm.set_value(ad_field, adDate);
+            frm.set_value("nepali_date", NepaliFunctions.AD2BS(adDate, true));
+            close();
+        }
+    });
+}
+
+// Hand bill support: Manual Invoice No and the hand bill attachment are only shown when
+// the invoice's company allows manual numbers (an existing attachment stays visible). The
+// attachment is flagged visually while being enforced server-side at submit, so drafts
+// stay saveable without it.
+async function apply_manual_invoice_settings(frm) {
+    if (!frm.doc.company) {
+        frm.toggle_display("manual_invoice_no", false);
+        frm.toggle_display("attach_sales_invoice", !!frm.doc.attach_sales_invoice);
+        return;
+    }
+    const response = await frappe.call({
+        method: "nepal_compliance.utils.get_sales_invoice_requirements",
+        args: { company: frm.doc.company },
+    });
+    const requirements = response.message || {};
+    const allowed = !!cint(requirements.manual_number);
+    if (!allowed && frm.is_new() && frm.doc.manual_invoice_no) {
+        // otherwise the value survives a company change with no visible field
+        // to clear it, and the server rejects the draft on save
+        frm.set_value("manual_invoice_no", null);
+    }
+    frm.toggle_display("manual_invoice_no", allowed);
+    frm.toggle_display("attach_sales_invoice", allowed || !!frm.doc.attach_sales_invoice);
+    frm.get_field("attach_sales_invoice")
+        ?.$wrapper.find(".control-label")
+        .toggleClass("reqd", !!cint(requirements.attachment));
+}
+
+// A company can have its own Sales Invoice print format (Nepal Compliance Settings >
+// Printing). Print opens on the doctype's default format, unless the print view still
+// holds one picked for an earlier invoice, so that pick is cleared before printing.
+function use_company_print_format(frm) {
+    const formats = frappe.boot.nepal_compliance?.sales_invoice_print_formats || {};
+    if (frm.meta.nc_default_print_format === undefined) {
+        frm.meta.nc_default_print_format = frm.meta.default_print_format || "";
+    }
+    frm.meta.default_print_format = formats[frm.doc.company] || frm.meta.nc_default_print_format;
+    if (!frm.nc_print_doc) {
+        frm.nc_print_doc = frm.print_doc.bind(frm);
+        frm.print_doc = () => {
+            use_company_print_format(frm);
+            $('[data-page-route="print"] input[data-fieldname="print_format"]').val("");
+            frm.nc_print_doc();
+        };
+    }
+}
