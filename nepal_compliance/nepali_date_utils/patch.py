@@ -94,6 +94,21 @@ def _convert_to_bs_if_date(value):
 
     return value
 
+# Tokens format_bs / format_bs_datetime understand. "MM(?!M)" so "MMM" is not read as "MM" + "M".
+_BS_TOKENS = re.compile(r"YYYY|M_NP|M_S|D_S|MM(?!M)|DD|HH|mm|SS|(?<![A-Za-z])[MD](?![A-Za-z])")
+
+
+def _bs_can_render(fmt):
+    """True when every letter in fmt is a BS token, so the BS formatter renders it fully.
+
+    Gregorian tokens such as MMM, MMMM, ddd or Do, and Frappe's lowercase system
+    formats like dd-mm-yyyy, are left to Frappe's own formatdate.
+    """
+    if not fmt:
+        return True
+    return not re.search(r"[A-Za-z]", _BS_TOKENS.sub("", fmt))
+
+
 def apply_runtime_patches():
     with _patch_lock:
         if getattr(frappe.flags, "nepal_compliance_patched", False):
@@ -120,26 +135,35 @@ def apply_runtime_patches():
 
             return _orig_format_value(value, df, *args, **kwargs)
 
-        def patched_formatdate(value=None, format=None):
-            if not is_bs_enabled():
-                return _orig_formatdate(value, format)
+        def patched_formatdate(string_date=None, format_string=None, parse_day_first=False, format=None):
+            # Same signature as frappe.utils.format_date, so callers passing
+            # format_string= or parse_day_first= by keyword keep working.
+            # `format` is kept as an alias for older callers of this patch.
+            value = string_date
+            fmt = format_string if format_string is not None else format
+
+            def original():
+                return _orig_formatdate(value, fmt, parse_day_first)
+
+            if not is_bs_enabled() or parse_day_first or not _bs_can_render(fmt):
+                return original()
 
             if not value:
                 return value
 
             if not _in_bs_calendar(value):
-                return _orig_formatdate(value, format)
+                return original()
 
             try:
-                if format:
+                if fmt:
                     if isinstance(value, datetime):
-                        return format_bs_datetime(value, format)
-                    return format_bs(value, format)
+                        return format_bs_datetime(value, fmt)
+                    return format_bs(value, fmt)
 
                 return _convert_to_bs_if_date(value)
 
             except Exception:
-                return _orig_formatdate(value, format)
+                return original()
 
         def patched_make_xlsx(data, sheet_name, wb=None, column_widths=None):
             if not is_bs_enabled():
