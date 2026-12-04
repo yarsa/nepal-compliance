@@ -4,7 +4,13 @@ on:
   workflow_run:
     workflows: ["PR Size Check"]
     types: [completed]
+  pull_request_target:
+    types: [opened, synchronize, reopened]
 
+permissions:
+  issues: write
+  pull-requests: write
+  
 jobs:
   label-large-pr:
     runs-on: ubuntu-slim
@@ -81,4 +87,5 @@ jobs:
                 if (error.status !== 404) throw error;
                 console.log('"large-pr" label not present');
               }
+              console.log('Label "large-pr" not present, nothing to remove.');
             }
