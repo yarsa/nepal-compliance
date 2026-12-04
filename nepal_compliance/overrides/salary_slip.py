@@ -30,7 +30,7 @@ from hrms.payroll.doctype.payroll_entry.payroll_entry import (
 from hrms.payroll.doctype.salary_withholding.salary_withholding import link_bank_entry_in_salary_withholdings
 
 class CustomPayrollEntry(PayrollEntry):
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def submit_salary_slips(self):
         self.check_permission("write")
         salary_slips = self.get_sal_slip_list(ss_status=0)
@@ -43,6 +43,7 @@ class CustomPayrollEntry(PayrollEntry):
                 payroll_entry=self,
                 salary_slips=salary_slips,
                 publish_progress=False,
+                enqueue_after_commit=True,
                 )
             frappe.msgprint(
                 _("Salary Slip submission is queued. It may take a few minutes"),

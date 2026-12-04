@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from typing import Optional
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def send_invoice_email(docname: str, doctype: str, auto_send: bool = False) -> None:
     auto_send = frappe.utils.cint(auto_send)
     doc = frappe.get_doc(doctype, docname)
