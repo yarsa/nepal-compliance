@@ -152,7 +152,12 @@ jobs:
 
       - name: Install test dependencies
         working-directory: frappe-bench
-        run: ./env/bin/pip install coverage
+        # --dev installs every app's [tool.bench.dev-dependencies] (frappe's freezegun,
+        # our parameterized/time-machine). Without freezegun, ERPNext's test_fiscal_year
+        # fails to import, so no "_Test Fiscal Year ..." test records get created.
+        run: |
+          bench setup requirements --dev
+          ./env/bin/pip install coverage
 
       - name: Run tests
         working-directory: frappe-bench
