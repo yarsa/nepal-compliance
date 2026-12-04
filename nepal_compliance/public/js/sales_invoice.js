@@ -5,12 +5,19 @@ frappe.require([
 ], function () {
 
     frappe.ui.form.on("Sales Invoice", {
-        refresh(frm) {
+        async refresh(frm) {
             if (typeof handle_send_email === "function") {
                 handle_send_email(frm, "Sales Invoice");
             }
             sync_nepali_date(frm, "posting_date");
             attach_bs_picker(frm, "posting_date");
+            use_company_print_format(frm);
+            await apply_manual_invoice_settings(frm);
+        },
+        async company(frm) {
+            // the switches are per company, so re-read them when it changes
+            use_company_print_format(frm);
+            await apply_manual_invoice_settings(frm);
         },
         posting_date(frm) {
             sync_nepali_date(frm, "posting_date");
@@ -155,4 +162,51 @@ function open_bs_popover(frm, field, ad_field) {
             close();
         }
     });
+}
+
+// Hand bill support: Manual Invoice No and the hand bill attachment are only shown when
+// the invoice's company allows manual numbers (an existing attachment stays visible). The
+// attachment is flagged visually while being enforced server-side at submit, so drafts
+// stay saveable without it.
+async function apply_manual_invoice_settings(frm) {
+    if (!frm.doc.company) {
+        frm.toggle_display("manual_invoice_no", false);
+        frm.toggle_display("attach_sales_invoice", !!frm.doc.attach_sales_invoice);
+        return;
+    }
+    const response = await frappe.call({
+        method: "nepal_compliance.utils.get_sales_invoice_requirements",
+        args: { company: frm.doc.company },
+    });
+    const requirements = response.message || {};
+    const allowed = !!cint(requirements.manual_number);
+    if (!allowed && frm.is_new() && frm.doc.manual_invoice_no) {
+        // otherwise the value survives a company change with no visible field
+        // to clear it, and the server rejects the draft on save
+        frm.set_value("manual_invoice_no", null);
+    }
+    frm.toggle_display("manual_invoice_no", allowed);
+    frm.toggle_display("attach_sales_invoice", allowed || !!frm.doc.attach_sales_invoice);
+    frm.get_field("attach_sales_invoice")
+        ?.$wrapper.find(".control-label")
+        .toggleClass("reqd", !!cint(requirements.attachment));
+}
+
+// A company can have its own Sales Invoice print format (Nepal Compliance Settings >
+// Printing). Print opens on the doctype's default format, unless the print view still
+// holds one picked for an earlier invoice, so that pick is cleared before printing.
+function use_company_print_format(frm) {
+    const formats = frappe.boot.nepal_compliance?.sales_invoice_print_formats || {};
+    if (frm.meta.nc_default_print_format === undefined) {
+        frm.meta.nc_default_print_format = frm.meta.default_print_format || "";
+    }
+    frm.meta.default_print_format = formats[frm.doc.company] || frm.meta.nc_default_print_format;
+    if (!frm.nc_print_doc) {
+        frm.nc_print_doc = frm.print_doc.bind(frm);
+        frm.print_doc = () => {
+            use_company_print_format(frm);
+            $('[data-page-route="print"] input[data-fieldname="print_format"]').val("");
+            frm.nc_print_doc();
+        };
+    }
 }

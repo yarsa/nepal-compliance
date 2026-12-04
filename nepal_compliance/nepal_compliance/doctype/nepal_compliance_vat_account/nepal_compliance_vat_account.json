@@ -1,0 +1,116 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-08-27 06:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "sales_vat_account",
+  "purchase_vat_account",
+  "excise_account",
+  "record_excise_separately",
+  "tds_receivable_account",
+  "default_sales_tax_template",
+  "default_purchase_tax_template",
+  "sales_invoice_numbering_section",
+  "allow_manual_sales_invoice_number",
+  "require_manual_sales_invoice_attachment"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "sales_vat_account",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Sales VAT Account (VAT Payable)",
+   "options": "Account"
+  },
+  {
+   "fieldname": "purchase_vat_account",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Purchase VAT Account (VAT Receivable)",
+   "options": "Account"
+  },
+  {
+   "description": "Set only when the company holds an excise licence. Leave blank otherwise: excise on a bill is added to each item's rate, and the Excise + VAT templates use a placeholder ledger, Excise Duty (In Item Rate), that nothing posts to.",
+   "fieldname": "excise_account",
+   "fieldtype": "Link",
+   "label": "Excise Duty Account",
+   "options": "Account"
+  },
+  {
+   "default": "1",
+   "depends_on": "eval:doc.excise_account",
+   "description": "Leave enabled when the company holds an excise licence, so excise posts to the Excise Duty Account. Disable it when there is no licence: the excise is then added to each item's rate and removed from Taxes and Charges, so it lands in the item's own income or expense account. The amount stays visible in Excise Duty on the invoice and on each item row.",
+   "fieldname": "record_excise_separately",
+   "fieldtype": "Check",
+   "label": "Record Excise in a Separate Account"
+  },
+  {
+   "description": "Debited with the TDS a customer withholds when paying a Sales Invoice. Pre-filled on Payment Entry and can be changed there.",
+   "fieldname": "tds_receivable_account",
+   "fieldtype": "Link",
+   "label": "TDS Receivable Account",
+   "options": "Account"
+  },
+  {
+   "description": "Applied to new Sales Invoices. Making a template the default clears the default flag on every other Sales tax template for this company.",
+   "fieldname": "default_sales_tax_template",
+   "fieldtype": "Link",
+   "label": "Default Sales Tax Template",
+   "options": "Sales Taxes and Charges Template"
+  },
+  {
+   "description": "Applied to new Purchase Invoices. Making a template the default clears the default flag on every other Purchase tax template for this company.",
+   "fieldname": "default_purchase_tax_template",
+   "fieldtype": "Link",
+   "label": "Default Purchase Tax Template",
+   "options": "Purchase Taxes and Charges Template"
+  },
+  {
+   "fieldname": "sales_invoice_numbering_section",
+   "fieldtype": "Section Break",
+   "label": "Sales Invoice Numbering"
+  },
+  {
+   "default": "0",
+   "description": "Enable this if the company issues hand bills from a pre-printed bill book instead of an e-billing system. A 'Manual Invoice No' field appears on the Sales Invoice, and the number entered there becomes the invoice number used in the IRD registers and CBMS.",
+   "columns": 1,
+   "fieldname": "allow_manual_sales_invoice_number",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Allow Manual Sales Invoice Number"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.allow_manual_sales_invoice_number === 1",
+   "description": "If enabled, a Sales Invoice that uses a manual invoice number cannot be submitted unless the hand bill is attached in the 'Attach Sales Invoice' field.",
+   "fieldname": "require_manual_sales_invoice_attachment",
+   "fieldtype": "Check",
+   "label": "Make Manual Bill Attachment Mandatory"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-09-26 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Nepal Compliance",
+ "name": "Nepal Compliance VAT Account",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
