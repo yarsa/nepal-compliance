@@ -31,8 +31,9 @@ class TestDownloadAttachedInvoices(unittest.TestCase):
              patch.object(invoice_download.frappe, "db", db), \
              patch.object(invoice_download.frappe, "get_doc",
                           side_effect=lambda doctype, url: MagicMock(**{"get_content.return_value": FILES[url]})), \
-             patch.object(invoice_download.frappe, "local",
-                          SimpleNamespace(response=response, flags=frappe._dict(in_test=True))):
+             patch.object(invoice_download.frappe.local, "response", response, create=True):
+            # Patch only frappe.local.response: frappe.local also carries flags, cache and lang,
+            # which frappe internals (typed whitelist checks, translations) read during the call.
             invoice_download.download_attached_invoices('["SINV-1", "SINV-2"]', copies)
         return response, get_list
 
