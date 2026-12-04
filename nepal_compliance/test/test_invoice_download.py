@@ -31,7 +31,8 @@ class TestDownloadAttachedInvoices(unittest.TestCase):
              patch.object(invoice_download.frappe, "db", db), \
              patch.object(invoice_download.frappe, "get_doc",
                           side_effect=lambda doctype, url: MagicMock(**{"get_content.return_value": FILES[url]})), \
-             patch.object(invoice_download.frappe, "local", SimpleNamespace(response=response)):
+             patch.object(invoice_download.frappe, "local",
+                          SimpleNamespace(response=response, flags=frappe._dict(in_test=True))):
             invoice_download.download_attached_invoices('["SINV-1", "SINV-2"]', copies)
         return response, get_list
 

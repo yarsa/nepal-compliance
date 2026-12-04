@@ -199,6 +199,8 @@ class TestRunDailyBSTasks(unittest.TestCase):
             raise exc(msg)
 
         mlb_frappe = SimpleNamespace(
+            # the scheduler runs as Administrator, who passes the permission check
+            has_permission=lambda *a, **kw: True,
             get_doc=mlb_get_doc,
             get_all=mlb_get_all,
             db=SimpleNamespace(
