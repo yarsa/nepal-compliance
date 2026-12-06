@@ -72,27 +72,6 @@ window.NepaliFunctions = {
     }
 };
 
-(function waitForFrappeReady() {
-    if (
-        typeof frappe === "undefined" ||
-        !frappe.boot ||
-        !frappe.ui?.form?.ControlDate ||
-        !frappe.ui?.form?.ControlDateRange
-    ) {
-        return setTimeout(waitForFrappeReady, 200);
-    }
-
-    if (window._date_picker_overridden) return;
-    window._date_picker_overridden = true;
-
-    const use_ad_date =
-        (frappe.boot?.use_ad_date !== undefined)
-            ? frappe.boot.use_ad_date
-            : frappe.boot?.user?.use_ad_date ?? true;
-
-    override_with_nepali_date_picker(use_ad_date);
-})();
-
 function override_with_nepali_date_picker(use_ad_date) {
     if (use_ad_date) {
         extend_with_ad_date_picker();
@@ -133,6 +112,110 @@ function extend_with_ad_date_picker() {
     };
 }
 
+// BS/AD switch for date fields; stored value is always AD
+const NCCalendar = {
+    controls: new Set(),
+
+    get type() {
+        return NepaliCalendarLib?.getCalendarType?.() === "AD" ? "AD" : "BS";
+    },
+
+    set(type) {
+        NepaliCalendarLib?.setCalendarType?.(type);
+        for (const control of NCCalendar.controls) {
+            if (!control.$wrapper || !document.body.contains(control.$wrapper[0])) {
+                NCCalendar.controls.delete(control);
+                continue;
+            }
+            control.nc_refresh_display();
+        }
+    },
+
+    toDisplay(valueAD) {
+        if (!valueAD) return "";
+        return NCCalendar.type === "AD"
+            ? frappe.datetime.str_to_user(valueAD)
+            : NepaliFunctions.AD2BS(valueAD);
+    },
+
+    equivalentText(valueAD) {
+        if (!valueAD) return "";
+        return NCCalendar.type === "AD"
+            ? `BS Date: ${NepaliFunctions.AD2BS(valueAD)}`
+            : `AD Date: ${valueAD}`;
+    },
+
+    parse(value) {
+        if (!value) return value;
+        return NCCalendar.type === "AD"
+            ? frappe.datetime.user_to_str(value, false)
+            : NepaliFunctions.BS2AD(value);
+    },
+};
+
+// ⇄ icon for Date and DateRange controls
+const NCCalendarSwitch = {
+    make_calendar_switch() {
+        const $controlInput = this.$input.parent();
+        if ($controlInput.find(".nc-calendar-switch").length) return;
+
+        this.$input.addClass("has-nc-calendar-switch");
+        const $switch = $(`
+            <button type="button" class="nc-calendar-switch" tabindex="-1">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 32 24"
+                     stroke-width="1.8" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                          d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h22M29 7.5 24.5 3m4.5 4.5L24.5 12M29 7.5H7" />
+                </svg>
+            </button>
+        `).appendTo($controlInput);
+        this.$calendar_switch = $switch;
+        this.align_calendar_switch();
+        this.$input.on("focus", () => this.align_calendar_switch());
+        this.$wrapper.on("mouseenter", () => this.align_calendar_switch());
+
+        let reopen = false;
+        $switch.on("mousedown", (e) => {
+            // before the outside-click handler closes the popover
+            reopen = this.nc_popover_is_open();
+            e.preventDefault();
+        });
+        $switch.on("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            NCCalendar.set(NCCalendar.type === "AD" ? "BS" : "AD");
+            if (reopen) this.nc_reopen_popover();
+            reopen = false;
+        });
+        this.update_calendar_switch();
+    },
+
+    // keep the icon inside the input (filters have padded columns)
+    align_calendar_switch() {
+        const $sw = this.$calendar_switch;
+        const input = this.$input?.[0];
+        if (!$sw || !input) return;
+        const parent = input.parentElement;
+        const right = parent.clientWidth - (input.offsetLeft + input.offsetWidth);
+        if (input.offsetWidth) {
+            $sw.css({
+                right: Math.max(right, 0) + 4 + "px",
+                top: input.offsetTop + input.offsetHeight / 2 + "px",
+            });
+        } else {
+            // not visible yet
+            const pad = parseFloat(getComputedStyle(parent).paddingRight) || 0;
+            $sw.css({ right: pad + 4 + "px" });
+        }
+    },
+
+    update_calendar_switch() {
+        const next = NCCalendar.type === "AD" ? "BS" : "AD";
+        const label = __("Switch to {0} date", [next]);
+        this.$wrapper.find(".nc-calendar-switch").attr({ title: label, "aria-label": label });
+    },
+};
+
 function attach_filter_popover_guard(el) {
     // List filters live in a Bootstrap popover. Frappe closes that popover on
     // any body click that is not `.datepicker`. The BS calendar is mounted on
@@ -163,7 +246,50 @@ function extend_with_bs_date_picker() {
             if (this.$input) {
                 this.$input.attr("type", "text");
                 this.$input.on("focus", () => this.open_popover());
+                this.make_calendar_switch();
             }
+            NCCalendar.controls.add(this);
+        }
+
+        nc_popover_is_open() {
+            return !!this._popover;
+        }
+
+        nc_reopen_popover() {
+            this.close_popover?.();
+            this.open_popover();
+        }
+
+        // saved AD value; get_value() re-parses the screen text
+        nc_model_value() {
+            const fieldname = this.df?.fieldname;
+            if (this.doc && fieldname && fieldname in this.doc) return this.doc[fieldname];
+            return this.value;
+        }
+
+        // read-only date text follows the switch too
+        set_disp_area(value) {
+            super.set_disp_area(value);
+            const valueAD = value || this.nc_model_value();
+            if (!this.disp_area || !valueAD) return;
+            try {
+                $(this.disp_area).text(NCCalendar.toDisplay(valueAD));
+            } catch (err) {
+                console.error("Read-only date display failed", err);
+            }
+        }
+
+        nc_refresh_display() {
+            const valueAD = this.nc_model_value();
+            this.update_calendar_switch();
+            if (this.disp_area && valueAD) this.set_disp_area(valueAD);
+            if (!valueAD) {
+                this.safe_set_input("");
+                this.show_equivalent_date("");
+                return;
+            }
+            this.safe_set_input(NCCalendar.toDisplay(valueAD));
+            this.show_equivalent_date(NCCalendar.equivalentText(valueAD));
         }
 
         safe_set_input(value) {
@@ -178,15 +304,16 @@ function extend_with_bs_date_picker() {
         refresh() {
             originalRefresh.call(this);
 
+            this.update_calendar_switch?.();
+            this.align_calendar_switch?.();
             const valueAD = this.get_value();
             if (!valueAD) return;
 
             try {
-                const bs = NepaliFunctions.AD2BS(valueAD);
-                this.safe_set_input(bs);
-                this.show_equivalent_date(`AD Date: ${valueAD}`);
+                this.safe_set_input(NCCalendar.toDisplay(valueAD));
+                this.show_equivalent_date(NCCalendar.equivalentText(valueAD));
             } catch (err) {
-                console.error("Refresh AD→BS failed", err);
+                console.error("Refresh date display failed", err);
             }
         }
 
@@ -212,8 +339,10 @@ function extend_with_bs_date_picker() {
                 NepaliCalendarLib.unmount?.(pop);
                 pop.remove();
                 this._popover = null;
+                this.close_popover = null;
                 document.removeEventListener("mousedown", outsideClick);
             };
+            this.close_popover = onClose;
 
             const outsideClick = (e) => {
                 if (!pop.contains(e.target) && e.target !== this.$input[0]) onClose();
@@ -221,21 +350,21 @@ function extend_with_bs_date_picker() {
 
             document.addEventListener("mousedown", outsideClick);
 
-            const ad = this.get_value();
+            const ad = this.nc_model_value();
             const bs = ad ? NepaliFunctions.AD2BS(ad, false) : undefined;
 
             NepaliCalendarLib.render(pop, {
                 selectedDateBS: bs,
+                calendarType: NCCalendar.type,
                 onSelect: (selected) => {
                     const adDate = selected.format({ format: "YYYY-MM-DD", calendar: "AD" });
-                    const bsDisplay = NepaliFunctions.AD2BS(adDate, true);
 
-                    this.safe_set_input(bsDisplay);
+                    this.safe_set_input(NCCalendar.toDisplay(adDate));
                     this.set_model_value(adDate);
-                    
+
                     this.$input?.trigger("change");
 
-                    this.show_equivalent_date(`AD Date: ${adDate}`);
+                    this.show_equivalent_date(NCCalendar.equivalentText(adDate));
 
                     onClose();
                 }
@@ -244,7 +373,7 @@ function extend_with_bs_date_picker() {
 
         format_for_input(valueAD) {
             try {
-                return NepaliFunctions.AD2BS(valueAD);
+                return NCCalendar.toDisplay(valueAD);
             } catch {
                 return valueAD;
             }
@@ -252,19 +381,18 @@ function extend_with_bs_date_picker() {
 
         set_formatted_input(valueAD) {
             try {
-                const bs = NepaliFunctions.AD2BS(valueAD);
-                this.safe_set_input(bs);
-                this.show_equivalent_date(`AD Date: ${valueAD}`);
+                this.safe_set_input(NCCalendar.toDisplay(valueAD));
+                this.show_equivalent_date(NCCalendar.equivalentText(valueAD));
             } catch {
                 this.safe_set_input(valueAD);
             }
         }
 
-        parse(valueBS) {
+        parse(value) {
             try {
-                return NepaliFunctions.BS2AD(valueBS);
+                return NCCalendar.parse(value);
             } catch {
-                return valueBS;
+                return value;
             }
         }
 
@@ -272,6 +400,7 @@ function extend_with_bs_date_picker() {
             display_equivalent_date(this.$wrapper, text);
         }
     };
+    Object.assign(frappe.ui.form.ControlDate.prototype, NCCalendarSwitch);
 }
 
 function extend_with_bs_date_range_picker() {
@@ -293,6 +422,23 @@ function extend_with_bs_date_range_picker() {
                 .on("focusout.nepaliDateRange", (event) => {
                     if (this._nepali_range_popover) event.stopImmediatePropagation();
                 });
+            this.make_calendar_switch();
+            NCCalendar.controls.add(this);
+        }
+
+        nc_popover_is_open() {
+            return !!this._nepali_range_popover;
+        }
+
+        nc_reopen_popover() {
+            this._nepali_range_close?.();
+            this.open_nepali_range_popover();
+        }
+
+        nc_refresh_display() {
+            this.update_calendar_switch();
+            const value = Array.isArray(this.value) ? this.value : null;
+            this.$input?.val(value ? this.format_for_input(value[0], value[1]) : "");
         }
 
         open_nepali_range_popover() {
@@ -323,10 +469,12 @@ function extend_with_bs_date_range_picker() {
                 NepaliCalendarLib.unmount?.(calendar);
                 popover.remove();
                 this._nepali_range_popover = null;
+                this._nepali_range_close = null;
                 document.removeEventListener("mousedown", outsideClick);
                 document.removeEventListener("keydown", closeOnEscape);
                 removalObserver.disconnect();
             };
+            this._nepali_range_close = close;
             const outsideClick = (event) => {
                 if (
                     !popover.contains(event.target) &&
@@ -348,10 +496,12 @@ function extend_with_bs_date_range_picker() {
                 subtree: true,
             });
 
-            const current = this.get_value();
+            // stored [from, to], not the screen text
+            const current = this.value;
             const paint = (selectedAD) => {
                 NepaliCalendarLib.render(calendar, {
                     selectedDateAD: selectedAD,
+                    calendarType: NCCalendar.type,
                     onSelect: (date) => {
                         selected.push(
                             date.format({ format: "YYYY-MM-DD", calendar: "AD" })
@@ -375,8 +525,8 @@ function extend_with_bs_date_range_picker() {
 
         format_for_input(value1, value2) {
             if (!value1 || !value2) return "";
-            const from = NepaliFunctions.AD2BS(value1);
-            const to = NepaliFunctions.AD2BS(value2);
+            const from = NCCalendar.toDisplay(value1);
+            const to = NCCalendar.toDisplay(value2);
             return __("{0} to {1}", [from, to]);
         }
 
@@ -389,14 +539,15 @@ function extend_with_bs_date_range_picker() {
             if (dates.length !== 2) return;
 
             try {
-                const from = NepaliFunctions.BS2AD(dates[0]);
-                const to = NepaliFunctions.BS2AD(dates[1]);
+                const from = NCCalendar.parse(dates[0]);
+                const to = NCCalendar.parse(dates[1]);
                 return from && to ? [from, to].sort() : undefined;
             } catch {
                 return undefined;
             }
         }
     };
+    Object.assign(frappe.ui.form.ControlDateRange.prototype, NCCalendarSwitch);
 }
 
 function display_equivalent_date(wrapper, text) {
@@ -415,3 +566,25 @@ function display_equivalent_date(wrapper, text) {
         container.append(`<div class="equivalent-date">${text}</div>`);
     }
 }
+
+// keep last: needs everything above to be defined
+(function waitForFrappeReady() {
+    if (
+        typeof frappe === "undefined" ||
+        !frappe.boot ||
+        !frappe.ui?.form?.ControlDate ||
+        !frappe.ui?.form?.ControlDateRange
+    ) {
+        return setTimeout(waitForFrappeReady, 200);
+    }
+
+    if (window._date_picker_overridden) return;
+    window._date_picker_overridden = true;
+
+    const use_ad_date =
+        (frappe.boot?.use_ad_date !== undefined)
+            ? frappe.boot.use_ad_date
+            : frappe.boot?.user?.use_ad_date ?? true;
+
+    override_with_nepali_date_picker(use_ad_date);
+})();

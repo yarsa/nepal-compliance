@@ -26,6 +26,8 @@ const DatePickerConfig = {
             const input = $(`input[data-fieldname="${fieldname}"]`);
             if (!input.length) return;
             if (input.hasClass("nepali-picker-initialized")) return;
+            // Date fields already have the BS/AD picker
+            if (input.hasClass("has-nc-calendar-switch")) return;
 
             input.addClass("nepali-picker-initialized");
             this.setupInput(input);
