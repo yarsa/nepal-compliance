@@ -15,15 +15,7 @@ frappe.query_reports["Monthly Purchase Register"] = {
 			fieldname: "fiscal_year",
 			label: __("Fiscal Year"),
 			fieldtype: "Link",
-			options: "Fiscal Year",
-			get_query: function () {
-				const company = frappe.query_report.get_filter_value("company");
-				return {
-					filters: {
-						company: company
-					}
-				};
-			}
+			options: "Fiscal Year"
 		},
 		{
 			fieldname: "nepali_month",

@@ -3,6 +3,7 @@
 
 import frappe
 from frappe import _
+from frappe.utils import nowdate
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
 from nepal_compliance.nepali_date_utils.utils import bs_date
 
@@ -84,30 +85,15 @@ def get_fiscal_year(filters):
 	if filters.get("fiscal_year"):
 		return frappe.get_doc("Fiscal Year", filters["fiscal_year"])
 
-	fy_names = frappe.get_all(
-		"Fiscal Year Company",
-		filters={"company": filters["company"]},
-		pluck="parent"
-	)
+	# default to the fiscal year containing today
+	from erpnext.accounts.utils import FiscalYearError, get_fiscal_year as erpnext_fiscal_year
 
-	if not fy_names:
-		frappe.throw(_("No Fiscal Year found for company"))
-  
-	fy = frappe.get_all(
-		"Fiscal Year",
-		filters={
-			"company": filters["company"],
-			"disabled": 0
-		},
-		fields=["name", "year_start_date", "year_end_date"],
-		order_by="year_start_date asc",
-		limit=1
-	)
+	try:
+		fy = erpnext_fiscal_year(nowdate(), company=filters["company"], as_dict=True)
+	except FiscalYearError:
+		frappe.throw(_("No Fiscal Year found for company {0}").format(filters["company"]))
 
-	if not fy:
-		frappe.throw(_("No default Fiscal Year found for company"))
-
-	return frappe.get_doc("Fiscal Year", fy[0].name)
+	return frappe.get_doc("Fiscal Year", fy.name)
 
 def build_conditions(filters, fy):
 	conditions = []
