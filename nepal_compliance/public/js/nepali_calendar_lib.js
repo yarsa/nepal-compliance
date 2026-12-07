@@ -74,8 +74,8 @@
   // AD "YYYY-MM-DD" of a NepaliDate. toAD() is UTC midnight, so read it with UTC
   // getters; format({calendar: "AD"}) uses local getters and gives the previous
   // day in time zones west of UTC.
-  function toADString(nd) {
-    const ad = nd.toAD();
+  function toADString(nepaliDateValue) {
+    const ad = nepaliDateValue.toAD();
     return `${ad.getUTCFullYear()}-${pad2(ad.getUTCMonth() + 1)}-${pad2(ad.getUTCDate())}`;
   }
 
