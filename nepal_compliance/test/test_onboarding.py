@@ -25,8 +25,9 @@ class TestOnboardingDefinition(unittest.TestCase):
     def test_every_step_but_the_report_has_a_check(self):
         steps = step_files()
         unchecked = {n for n, d in steps.items() if d["action"] != "View Report"}
-        self.assertEqual(unchecked, set(onboarding.CHECKS))
-        self.assertTrue(set(onboarding.CHECKS) >= {s for group in onboarding.WATCHED.values() for s in group})
+        self.assertEqual(unchecked, set(onboarding.get_checks()))
+        watched = {s for group in onboarding.WATCHED.values() for s in group}
+        self.assertGreaterEqual(set(onboarding.get_checks()), watched)
 
     def test_step_targets_exist(self):
         for name, d in step_files().items():
@@ -47,7 +48,7 @@ class TestOnboardingChecks(unittest.TestCase):
         frappe.db.rollback()
 
     def test_checks_run_on_a_real_site(self):
-        for name, (check, message) in onboarding.CHECKS.items():
+        for name, (check, message) in onboarding.get_checks().items():
             with self.subTest(step=name):
                 self.assertIsInstance(check(), bool)
                 self.assertTrue(message)

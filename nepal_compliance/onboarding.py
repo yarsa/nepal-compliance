@@ -47,34 +47,36 @@ def _print_format():
     )
 
 
-CHECKS = {
-    "NC Fiscal Year": (_fiscal_year, _("Create a fiscal year that starts on Shrawan 1 and covers today.")),
-    "NC Company PAN": (_company_pan, _("Add a PAN in the Tax ID of every company.")),
-    "NC VAT Accounts": (_vat_accounts, _("Set the sales and purchase VAT account for every company in VAT Accounts.")),
-    "NC Customer PAN": (
-        lambda: bool(frappe.db.exists("Customer", {"tax_id": ["is", "set"]})),
-        _("Save a customer with a PAN in Tax ID."),
-    ),
-    "NC Print Format": (_print_format, _("Choose a Sales Invoice print format.")),
-    "NC CBMS": (
-        lambda: bool(frappe.db.get_single_value("CBMS Settings", "configure_cbms")),
-        _("Tick Configure CBMS and save, or skip this step."),
-    ),
-    "NC First Sales Invoice": (
-        lambda: bool(frappe.db.exists("Sales Invoice", {"docstatus": 1})),
-        _("Submit a Sales Invoice."),
-    ),
-    "NC Holiday List": (lambda: frappe.db.count("Holiday List") > 0, _("Save a Holiday List.")),
-    "NC Employee": (lambda: bool(frappe.db.exists("Employee", {"status": "Active"})), _("Save an active Employee.")),
-    "NC Salary Structure": (
-        lambda: bool(frappe.db.exists("Salary Structure", {"docstatus": 1})),
-        _("Submit a Salary Structure."),
-    ),
-    "NC Payroll Entry": (
-        lambda: bool(frappe.db.exists("Payroll Entry", {"docstatus": 1})),
-        _("Submit a Payroll Entry."),
-    ),
-}
+def get_checks():
+    return {
+        "NC Fiscal Year": (_fiscal_year, _("Create a fiscal year that starts on Shrawan 1 and covers today.")),
+        "NC Company PAN": (_company_pan, _("Add a PAN in the Tax ID of every company.")),
+        "NC VAT Accounts": (_vat_accounts, _("Set the sales and purchase VAT account for every company in VAT Accounts.")),
+        "NC Customer PAN": (
+            lambda: bool(frappe.db.exists("Customer", {"tax_id": ["is", "set"]})),
+            _("Save a customer with a PAN in Tax ID."),
+        ),
+        "NC Print Format": (_print_format, _("Choose a Sales Invoice print format.")),
+        "NC CBMS": (
+            lambda: bool(frappe.db.get_single_value("CBMS Settings", "configure_cbms")),
+            _("Tick Configure CBMS and save, or skip this step."),
+        ),
+        "NC First Sales Invoice": (
+            lambda: bool(frappe.db.exists("Sales Invoice", {"docstatus": 1})),
+            _("Submit a Sales Invoice."),
+        ),
+        "NC Holiday List": (lambda: frappe.db.count("Holiday List") > 0, _("Save a Holiday List.")),
+        "NC Employee": (lambda: bool(frappe.db.exists("Employee", {"status": "Active"})), _("Save an active Employee.")),
+        "NC Salary Structure": (
+            lambda: bool(frappe.db.exists("Salary Structure", {"docstatus": 1})),
+            _("Submit a Salary Structure."),
+        ),
+        "NC Payroll Entry": (
+            lambda: bool(frappe.db.exists("Payroll Entry", {"docstatus": 1})),
+            _("Submit a Payroll Entry."),
+        ),
+    }
+
 
 WATCHED = {
     "Fiscal Year": ("NC Fiscal Year",),
@@ -92,7 +94,7 @@ WATCHED = {
 
 
 def _is_done(step):
-    check = CHECKS.get(step)
+    check = get_checks().get(step)
     return bool(check and check[0]())
 
 
@@ -101,7 +103,7 @@ def sync(steps=None):
         return
     pending = frappe.get_all(
         "Onboarding Step",
-        filters={"name": ["in", list(steps or CHECKS)], "is_complete": 0},
+        filters={"name": ["in", list(steps or get_checks())], "is_complete": 0},
         pluck="name",
     )
     for step in pending:
@@ -130,11 +132,12 @@ def on_change(doc, method=None):
 
 @frappe.whitelist()
 def update_onboarding_step(name: str | int, field: str, value: int | str):
-    if field == "is_complete" and int(value or 0) and name in CHECKS and not _is_done(name):
-        message = CHECKS[name][1]
+    checks = get_checks()
+    if field == "is_complete" and int(value or 0) and name in checks and not _is_done(name):
+        message = checks[name][1]
         # Go to Page marks the step on click, before the user has done anything
         if frappe.db.get_value("Onboarding Step", name, "action") == "Go to Page":
             frappe.msgprint(message, alert=True)
-            return
+            return None
         frappe.throw(message, title=_("Not done yet"))
     return frappe_update_onboarding_step(name, field, value)
