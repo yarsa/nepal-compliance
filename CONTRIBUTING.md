@@ -43,6 +43,18 @@ Your contributions in these areas would be a huge help to the project and greatl
 
 All development work on the Nepal Compliance takes place directly on GitHub. Both core team members and external contributors submit pull requests, all of which undergo the same review process.
 
+## Branch Flow
+
+Changes move through 3 branches:
+
+`develop` → `staging` → `master`
+
+* **`develop`**: where all work lands. Open your PRs against `develop`.
+* **`staging`**: test and QA before release; pre-production environment.
+* **`master`**: production; public releases only.
+
+Create your new branch from the `develop`. A bot will retarget your PR opened against `staging` or `master` to `develop`.
+
 ## Semantic Versioning
 
 Nepal Compliance will follow semantic versioning. All changes will be documented in the upcoming [CHANGELOG file](https://github.com/yarsa/nepal-compliance/blob/master/CHANGELOG.md).
