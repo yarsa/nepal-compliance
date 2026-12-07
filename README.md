@@ -27,6 +27,7 @@ This app aims to customize the HR, Payroll and Accounting modules to make your i
 ## Installation
 * [Manual Install](/docs/manual-install.md)
 * [Install with Docker](/docs/docker-install.md)
+* [Local Development Setup and Tests](/docs/development.md)
 
 ### Basic Setup
 - [x] Nepali Date support for fiscal year
