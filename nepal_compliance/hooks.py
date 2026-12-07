@@ -42,7 +42,7 @@ app_include_js = [
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
-    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-2"]
+    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-4"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 

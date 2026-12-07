@@ -19,7 +19,7 @@
  "documentation_url": "https://github.com/yarsa/nepal-compliance/wiki/Getting-Started",
  "idx": 0,
  "is_complete": 0,
- "modified": "2026-12-07 15:00:00.000000",
+ "modified": "2026-12-07 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance",
@@ -35,34 +35,13 @@
    "step": "NC VAT Accounts"
   },
   {
-   "step": "NC Customer PAN"
-  },
-  {
-   "step": "NC Print Format"
-  },
-  {
-   "step": "NC CBMS"
-  },
-  {
    "step": "NC First Sales Invoice"
   },
   {
-   "step": "NC Sales Register IRD"
-  },
-  {
-   "step": "NC Holiday List"
-  },
-  {
-   "step": "NC Employee"
-  },
-  {
    "step": "NC Salary Structure"
-  },
-  {
-   "step": "NC Payroll Entry"
   }
  ],
- "subtitle": "Tax, IRD reports, printing and payroll.",
+ "subtitle": "The few things tax and payroll need.",
  "success_message": "Nepal Compliance is all set up!",
  "title": "Let's Set Up Nepal Compliance."
 }
