@@ -181,7 +181,7 @@ def generate_test_transactions(docname: Optional[str] = None) -> bool:
                 }],
             })
 
-            sr = test_data_log.insert({
+            test_data_log.insert({
                 "doctype": "Sales Invoice",
                 "company": company_name,
                 "customer": "Test Customer One",
@@ -216,7 +216,7 @@ def generate_test_transactions(docname: Optional[str] = None) -> bool:
                 }],
             })
 
-            pr = test_data_log.insert({
+            test_data_log.insert({
                 "doctype": "Purchase Invoice",
                 "company": company_name,
                 "supplier": "Test Supplier One",
