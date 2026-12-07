@@ -156,7 +156,7 @@ function open_bs_popover(frm, field, ad_field) {
     NepaliCalendarLib.render(pop, {
         selectedDateBS: selectedBS,
         onSelect: (selected) => {
-            const adDate = selected.format({ format: "YYYY-MM-DD", calendar: "AD" });
+            const adDate = NepaliCalendarLib.toADString(selected);
             frm.set_value(ad_field, adDate);
             frm.set_value("nepali_date", NepaliFunctions.AD2BS(adDate, true));
             close();

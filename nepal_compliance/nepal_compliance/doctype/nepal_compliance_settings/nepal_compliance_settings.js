@@ -35,19 +35,21 @@ frappe.ui.form.on("Nepal Compliance Settings", {
 		if (!frm.has_perm("write")) {
 			return;
 		}
-		frm.add_custom_button(__("Recompute Taxable Summary"), () => {
-			open_date_prompt();
-		});
-		frm.add_custom_button(__("Audit TDS Bases"), () => {
-			open_tds_base_prompt();
-		});
+		// maintenance tools, not settings: keep them in one menu
+		const tools = __("Tools");
 		frm.add_custom_button(__("Create Tax Templates"), () => {
 			open_tax_template_prompt(frm);
-		});
+		}, tools);
+		frm.add_custom_button(__("Recompute Taxable Summary"), () => {
+			open_date_prompt();
+		}, tools);
+		frm.add_custom_button(__("Audit TDS Bases"), () => {
+			open_tds_base_prompt();
+		}, tools);
 		if (frm.doc.use_nepal_essentials_tab) {
 			frm.add_custom_button(__("Check Required Fields"), () => {
 				open_required_fields_prompt(frm);
-			});
+			}, tools);
 		}
 	},
 });
