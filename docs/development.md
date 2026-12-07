@@ -102,7 +102,9 @@ bench get-app https://github.com/yarsa/nepal-compliance.git --branch develop
 ```bash
 bench get-app https://github.com/<your-username>/nepal-compliance.git --branch develop
 cd apps/nepal_compliance
+git remote rename upstream origin
 git remote add upstream https://github.com/yarsa/nepal-compliance.git
+git remote -v
 cd ../..
 ```
 
