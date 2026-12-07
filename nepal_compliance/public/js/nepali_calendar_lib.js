@@ -44,24 +44,40 @@
   // BS/AD view toggle; only changes how the calendar is shown
   const CALENDAR_TYPE_KEY = "nepal_compliance_picker_calendar";
 
-  function getStoredCalendarType() {
-    try {
-      return window.localStorage.getItem(CALENDAR_TYPE_KEY) === "AD" ? "AD" : "BS";
-    } catch (e) {
-      return "BS";
+  // the active type lives in memory; localStorage only remembers it across page loads
+  let activeCalendarType = null;
+
+  function getCalendarType() {
+    if (activeCalendarType === null) {
+      try {
+        activeCalendarType =
+          window.localStorage.getItem(CALENDAR_TYPE_KEY) === "AD" ? "AD" : "BS";
+      } catch (e) {
+        activeCalendarType = "BS";
+      }
     }
+    return activeCalendarType;
   }
 
-  function storeCalendarType(type) {
+  function setCalendarType(type) {
+    activeCalendarType = type === "AD" ? "AD" : "BS";
     try {
-      window.localStorage.setItem(CALENDAR_TYPE_KEY, type);
+      window.localStorage.setItem(CALENDAR_TYPE_KEY, activeCalendarType);
     } catch (e) {
-      /* storage unavailable */
+      /* storage unavailable: the switch still works for this page */
     }
   }
 
   const pad2 = (n) => String(n).padStart(2, "0");
   const utcDate = (y, m, d) => new Date(Date.UTC(y, m, d));
+
+  // AD "YYYY-MM-DD" of a NepaliDate. toAD() is UTC midnight, so read it with UTC
+  // getters; format({calendar: "AD"}) uses local getters and gives the previous
+  // day in time zones west of UTC.
+  function toADString(nd) {
+    const ad = nd.toAD();
+    return `${ad.getUTCFullYear()}-${pad2(ad.getUTCMonth() + 1)}-${pad2(ad.getUTCDate())}`;
+  }
 
   // AD range covered by the BS data
   let _adRange = null;
@@ -216,14 +232,8 @@
       const days = monthData.days.filter((day) => day && day.date);
       if (!days.length) return;
       onMonthChange({
-        from_date: days[0].date.format({
-          format: "YYYY-MM-DD",
-          calendar: "AD",
-        }),
-        to_date: days[days.length - 1].date.format({
-          format: "YYYY-MM-DD",
-          calendar: "AD",
-        }),
+        from_date: toADString(days[0].date),
+        to_date: toADString(days[days.length - 1].date),
         year: currentYear,
         monthIndex: currentMonthIndex,
       });
@@ -1108,7 +1118,8 @@
 
   exports.NepaliCalendarView = NepaliCalendarView;
   exports.render = render;
-  exports.getCalendarType = getStoredCalendarType;
-  exports.setCalendarType = storeCalendarType;
+  exports.getCalendarType = getCalendarType;
+  exports.setCalendarType = setCalendarType;
+  exports.toADString = toADString;
   exports.unmount = unmount;
 });

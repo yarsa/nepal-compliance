@@ -161,7 +161,7 @@ const NCCalendarSwitch = {
 
         this.$input.addClass("has-nc-calendar-switch");
         const $switch = $(`
-            <button type="button" class="nc-calendar-switch" tabindex="-1">
+            <button type="button" class="nc-calendar-switch">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 32 24"
                      stroke-width="1.8" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round"
@@ -180,14 +180,32 @@ const NCCalendarSwitch = {
             reopen = this.nc_popover_is_open();
             e.preventDefault();
         });
-        $switch.on("click", (e) => {
+        $switch.on("click", async (e) => {
             e.preventDefault();
             e.stopPropagation();
-            NCCalendar.set(NCCalendar.type === "AD" ? "BS" : "AD");
-            if (reopen) this.nc_reopen_popover();
+            // Enter/Space fire click without mousedown, with the popover still open
+            const wasOpen = reopen || this.nc_popover_is_open();
             reopen = false;
+            await this.nc_commit_typed_input();
+            NCCalendar.set(NCCalendar.type === "AD" ? "BS" : "AD");
+            if (wasOpen) this.nc_reopen_popover();
         });
         this.update_calendar_switch();
+    },
+
+    // Frappe commits typed text on "change" (blur), which the switch skips.
+    // Commit it with the current calendar before switching, like a blur would.
+    nc_commit_typed_input() {
+        if (!this.$input?.length) return Promise.resolve();
+        const typed = this.$input.val() || "";
+        if (typed === this.nc_display_text()) return Promise.resolve();
+        if (this.change) {
+            this.$input.trigger("change");
+            return Promise.resolve();
+        }
+        return Promise.resolve(this.parse_validate_and_set_in_model(typed)).catch((err) =>
+            console.error("Could not commit typed date", err)
+        );
     },
 
     // keep the icon inside the input (filters have padded columns)
@@ -269,6 +287,8 @@ function extend_with_bs_date_picker() {
 
         // read-only date text follows the switch too
         set_disp_area(value) {
+            // read-only fields never call make_input()
+            NCCalendar.controls.add(this);
             super.set_disp_area(value);
             const valueAD = value || this.nc_model_value();
             if (!this.disp_area || !valueAD) return;
@@ -277,6 +297,11 @@ function extend_with_bs_date_picker() {
             } catch (err) {
                 console.error("Read-only date display failed", err);
             }
+        }
+
+        nc_display_text() {
+            const valueAD = this.nc_model_value();
+            return valueAD ? NCCalendar.toDisplay(valueAD) || "" : "";
         }
 
         nc_refresh_display() {
@@ -357,7 +382,7 @@ function extend_with_bs_date_picker() {
                 selectedDateBS: bs,
                 calendarType: NCCalendar.type,
                 onSelect: (selected) => {
-                    const adDate = selected.format({ format: "YYYY-MM-DD", calendar: "AD" });
+                    const adDate = NepaliCalendarLib.toADString(selected);
 
                     this.safe_set_input(NCCalendar.toDisplay(adDate));
                     this.set_model_value(adDate);
@@ -435,6 +460,11 @@ function extend_with_bs_date_range_picker() {
             this.open_nepali_range_popover();
         }
 
+        nc_display_text() {
+            const value = Array.isArray(this.value) ? this.value : null;
+            return value ? this.format_for_input(value[0], value[1]) : "";
+        }
+
         nc_refresh_display() {
             this.update_calendar_switch();
             const value = Array.isArray(this.value) ? this.value : null;
@@ -503,9 +533,7 @@ function extend_with_bs_date_range_picker() {
                     selectedDateAD: selectedAD,
                     calendarType: NCCalendar.type,
                     onSelect: (date) => {
-                        selected.push(
-                            date.format({ format: "YYYY-MM-DD", calendar: "AD" })
-                        );
+                        selected.push(NepaliCalendarLib.toADString(date));
                         if (selected.length === 1) {
                             instruction.textContent = __("Select end date");
                             paint(selected[0]);
