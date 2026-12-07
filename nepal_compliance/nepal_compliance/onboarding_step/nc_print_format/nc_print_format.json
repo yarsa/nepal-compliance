@@ -1,0 +1,21 @@
+{
+ "action": "Update Settings",
+ "action_label": "Open Settings",
+ "creation": "2026-12-07 15:00:00.000000",
+ "description": "Decide how invoices print.\n\n- On the Printing tab choose the Sales Invoice print format\n- Set a different format per company if needed\n- Choose whether invoices carry the stamp and signature\n\n[Read the guide](https://github.com/yarsa/nepal-compliance/wiki/Getting-Started#invoice-print-format)",
+ "docstatus": 0,
+ "doctype": "Onboarding Step",
+ "idx": 0,
+ "is_complete": 0,
+ "is_single": 1,
+ "is_skipped": 0,
+ "modified": "2026-12-07 16:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "NC Print Format",
+ "owner": "Administrator",
+ "reference_document": "Nepal Compliance Settings",
+ "show_form_tour": 0,
+ "show_full_form": 0,
+ "title": "Choose the Invoice Print Format",
+ "validate_action": 0
+}

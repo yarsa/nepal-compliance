@@ -153,7 +153,7 @@ const NCCalendar = {
     },
 };
 
-// ⇄ icon for Date and DateRange controls
+// BS/AD toggle for Date and DateRange controls
 const NCCalendarSwitch = {
     make_calendar_switch() {
         const $controlInput = this.$input.parent();
@@ -162,11 +162,8 @@ const NCCalendarSwitch = {
         this.$input.addClass("has-nc-calendar-switch");
         const $switch = $(`
             <button type="button" class="nc-calendar-switch">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 32 24"
-                     stroke-width="1.8" stroke="currentColor" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round"
-                          d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h22M29 7.5 24.5 3m4.5 4.5L24.5 12M29 7.5H7" />
-                </svg>
+                <span class="nc-calendar-option" data-calendar="BS" aria-hidden="true">BS</span>
+                <span class="nc-calendar-option" data-calendar="AD" aria-hidden="true">AD</span>
             </button>
         `).appendTo($controlInput);
         this.$calendar_switch = $switch;
@@ -230,7 +227,13 @@ const NCCalendarSwitch = {
     update_calendar_switch() {
         const next = NCCalendar.type === "AD" ? "BS" : "AD";
         const label = __("Switch to {0} date", [next]);
-        this.$wrapper.find(".nc-calendar-switch").attr({ title: label, "aria-label": label });
+        const $sw = this.$wrapper.find(".nc-calendar-switch").attr({
+            title: label,
+            "aria-label": __("Showing {0} dates. Switch to {1} date", [NCCalendar.type, next]),
+        });
+        $sw.find(".nc-calendar-option").each((_, el) => {
+            el.classList.toggle("active", el.dataset.calendar === NCCalendar.type);
+        });
     },
 };
 

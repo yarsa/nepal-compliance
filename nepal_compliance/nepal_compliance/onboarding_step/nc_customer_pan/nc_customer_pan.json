@@ -1,0 +1,21 @@
+{
+ "action": "Create Entry",
+ "action_label": "Create Customer",
+ "creation": "2026-12-07 15:00:00.000000",
+ "description": "Party PANs fill the IRD registers and the Party Tax ID check.\n\n- Create a customer\n- Enter the PAN in Tax ID\n- Do the same for suppliers\n\n[Read the guide](https://github.com/yarsa/nepal-compliance/wiki/Getting-Started#customer-and-supplier-pan)",
+ "docstatus": 0,
+ "doctype": "Onboarding Step",
+ "idx": 0,
+ "is_complete": 0,
+ "is_single": 0,
+ "is_skipped": 0,
+ "modified": "2026-12-07 16:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "NC Customer PAN",
+ "owner": "Administrator",
+ "reference_document": "Customer",
+ "show_form_tour": 0,
+ "show_full_form": 1,
+ "title": "Add a Customer with PAN",
+ "validate_action": 0
+}
