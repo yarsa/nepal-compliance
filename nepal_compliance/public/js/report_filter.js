@@ -103,7 +103,7 @@ const DatePickerConfig = {
                 selectedDateBS: initialBS,
                 onSelect: (dateObj) => {
                     const bs = dateObj.format({ format: "YYYY-MM-DD", calendar: "BS" });
-                    const ad = dateObj.format({ format: "YYYY-MM-DD", calendar: "AD" });
+                    const ad = NepaliCalendarLib.toADString(dateObj);
 
                     // $input.val(bs).trigger("change");
                     const bsDisplay = NepaliFunctions?.AD2BS?.(ad) || bs;
