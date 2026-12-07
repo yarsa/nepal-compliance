@@ -1,0 +1,23 @@
+{
+ "action": "Go to Page",
+ "action_label": "Open Companies",
+ "callback_message": "Enter the PAN in Tax ID for every company. This step ticks itself once each company has one.",
+ "callback_title": "Company PAN",
+ "creation": "2026-12-07 15:00:00.000000",
+ "description": "Your PAN goes on every invoice and IRD report.\n\n- Open each company\n- Enter the PAN in Tax ID\n- Upload the Company Stamp if invoices should carry it\n\n[Read the guide](https://github.com/yarsa/nepal-compliance/wiki/Getting-Started#company-pan-and-stamp)",
+ "docstatus": 0,
+ "doctype": "Onboarding Step",
+ "idx": 0,
+ "is_complete": 0,
+ "is_single": 0,
+ "is_skipped": 0,
+ "modified": "2026-12-07 16:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "NC Company PAN",
+ "owner": "Administrator",
+ "path": "List/Company",
+ "show_form_tour": 0,
+ "show_full_form": 0,
+ "title": "Add Your Company's PAN",
+ "validate_action": 0
+}
