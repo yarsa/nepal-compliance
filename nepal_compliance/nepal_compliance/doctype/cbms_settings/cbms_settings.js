@@ -15,9 +15,12 @@ frappe.ui.form.on("CBMS Settings", {
 		frm.set_intro("");
 		if (frm.is_dirty()) return;
 
+		const generation = (frm.nc_summary_generation = (frm.nc_summary_generation || 0) + 1);
 		frappe
 			.xcall("nepal_compliance.nepal_compliance.doctype.cbms_settings.cbms_settings.get_sync_summary")
-			.then((summary) => show_sync_summary(frm, summary));
+			.then((summary) => {
+				if (generation === frm.nc_summary_generation) show_sync_summary(frm, summary);
+			});
 	},
 
 	configure_cbms(frm) {

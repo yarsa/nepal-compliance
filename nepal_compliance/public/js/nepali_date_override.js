@@ -227,7 +227,10 @@ const NCCalendarSwitch = {
     update_calendar_switch() {
         const next = NCCalendar.type === "AD" ? "BS" : "AD";
         const label = __("Switch to {0} date", [next]);
-        const $sw = this.$wrapper.find(".nc-calendar-switch").attr({ title: label, "aria-label": label });
+        const $sw = this.$wrapper.find(".nc-calendar-switch").attr({
+            title: label,
+            "aria-label": __("Showing {0} dates. Switch to {1} date", [NCCalendar.type, next]),
+        });
         $sw.find(".nc-calendar-option").each((_, el) => {
             el.classList.toggle("active", el.dataset.calendar === NCCalendar.type);
         });

@@ -130,14 +130,34 @@ def on_change(doc, method=None):
         frappe.log_error(title="Nepal Compliance onboarding sync failed")
 
 
+def _refusal(name, field):
+    if field == "is_complete":
+        checks = get_checks()
+        if name in checks and not _is_done(name):
+            return checks[name][1]
+        return None
+    steps = frappe.get_all(
+        "Onboarding Step",
+        filters={"name": ["in", frappe.get_all("Onboarding Step Map", filters={"parent": ONBOARDING}, pluck="step")]},
+        fields=["name", "is_complete", "is_skipped"],
+    )
+    if name not in {s.name for s in steps}:
+        return None
+    pending = [s for s in steps if not (s.is_complete or s.is_skipped) and s.name != name]
+    needed = (len(steps) + 1) // 2
+    if not pending and sum(1 for s in steps if s.is_complete) < needed:
+        return _("Complete at least {0} steps before skipping the rest.").format(needed)
+    return None
+
+
 @frappe.whitelist()
 def update_onboarding_step(name: str | int, field: str, value: int | str):
-    checks = get_checks()
-    if field == "is_complete" and int(value or 0) and name in checks and not _is_done(name):
-        message = checks[name][1]
+    message = _refusal(name, field) if int(value or 0) else None
+    if message:
         # Go to Page marks the step on click, before the user has done anything
-        if frappe.db.get_value("Onboarding Step", name, "action") == "Go to Page":
+        if field == "is_complete" and frappe.db.get_value("Onboarding Step", name, "action") == "Go to Page":
             frappe.msgprint(message, alert=True)
-            return None
+            return {"accepted": False}
         frappe.throw(message, title=_("Not done yet"))
-    return frappe_update_onboarding_step(name, field, value)
+    frappe_update_onboarding_step(name, field, value)
+    return {"accepted": True}

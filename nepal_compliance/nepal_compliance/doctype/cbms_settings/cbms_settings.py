@@ -36,7 +36,10 @@ def get_sync_summary():
 		fields=["cbms_status", "count(name) as count"],
 		group_by="cbms_status",
 	)
-	counts = {row.cbms_status or "": row.count for row in rows}
+	counts = {}
+	for row in rows:
+		key = row.cbms_status or ""
+		counts[key] = counts.get(key, 0) + row.count
 	return {
 		"synced": counts.get("Success", 0),
 		"failed": counts.get("Failed", 0),

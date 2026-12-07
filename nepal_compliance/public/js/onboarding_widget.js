@@ -6,9 +6,13 @@ frappe.provide("frappe.widget.widget_factory");
 	if (!Base) return;
 
 	frappe.widget.widget_factory.onboarding = class NepalComplianceOnboarding extends Base {
-		must_stay() {
+		is_nepal_compliance() {
 			const name = this.onboarding_name || this.label;
-			if (this.in_customize_mode || ![ONBOARDING, __(ONBOARDING)].includes(name)) return false;
+			return [ONBOARDING, __(ONBOARDING)].includes(name);
+		}
+
+		must_stay() {
+			if (this.in_customize_mode || !this.is_nepal_compliance()) return false;
 			const steps = this.steps || [];
 			return steps.filter((s) => s.is_complete).length * 2 < steps.length;
 		}
@@ -23,10 +27,20 @@ frappe.provide("frappe.widget.widget_factory");
 		}
 
 		update_step_status(step, status, value, callback) {
-			super.update_step_status(step, status, value, () => {
-				callback();
-				this.set_actions();
-			});
+			if (!this.is_nepal_compliance()) return super.update_step_status(step, status, value, callback);
+
+			frappe.route_hooks = {};
+			frappe
+				.call("frappe.desk.desktop.update_onboarding_step", { name: step.name, field: status, value })
+				.then((r) => {
+					if (r.message?.accepted === false) return;
+					callback();
+					step.$step
+						.removeClass("pending complete skipped")
+						.addClass(status === "is_complete" ? "complete" : "skipped");
+					if (this.steps.every((s) => s.is_complete || s.is_skipped)) this.show_success();
+					this.set_actions();
+				});
 		}
 	};
 })();

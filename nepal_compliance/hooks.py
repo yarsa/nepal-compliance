@@ -33,7 +33,7 @@ app_include_js = [
     "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js",
     "/assets/nepal_compliance/js/nepali_date_lib.js",
     "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=bs-ad-switch-2",
-    "/assets/nepal_compliance/js/nepali_date_override.js?v=bs-ad-toggle-2",
+    "/assets/nepal_compliance/js/nepali_date_override.js?v=bs-ad-toggle-3",
     "/assets/nepal_compliance/js/filter_patch.js",
     "/assets/nepal_compliance/js/formatter.js",
     "/assets/nepal_compliance/js/report_filter.js?v=bs-ad-switch-2",
@@ -42,7 +42,7 @@ app_include_js = [
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
-    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-1"]
+    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-2"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 

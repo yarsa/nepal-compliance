@@ -54,6 +54,8 @@ class TestOnboardingChecks(unittest.TestCase):
                 self.assertTrue(message)
 
     def test_saving_a_holiday_list_ticks_its_step(self):
+        frappe.db.set_value("Module Onboarding", onboarding.ONBOARDING, "is_complete", 0)
+        frappe.db.value_cache.clear()
         frappe.db.set_value("Onboarding Step", "NC Holiday List", "is_complete", 0)
         frappe.get_doc(
             doctype="Holiday List", holiday_list_name="_Test NC Onboarding", from_date="2026-07-17", to_date="2027-07-16"
@@ -77,12 +79,32 @@ class TestOnboardingChecks(unittest.TestCase):
     @patch.object(onboarding, "frappe_update_onboarding_step")
     @patch.object(onboarding, "_is_done", return_value=False)
     def test_unfinished_page_step_is_left_pending(self, _done, original):
-        onboarding.update_onboarding_step("NC Fiscal Year", "is_complete", 1)
+        result = onboarding.update_onboarding_step("NC Fiscal Year", "is_complete", 1)
+        self.assertEqual(result, {"accepted": False})
         original.assert_not_called()
 
     @patch.object(onboarding, "frappe_update_onboarding_step")
     @patch.object(onboarding, "_is_done", return_value=False)
     def test_skip_and_unchecked_steps_pass_through(self, _done, original):
-        onboarding.update_onboarding_step("NC CBMS", "is_skipped", 1)
-        onboarding.update_onboarding_step("NC Sales Register IRD", "is_complete", 1)
+        frappe.db.set_value("Onboarding Step", {"name": ["like", "NC %"]}, {"is_complete": 0, "is_skipped": 0})
+        results = [
+            onboarding.update_onboarding_step("NC CBMS", "is_skipped", 1),
+            onboarding.update_onboarding_step("NC Sales Register IRD", "is_complete", 1),
+        ]
+        self.assertEqual(results, [{"accepted": True}] * 2)
         self.assertEqual(original.call_count, 2)
+
+    @patch.object(onboarding, "frappe_update_onboarding_step")
+    def test_skipping_the_last_steps_needs_half_completed(self, original):
+        steps = frappe.get_all("Onboarding Step Map", filters={"parent": onboarding.ONBOARDING}, pluck="step")
+        last = steps[-1]
+        for i, step in enumerate(steps[:-1]):
+            frappe.db.set_value("Onboarding Step", step, {"is_complete": int(i < 2), "is_skipped": int(i >= 2)})
+        frappe.db.set_value("Onboarding Step", last, {"is_complete": 0, "is_skipped": 0})
+        with self.assertRaises(frappe.ValidationError):
+            onboarding.update_onboarding_step(last, "is_skipped", 1)
+        original.assert_not_called()
+
+        for step in steps[:6]:
+            frappe.db.set_value("Onboarding Step", step, {"is_complete": 1, "is_skipped": 0})
+        self.assertEqual(onboarding.update_onboarding_step(last, "is_skipped", 1), {"accepted": True})
