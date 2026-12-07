@@ -95,8 +95,17 @@ class TestOnboardingChecks(unittest.TestCase):
             self.assertEqual(onboarding.update_onboarding_step(step, "is_skipped", 1), {"accepted": True})
         self.assertEqual(original.call_count, len(onboarding.get_checks()))
 
-    def test_retired_steps_are_removed(self):
-        frappe.get_doc(doctype="Onboarding Step", name="NC Retired Step", title="NC Retired Step", action="Watch Video", video_url="https://example.com").insert()
+    def test_only_retired_steps_are_removed(self):
+        for name in ("NC Holiday List", "NC Someone Elses Step"):
+            if not frappe.db.exists("Onboarding Step", name):
+                frappe.get_doc(doctype="Onboarding Step", name=name, title=name, action="Watch Video", video_url="https://example.com").insert()
         onboarding.remove_retired_steps()
-        self.assertFalse(frappe.db.exists("Onboarding Step", "NC Retired Step"))
-        self.assertEqual(set(frappe.get_all("Onboarding Step", filters={"name": ["like", "NC %"]}, pluck="name")), set(step_files()))
+        self.assertFalse(frappe.db.exists("Onboarding Step", "NC Holiday List"))
+        self.assertTrue(frappe.db.exists("Onboarding Step", "NC Someone Elses Step"))
+        for step in step_files():
+            self.assertTrue(frappe.db.exists("Onboarding Step", step))
+
+    def test_viewing_status_never_deletes_steps(self):
+        with patch.object(onboarding, "remove_retired_steps") as remove:
+            onboarding.get_step_status()
+        remove.assert_not_called()

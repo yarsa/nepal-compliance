@@ -334,7 +334,7 @@ def sync_failed_cbms_invoices():
 
     failed_invoices = frappe.get_all(
         "Sales Invoice",
-        filters={"docstatus": 1, "cbms_status": ["!=", "Success"]},
+        filters={"docstatus": 1, "cbms_status": "Failed"},
         pluck="name"
     )
 

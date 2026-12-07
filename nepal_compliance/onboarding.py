@@ -83,9 +83,22 @@ def sync(steps=None):
             frappe.db.set_value("Onboarding Step", step, "is_complete", 1)
 
 
+RETIRED = (
+    "NC Customer PAN",
+    "NC Print Format",
+    "NC CBMS",
+    "NC Sales Register IRD",
+    "NC Holiday List",
+    "NC Employee",
+    "NC Payroll Entry",
+)
+
+
 def remove_retired_steps():
+    if not frappe.db.exists("Module Onboarding", ONBOARDING):
+        return
     current = set(frappe.get_all("Onboarding Step Map", filters={"parent": ONBOARDING}, pluck="step"))
-    for step in frappe.get_all("Onboarding Step", filters={"name": ["like", "NC %"]}, pluck="name"):
+    for step in frappe.get_all("Onboarding Step", filters={"name": ["in", RETIRED]}, pluck="name"):
         if step not in current:
             frappe.delete_doc("Onboarding Step", step, ignore_permissions=True, force=True)
 
@@ -120,7 +133,10 @@ def _steps():
 
 @frappe.whitelist()
 def get_step_status():
-    sync_all()
+    try:
+        sync()
+    except Exception:
+        frappe.log_error(title="Nepal Compliance onboarding sync failed")
     return {s.name: {"is_complete": s.is_complete, "is_skipped": s.is_skipped} for s in _steps()}
 
 

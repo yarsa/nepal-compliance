@@ -4,7 +4,7 @@ on:
   push:
     branches: ["master", "staging"]
   pull_request:
-    branches: ["master", "staging"]
+    branches: ["master", "staging", "develop"]
 
 # Stop the older run when a new commit is pushed to the same branch.
 concurrency:
@@ -125,8 +125,15 @@ jobs:
           PY: ${{ steps.python.outputs.python-version }}
           WORKFLOW: src/nepal_compliance/.github/workflows/ci-test-runner.yml
         run: |
-          tip() { git ls-remote "https://github.com/frappe/$1" "refs/heads/$2" | cut -c1-12; }
-          key="bench-${ImageOS}-py${PY}-$(tip frappe "$FRAPPE_BRANCH")-$(tip erpnext "$ERPNEXT_BRANCH")-$(tip hrms "$HRMS_BRANCH")-$(sha256sum "$WORKFLOW" | cut -c1-8)"
+          tip() {
+            sha=$(git ls-remote "https://github.com/frappe/$1" "refs/heads/$2" | cut -c1-12)
+            [ -n "$sha" ] || { echo "Could not read $1 $2" >&2; exit 1; }
+            echo "$sha"
+          }
+          frappe=$(tip frappe "$FRAPPE_BRANCH")
+          erpnext=$(tip erpnext "$ERPNEXT_BRANCH")
+          hrms=$(tip hrms "$HRMS_BRANCH")
+          key="bench-${ImageOS}-py${PY}-${frappe}-${erpnext}-${hrms}-$(sha256sum "$WORKFLOW" | cut -c1-8)"
           echo "$key"
           echo "key=$key" >> "$GITHUB_OUTPUT"
 

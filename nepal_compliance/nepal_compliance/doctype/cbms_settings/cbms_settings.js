@@ -58,19 +58,20 @@ function show_sync_summary(frm, { synced, failed, not_sent }) {
 	frm.dashboard.add_indicator(__("Failed: {0}", [failed]), failed ? "red" : "gray");
 	frm.dashboard.add_indicator(__("Not Sent: {0}", [not_sent]), not_sent ? "orange" : "gray");
 
-	const unsynced = failed + not_sent;
-	if (!unsynced) return;
+	if (failed + not_sent) {
+		frm.add_custom_button(
+			__("View Unsynced Invoices"),
+			() => frappe.set_route("List", "Sales Invoice", { docstatus: 1, cbms_status: ["!=", "Success"] }),
+			__("CBMS")
+		);
+	}
+	if (!failed) return;
 
 	frm.add_custom_button(
-		__("View Unsynced Invoices"),
-		() => frappe.set_route("List", "Sales Invoice", { docstatus: 1, cbms_status: ["!=", "Success"] }),
-		__("CBMS")
-	);
-	frm.add_custom_button(
-		__("Retry Unsynced Invoices"),
+		__("Retry Failed Invoices"),
 		() =>
 			frappe.confirm(
-				__("Send {0} unsynced invoice(s) to IRD CBMS again?", [unsynced]),
+				__("Send {0} failed invoice(s) to IRD CBMS again?", [failed]),
 				() =>
 					frappe.call({
 						method: "nepal_compliance.cbms_api.sync_failed_cbms_invoices",

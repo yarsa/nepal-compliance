@@ -49,7 +49,7 @@ class TestCBMSSettings(FrappeTestCase):
 			frappe._dict(cbms_status="Pending", count=1),
 			frappe._dict(cbms_status=None, count=3),
 		]
-		with patch.object(cbms_settings.frappe, "get_all", return_value=rows):
+		with patch.object(cbms_settings.frappe, "get_list", return_value=rows):
 			summary = cbms_settings.get_sync_summary()
 		self.assertEqual(summary, {"synced": 5, "failed": 2, "not_sent": 4})
 
@@ -57,5 +57,5 @@ class TestCBMSSettings(FrappeTestCase):
 		null, empty = frappe._dict(cbms_status=None, count=3), frappe._dict(cbms_status="", count=2)
 		for rows in ([null, empty], [empty, null]):
 			with self.subTest(order=[r.cbms_status for r in rows]):
-				with patch.object(cbms_settings.frappe, "get_all", return_value=rows):
+				with patch.object(cbms_settings.frappe, "get_list", return_value=rows):
 					self.assertEqual(cbms_settings.get_sync_summary()["not_sent"], 5)

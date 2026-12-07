@@ -30,7 +30,7 @@ class CBMSSettings(Document):
 @frappe.whitelist()
 def get_sync_summary():
 	frappe.has_permission("CBMS Settings", "read", throw=True)
-	rows = frappe.get_all(
+	rows = frappe.get_list(
 		"Sales Invoice",
 		filters={"docstatus": 1},
 		fields=["cbms_status", "count(name) as count"],

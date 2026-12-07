@@ -32,6 +32,7 @@ def clear_test_data(docname: Optional[str] = None) -> bool:
 def safe_delete(doctype, name):
     if not frappe.db.exists(doctype, name):
         return
+    frappe.db.savepoint("nc_safe_delete")
     try:
         doc = frappe.get_doc(doctype, name)
         if doc.docstatus == 1:
@@ -39,6 +40,7 @@ def safe_delete(doctype, name):
         delete_doc(doctype, name, force=True)
         test_data_log.add("Deleted", doctype, name)
     except Exception as e:
+        frappe.db.rollback(save_point="nc_safe_delete")
         frappe.logger().info(f"Skipping delete for {doctype} {name}: {e}")
         test_data_log.add("Skipped", doctype, name, str(e))
 
@@ -63,7 +65,8 @@ def legacy_test_records(company_name):
 
 def cleanup_test_data(company_name, docname=None):
     try:
-        records = test_data_log.owned() or legacy_test_records(company_name)
+        # Sites that generated test data before the log existed
+        records = test_data_log.owned() if test_data_log.read() else legacy_test_records(company_name)
         returns_first = sorted(
             reversed(records),
             key=lambda r: not frappe.db.get_value(r[0], r[1], "is_return") if r[0].endswith(" Invoice") else True,

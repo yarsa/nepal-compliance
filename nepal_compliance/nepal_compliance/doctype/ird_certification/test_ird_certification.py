@@ -3,6 +3,7 @@
 
 from unittest.mock import patch
 
+import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from nepal_compliance.setup import test_data_log, uninstall
@@ -46,6 +47,7 @@ class TestIRDCertificationTestData(FrappeTestCase):
         is_return = {"SI-1": 0, "SI-1-RET": 1}
         deleted = []
         with (
+            patch.object(test_data_log, "read", return_value=[entry("Created", "Customer", "Test Customer One")]),
             patch.object(test_data_log, "owned", return_value=owned),
             patch.object(uninstall.frappe.db, "get_value", side_effect=lambda dt, name, field: is_return[name]),
             patch.object(uninstall.frappe.db, "set_single_value"),
@@ -53,3 +55,30 @@ class TestIRDCertificationTestData(FrappeTestCase):
         ):
             uninstall.cleanup_test_data("Test Pvt Ltd")
         self.assertEqual(deleted, ["SI-1-RET", "SI-1", "Test Customer One"])
+
+    def test_second_clear_does_not_fall_back_to_legacy_names(self):
+        log = [entry("Created", "Item", "Test Item 1"), entry("Deleted", "Item", "Test Item 1")]
+        with (
+            patch.object(test_data_log, "read", return_value=log),
+            patch.object(uninstall, "legacy_test_records") as legacy,
+            patch.object(uninstall.frappe.db, "set_single_value"),
+            patch.object(uninstall, "safe_delete") as delete,
+        ):
+            uninstall.cleanup_test_data("Real Traders Pvt Ltd")
+        legacy.assert_not_called()
+        delete.assert_not_called()
+
+    def test_failed_delete_rolls_back_the_cancel(self):
+        doc = frappe._dict(docstatus=1, cancel=lambda: None)
+        with (
+            patch.object(uninstall.frappe.db, "exists", return_value=True),
+            patch.object(uninstall.frappe, "get_doc", return_value=doc),
+            patch.object(uninstall, "delete_doc", side_effect=frappe.LinkExistsError("linked")),
+            patch.object(uninstall.frappe.db, "savepoint") as savepoint,
+            patch.object(uninstall.frappe.db, "rollback") as rollback,
+            patch.object(test_data_log, "add") as add,
+        ):
+            uninstall.safe_delete("Sales Invoice", "SI-1")
+        savepoint.assert_called_once_with("nc_safe_delete")
+        rollback.assert_called_once_with(save_point="nc_safe_delete")
+        self.assertEqual(add.call_args.args[:3], ("Skipped", "Sales Invoice", "SI-1"))
