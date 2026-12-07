@@ -1,9 +1,54 @@
 # Copyright (c) 2025, Yarsa Labs Pvt. Ltd. and Contributors
 # See LICENSE at the root of this repository
 
-# import frappe
+from unittest.mock import patch
+
+import frappe
 from frappe.tests.utils import FrappeTestCase
+
+from nepal_compliance.nepal_compliance.doctype.cbms_settings import cbms_settings
 
 
 class TestCBMSSettings(FrappeTestCase):
-	pass
+	def settings(self, **values):
+		doc = frappe.get_doc("CBMS Settings")
+		doc.update(
+			{
+				"configure_cbms": 1,
+				"user_name": " ird-user ",
+				"password": "secret",
+				"panvat_no": " 123456789 ",
+				"sales_api_url": "https://cbapi.ird.gov.np/api/bill",
+				"credit_note_api_url": "https://cbapi.ird.gov.np/api/billreturn",
+				**values,
+			}
+		)
+		return doc
+
+	def test_valid_settings_are_trimmed(self):
+		doc = self.settings()
+		doc.validate()
+		self.assertEqual((doc.user_name, doc.panvat_no), ("ird-user", "123456789"))
+
+	def test_pan_must_be_nine_digits(self):
+		for pan in ("12345678", "1234567890", "12345678A"):
+			with self.subTest(pan=pan), self.assertRaises(frappe.ValidationError):
+				self.settings(panvat_no=pan).validate()
+
+	def test_endpoints_must_use_https(self):
+		with self.assertRaises(frappe.ValidationError):
+			self.settings(sales_api_url="http://cbapi.ird.gov.np/api/bill").validate()
+
+	def test_nothing_is_checked_while_cbms_is_off(self):
+		self.settings(configure_cbms=0, panvat_no="", sales_api_url="").validate()
+
+	def test_sync_summary_groups_blank_and_pending_as_not_sent(self):
+		rows = [
+			frappe._dict(cbms_status="Success", count=5),
+			frappe._dict(cbms_status="Failed", count=2),
+			frappe._dict(cbms_status="Pending", count=1),
+			frappe._dict(cbms_status=None, count=3),
+		]
+		with patch.object(cbms_settings.frappe, "get_all", return_value=rows):
+			summary = cbms_settings.get_sync_summary()
+		self.assertEqual(summary, {"synced": 5, "failed": 2, "not_sent": 4})
