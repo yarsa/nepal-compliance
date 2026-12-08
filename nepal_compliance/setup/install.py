@@ -4,7 +4,9 @@ from frappe.model.document import Document
 from frappe.utils import nowdate
 from typing import Optional
 
-@frappe.whitelist()
+from nepal_compliance.setup import test_data_log
+
+@frappe.whitelist(methods=["POST"])
 def generate_test_masters(docname: Optional[str] = None) -> bool:
     if not frappe.has_permission("IRD Certification", "write"):
         frappe.throw(_("You are not permitted to generate test data."), frappe.PermissionError)
@@ -21,7 +23,7 @@ def generate_test_masters(docname: Optional[str] = None) -> bool:
     try:
         if not frappe.db.exists("Company", company_name):
             abbr = "".join([word[0].upper() for word in company_name.split()[:3]])
-            frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Company",
                 "company_name": company_name,
                 "abbr": abbr,
@@ -29,11 +31,11 @@ def generate_test_masters(docname: Optional[str] = None) -> bool:
                 "country": "Nepal",
                 "email": "support@gmail.com",
                 "tax_id": "682343213",
-            }).insert(ignore_permissions=True)
+            }, ignore_permissions=True)
             masters_created = True
 
         if not frappe.db.exists("Address", {"address_title": company_name}):
-            frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Address",
                 "address_title": company_name,
                 "address_line1": "Lalitpur Office, Kathmandu",
@@ -42,32 +44,32 @@ def generate_test_masters(docname: Optional[str] = None) -> bool:
                 "phone": "+977 9834234524",
                 "is_your_company_address": 1,
                 "links": [{"link_doctype": "Company", "link_name": company_name}]
-            }).insert()
+            })
             masters_created = True
 
         if not frappe.db.exists("Item", "Test Item 1"):
-            frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Item",
                 "item_code": "Test Item 1",
                 "item_name": "Test Item 1",
                 "item_group": "All Item Groups",
                 "stock_uom": "Nos",
                 "is_stock_item": 1
-            }).insert()
+            })
             masters_created = True
 
         if not frappe.db.exists("Customer", customer_name):
-            frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Customer",
                 "customer_name": customer_name,
                 "customer_group": "Commercial",
                 "territory": "Nepal",
                 "tax_id": "423423453"
-            }).insert()
+            })
             masters_created = True
 
         if not frappe.db.exists("Address", {"address_title": customer_name}):
-            frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Address",
                 "address_title": customer_name,
                 "address_line1": "Lalitpur Office, Kathmandu",
@@ -75,20 +77,20 @@ def generate_test_masters(docname: Optional[str] = None) -> bool:
                 "country": "Nepal",
                 "phone": "+977 9834234524",
                 "links": [{"link_doctype": "Customer", "link_name": customer_name}]
-            }).insert()
+            })
             masters_created = True
 
         if not frappe.db.exists("Supplier", supplier_name):
-            frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Supplier",
                 "supplier_name": supplier_name,
                 "supplier_type": "Company",
                 "tax_id": "234234234"
-            }).insert()
+            })
             masters_created = True
 
         if not frappe.db.exists("Address", {"address_title": supplier_name}):
-            frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Address",
                 "address_title": supplier_name,
                 "address_line1": "Lalitpur Office, Kathmandu",
@@ -96,7 +98,7 @@ def generate_test_masters(docname: Optional[str] = None) -> bool:
                 "country": "Nepal",
                 "phone": "+977 9834234524",
                 "links": [{"link_doctype": "Supplier", "link_name": supplier_name}]
-            }).insert()
+            })
             masters_created = True
 
         frappe.db.commit()
@@ -113,7 +115,7 @@ def generate_test_masters(docname: Optional[str] = None) -> bool:
         frappe.log_error(frappe.get_traceback(), "Error in generate_test_masters")
         frappe.throw(f"Failed to create test masters: {e}")
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def generate_test_transactions(docname: Optional[str] = None) -> bool:
     if not frappe.has_permission("IRD Certification", "write"):
         frappe.throw(_("You are not permitted to generate test data."), frappe.PermissionError)
@@ -139,11 +141,18 @@ def generate_test_transactions(docname: Optional[str] = None) -> bool:
         def cleanup_duplicate_vat_rows(tax_template_name, doctype):
             tax_template = frappe.get_doc(doctype, tax_template_name)
             vat_rows = [tax for tax in tax_template.taxes if tax.account_head and "VAT" in (tax.account_head or "").upper()]
-            if len(vat_rows) > 1:
-                for tax in vat_rows[1:]:
-                    tax_template.taxes.remove(tax)
-                tax_template.save()
-                frappe.msgprint(f"Removed duplicate VAT rows from {doctype} '{tax_template_name}'.")
+            if len(vat_rows) <= 1:
+                return
+            if company_name != test_data_log.TEST_COMPANY:
+                frappe.throw(
+                    _("{0} '{1}' has more than one VAT row. Fix the template before generating test invoices.").format(
+                        _(doctype), tax_template_name
+                    )
+                )
+            for tax in vat_rows[1:]:
+                tax_template.taxes.remove(tax)
+            tax_template.save()
+            test_data_log.add("Updated", doctype, tax_template_name, "Removed duplicate VAT rows")
 
         cleanup_duplicate_vat_rows(sales_tax_template, "Sales Taxes and Charges Template")
         cleanup_duplicate_vat_rows(purchase_tax_template, "Purchase Taxes and Charges Template")
@@ -155,7 +164,7 @@ def generate_test_transactions(docname: Optional[str] = None) -> bool:
             frappe.throw(f"Warehouse '{warehouse}' not found. Please create it first.")
 
         if not frappe.db.exists("Sales Invoice", {"customer": "Test Customer One", "company": company_name}):
-            si = frappe.get_doc({
+            si = test_data_log.insert({
                 "doctype": "Sales Invoice",
                 "company": company_name,
                 "customer": "Test Customer One",
@@ -170,9 +179,9 @@ def generate_test_transactions(docname: Optional[str] = None) -> bool:
                     "rate": 1000,
                     "price_list_rate": 1000
                 }],
-            }).insert()
+            })
 
-            sr = frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Sales Invoice",
                 "company": company_name,
                 "customer": "Test Customer One",
@@ -187,11 +196,11 @@ def generate_test_transactions(docname: Optional[str] = None) -> bool:
                     "qty": -2,
                     "rate": 1000
                 }],
-            }).insert()
+            })
             transactions_created = True
 
         if not frappe.db.exists("Purchase Invoice", {"supplier": "Test Supplier One", "company": company_name}):
-            pi = frappe.get_doc({
+            pi = test_data_log.insert({
                 "doctype": "Purchase Invoice",
                 "company": company_name,
                 "supplier": "Test Supplier One",
@@ -205,9 +214,9 @@ def generate_test_transactions(docname: Optional[str] = None) -> bool:
                     "rate": 1000,
                     "price_list_rate": 1000
                 }],
-            }).insert()
+            })
 
-            pr = frappe.get_doc({
+            test_data_log.insert({
                 "doctype": "Purchase Invoice",
                 "company": company_name,
                 "supplier": "Test Supplier One",
@@ -221,12 +230,11 @@ def generate_test_transactions(docname: Optional[str] = None) -> bool:
                     "qty": -2,
                     "rate": 1000
                 }],
-            }).insert()
+            })
             transactions_created = True
 
-        if transactions_created and doc:
-            doc.test_data_created = 1
-            doc.save(ignore_permissions=True)
+        if transactions_created:
+            frappe.db.set_single_value("IRD Certification", "test_data_created", 1)
 
         frappe.db.commit()
 

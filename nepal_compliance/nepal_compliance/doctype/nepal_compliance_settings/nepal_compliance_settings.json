@@ -5,126 +5,75 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "settings_section",
-  "prevent_out_of_sequence_doctype_submission",
+  "general_tab",
+  "nepali_date_section",
   "enable_nepali_date",
+  "nepali_date_column",
   "date_format",
+  "settings_section",
   "max_backdate_days_allowed",
   "column_break_qnkm",
+  "prevent_out_of_sequence_doctype_submission",
   "bs_year",
   "bs_month",
   "bs_day",
   "section_break_gjyo",
-  "allowed_role",
-  "column_break_ftxd",
   "restricted_doctypes",
+  "column_break_ftxd",
+  "allowed_role",
+  "tax_tab",
   "vat_accounts_section",
-  "use_legacy_ird_report_calculation",
   "vat_accounts",
+  "use_legacy_ird_report_calculation",
   "customer_tds_section",
   "customer_tds_rate",
+  "customer_tds_column",
   "max_short_payment_write_off",
-  "form_layout_tab",
-  "use_nepal_essentials_tab",
-  "essentials_extra_fields",
-  "essentials_layout_version",
   "purchase_tab",
   "require_supplier_bill_date",
   "require_purchase_invoice_attachment",
   "enable_duplicate_bill_no_check",
+  "enable_supplier_pan_automation",
   "ird_checks_tab",
   "ird_checks_section",
-  "enable_party_tax_id_check",
   "enable_vat_amount_check",
   "enable_total_amount_check",
-  "enable_sales_invoice_number_check",
   "ird_checks_column",
-  "enable_purchase_attachment_check",
-  "enable_purchase_vat_tax_id_check",
-  "consider_sidebar_purchase_attachments",
-  "accepted_purchase_attachment_fields",
+  "enable_sales_invoice_number_check",
   "enable_return_match_check",
-  "enable_supplier_pan_automation",
+  "party_tax_id_section",
+  "enable_party_tax_id_check",
+  "party_tax_id_column",
+  "enable_purchase_vat_tax_id_check",
   "party_tax_rules_section",
   "customer_tax_id_rules",
   "party_tax_rules_column",
   "supplier_tax_id_rules",
+  "purchase_attachment_section",
+  "enable_purchase_attachment_check",
+  "consider_sidebar_purchase_attachments",
+  "accepted_purchase_attachment_fields",
   "printing_tab",
   "default_print_format_section",
   "sales_invoice_print_format",
   "company_print_formats",
   "print_seal_section",
-  "print_seals"
+  "print_seals",
+  "form_layout_tab",
+  "use_nepal_essentials_tab",
+  "essentials_extra_fields",
+  "essentials_layout_version"
  ],
  "fields": [
   {
-   "fieldname": "settings_section",
+   "fieldname": "general_tab",
+   "fieldtype": "Tab Break",
+   "label": "General"
+  },
+  {
+   "fieldname": "nepali_date_section",
    "fieldtype": "Section Break",
-   "label": "Settings"
-  },
-  {
-   "default": "0",
-   "description": "Backdated submissions are restricted to maintain document sequence integrity.",
-   "fieldname": "prevent_out_of_sequence_doctype_submission",
-   "fieldtype": "Check",
-   "label": "Prevent Out of Sequence Doctype Submission"
-  },
-  {
-   "depends_on": "eval: doc.prevent_out_of_sequence_doctype_submission === 1",
-   "description": "Don't forget to list the Doctypes you want to restrict in the Restricted Doctypes table or Role you want to allow in the Allowed Role table below.",
-   "fieldname": "max_backdate_days_allowed",
-   "fieldtype": "Int",
-   "label": "Max Backdate Days Allowed"
-  },
-  {
-   "depends_on": "eval: doc.prevent_out_of_sequence_doctype_submission === 1",
-   "fieldname": "section_break_gjyo",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "allowed_role",
-   "fieldtype": "Table",
-   "label": "Allowed Roles",
-   "options": "Nepal Compliance Role"
-  },
-  {
-   "fieldname": "column_break_ftxd",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "restricted_doctypes",
-   "fieldtype": "Table",
-   "label": "Restricted DocTypes",
-   "options": "Nepal Compliance Doctype"
-  },
-  {
-   "fieldname": "column_break_qnkm",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "bs_year",
-   "fieldtype": "Int",
-   "label": "BS Year",
-   "read_only": 1
-  },
-  {
-   "fieldname": "bs_month",
-   "fieldtype": "Int",
-   "label": "BS Month",
-   "read_only": 1
-  },
-  {
-   "default": "YYYY-MM-DD",
-   "fieldname": "date_format",
-   "fieldtype": "Select",
-   "label": "Date Format",
-   "options": "YYYY-MM-DD\nYYYY-M-D\nYYYY.MM.DD\nYYYY.M.D\nYYYY/MM/DD\nYYYY/M/D"
-  },
-  {
-   "fieldname": "bs_day",
-   "fieldtype": "Int",
-   "label": "BS Day",
-   "read_only": 1
+   "label": "Nepali Date"
   },
   {
    "default": "1",
@@ -134,16 +83,89 @@
    "label": "Enable Nepali Date"
   },
   {
-   "fieldname": "vat_accounts_section",
+   "fieldname": "nepali_date_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "YYYY-MM-DD",
+   "fieldname": "date_format",
+   "fieldtype": "Select",
+   "label": "Date Format",
+   "options": "YYYY-MM-DD\nYYYY-M-D\nYYYY.MM.DD\nYYYY.M.D\nYYYY/MM/DD\nYYYY/M/D"
+  },
+  {
+   "description": "Applies only to the DocTypes listed in Restricted DocTypes. Users with an Allowed Role are not restricted.",
+   "fieldname": "settings_section",
    "fieldtype": "Section Break",
-   "label": "IRD VAT Accounts"
+   "label": "Backdated Entries"
+  },
+  {
+   "description": "Block submitting a document whose posting date is more than this many days before today. Leave at 0 for no limit.",
+   "fieldname": "max_backdate_days_allowed",
+   "fieldtype": "Int",
+   "label": "Max Backdate Days Allowed"
+  },
+  {
+   "fieldname": "column_break_qnkm",
+   "fieldtype": "Column Break"
   },
   {
    "default": "0",
-   "description": "Calculate IRD report amounts from invoice items and total taxes using the legacy method from August 2026. When disabled, reports use frozen Taxable Summary values with the configured VAT accounts.",
-   "fieldname": "use_legacy_ird_report_calculation",
+   "description": "Block submitting a document dated earlier than one already submitted for the same company.",
+   "fieldname": "prevent_out_of_sequence_doctype_submission",
    "fieldtype": "Check",
-   "label": "Use Legacy Calculation for IRD Reports"
+   "label": "Prevent Out of Sequence Doctype Submission"
+  },
+  {
+   "fieldname": "bs_year",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "BS Year",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bs_month",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "BS Month",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bs_day",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "BS Day",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_gjyo",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "restricted_doctypes",
+   "fieldtype": "Table",
+   "label": "Restricted DocTypes",
+   "options": "Nepal Compliance Doctype"
+  },
+  {
+   "fieldname": "column_break_ftxd",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "allowed_role",
+   "fieldtype": "Table",
+   "label": "Allowed Roles",
+   "options": "Nepal Compliance Role"
+  },
+  {
+   "fieldname": "tax_tab",
+   "fieldtype": "Tab Break",
+   "label": "Tax"
+  },
+  {
+   "fieldname": "vat_accounts_section",
+   "fieldtype": "Section Break",
+   "label": "IRD VAT Accounts"
   },
   {
    "description": "VAT amounts in IRD reports are picked only from the accounts configured here. Companies without a configured account will show VAT as 0 in IRD reports.",
@@ -151,6 +173,13 @@
    "fieldtype": "Table",
    "label": "VAT Accounts",
    "options": "Nepal Compliance VAT Account"
+  },
+  {
+   "default": "0",
+   "description": "Calculate IRD report amounts from invoice items and total taxes using the legacy method from August 2026. When disabled, reports use frozen Taxable Summary values with the configured VAT accounts.",
+   "fieldname": "use_legacy_ird_report_calculation",
+   "fieldtype": "Check",
+   "label": "Use Legacy Calculation for IRD Reports"
   },
   {
    "fieldname": "customer_tds_section",
@@ -165,39 +194,14 @@
    "label": "Customer TDS Rate"
   },
   {
+   "fieldname": "customer_tds_column",
+   "fieldtype": "Column Break"
+  },
+  {
    "description": "Largest amount one Payment Entry may book to the Write Off Account with 'Write Off Short Payment' ticked, in company currency. Leave at 0 for no limit.",
    "fieldname": "max_short_payment_write_off",
    "fieldtype": "Currency",
    "label": "Maximum Short Payment Write Off"
-  },
-  {
-   "fieldname": "form_layout_tab",
-   "fieldtype": "Tab Break",
-   "label": "Form Layout"
-  },
-  {
-   "default": "0",
-   "description": "Opens Sales and Purchase Invoices, Sales and Purchase Orders and Payment Entries on a Nepal Essentials tab holding only the fields needed to fill them in. Every other field moves to a More Details tab. Untick to restore ERPNext's layout.",
-   "fieldname": "use_nepal_essentials_tab",
-   "fieldtype": "Check",
-   "label": "Use Nepal Essentials Tab"
-  },
-  {
-   "depends_on": "eval:doc.use_nepal_essentials_tab",
-   "description": "Fields this organization also fills in on every document. Each one is placed in its usual ERPNext position within Nepal Essentials.",
-   "fieldname": "essentials_extra_fields",
-   "fieldtype": "Table",
-   "label": "Extra Fields in Nepal Essentials",
-   "options": "Nepal Essentials Field"
-  },
-  {
-   "default": "0",
-   "description": "Version of the built-in Nepal Essentials layout this site was last built from.",
-   "fieldname": "essentials_layout_version",
-   "fieldtype": "Int",
-   "hidden": 1,
-   "label": "Nepal Essentials Layout Version",
-   "read_only": 1
   },
   {
    "fieldname": "purchase_tab",
@@ -226,38 +230,36 @@
    "label": "Restrict Duplicate Supplier Bill No"
   },
   {
+   "default": "0",
+   "description": "Automatically mark eligible Nepal supplier transactions as PAN/abbreviated bills.",
+   "fieldname": "enable_supplier_pan_automation",
+   "fieldtype": "Check",
+   "label": "Enable Non-VAT Supplier PAN Automation"
+  },
+  {
    "fieldname": "ird_checks_tab",
    "fieldtype": "Tab Break",
    "label": "IRD Checks"
   },
   {
+   "description": "IRD checks flag invoices in the IRD sales and purchase registers. They do not block saving or submitting.",
    "fieldname": "ird_checks_section",
    "fieldtype": "Section Break",
-   "label": "Checks"
+   "label": "Amounts and Numbering"
   },
   {
    "default": "0",
-   "fieldname": "enable_party_tax_id_check",
-   "fieldtype": "Check",
-   "label": "Check Party Tax ID"
-  },
-  {
-   "default": "0",
+   "description": "Flag invoices whose VAT is not 13% of the taxable amount. PAN and abbreviated bills must have no VAT.",
    "fieldname": "enable_vat_amount_check",
    "fieldtype": "Check",
    "label": "Check VAT Is 13% of Taxable Amount"
   },
   {
    "default": "0",
+   "description": "Flag invoices whose total is not taxable + non-taxable + VAT.",
    "fieldname": "enable_total_amount_check",
    "fieldtype": "Check",
-   "label": "Check IRD Total"
-  },
-  {
-   "default": "0",
-   "fieldname": "enable_sales_invoice_number_check",
-   "fieldtype": "Check",
-   "label": "Check Sales Invoice Number Sequence"
+   "label": "Check Invoice Total"
   },
   {
    "fieldname": "ird_checks_column",
@@ -265,9 +267,33 @@
   },
   {
    "default": "0",
-   "fieldname": "enable_purchase_attachment_check",
+   "description": "Add the numbers missing from the Sales Invoice series to the sales registers.",
+   "fieldname": "enable_sales_invoice_number_check",
    "fieldtype": "Check",
-   "label": "Check Purchase Invoice Attachment"
+   "label": "Check Sales Invoice Number Sequence"
+  },
+  {
+   "default": "0",
+   "description": "Flag credit and debit notes that have no original invoice in Return Against.",
+   "fieldname": "enable_return_match_check",
+   "fieldtype": "Check",
+   "label": "Check Credit and Debit Notes"
+  },
+  {
+   "fieldname": "party_tax_id_section",
+   "fieldtype": "Section Break",
+   "label": "Party Tax ID"
+  },
+  {
+   "default": "0",
+   "description": "Flag invoices whose customer or supplier matches a type or group below and has no valid Tax ID. A Nepal Tax ID has exactly 9 digits.",
+   "fieldname": "enable_party_tax_id_check",
+   "fieldtype": "Check",
+   "label": "Check Party Tax ID"
+  },
+  {
+   "fieldname": "party_tax_id_column",
+   "fieldtype": "Column Break"
   },
   {
    "default": "0",
@@ -275,35 +301,6 @@
    "fieldname": "enable_purchase_vat_tax_id_check",
    "fieldtype": "Check",
    "label": "Require Supplier Tax ID for VAT Purchases"
-  },
-  {
-   "default": "0",
-   "depends_on": "eval:doc.enable_purchase_attachment_check === 1",
-   "description": "Count files added through the Purchase Invoice sidebar as valid supplier invoice attachments.",
-   "fieldname": "consider_sidebar_purchase_attachments",
-   "fieldtype": "Check",
-   "label": "Consider Sidebar Attachments as Purchase Invoice Attachments"
-  },
-  {
-   "depends_on": "eval:doc.enable_purchase_attachment_check === 1",
-   "description": "Selected Purchase Invoice attachment fields also satisfy the check. Attach Purchase Invoice is always accepted.",
-   "fieldname": "accepted_purchase_attachment_fields",
-   "fieldtype": "Table MultiSelect",
-   "label": "Additional Accepted Attachment Fields",
-   "options": "Nepal Compliance Purchase Attachment Field"
-  },
-  {
-   "default": "0",
-   "fieldname": "enable_return_match_check",
-   "fieldtype": "Check",
-   "label": "Check Credit and Debit Notes"
-  },
-  {
-   "default": "0",
-   "description": "Automatically mark eligible Nepal supplier transactions as PAN/abbreviated bills.",
-   "fieldname": "enable_supplier_pan_automation",
-   "fieldtype": "Check",
-   "label": "Enable Non-VAT Supplier PAN Automation"
   },
   {
    "depends_on": "eval:doc.enable_party_tax_id_check === 1",
@@ -328,6 +325,34 @@
    "fieldtype": "Table",
    "label": "Supplier Types or Groups",
    "options": "Nepal Compliance Supplier Tax Rule"
+  },
+  {
+   "fieldname": "purchase_attachment_section",
+   "fieldtype": "Section Break",
+   "label": "Purchase Invoice Attachment"
+  },
+  {
+   "default": "0",
+   "description": "Flag Purchase Invoices that have no supplier invoice attached.",
+   "fieldname": "enable_purchase_attachment_check",
+   "fieldtype": "Check",
+   "label": "Check Purchase Invoice Attachment"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.enable_purchase_attachment_check === 1",
+   "description": "Count files added through the Purchase Invoice sidebar as valid supplier invoice attachments.",
+   "fieldname": "consider_sidebar_purchase_attachments",
+   "fieldtype": "Check",
+   "label": "Consider Sidebar Attachments as Purchase Invoice Attachments"
+  },
+  {
+   "depends_on": "eval:doc.enable_purchase_attachment_check === 1",
+   "description": "Selected Purchase Invoice attachment fields also satisfy the check. Attach Purchase Invoice is always accepted.",
+   "fieldname": "accepted_purchase_attachment_fields",
+   "fieldtype": "Table MultiSelect",
+   "label": "Additional Accepted Attachment Fields",
+   "options": "Nepal Compliance Purchase Attachment Field"
   },
   {
    "fieldname": "printing_tab",
@@ -364,12 +389,41 @@
    "fieldtype": "Table",
    "label": "Print Formats",
    "options": "Nepal Compliance Print Seal"
+  },
+  {
+   "fieldname": "form_layout_tab",
+   "fieldtype": "Tab Break",
+   "label": "Form Layout"
+  },
+  {
+   "default": "0",
+   "description": "Opens Sales and Purchase Invoices, Sales and Purchase Orders and Payment Entries on a Nepal Essentials tab holding only the fields needed to fill them in. Every other field moves to a More Details tab. Untick to restore ERPNext's layout.",
+   "fieldname": "use_nepal_essentials_tab",
+   "fieldtype": "Check",
+   "label": "Use Nepal Essentials Tab"
+  },
+  {
+   "depends_on": "eval:doc.use_nepal_essentials_tab",
+   "description": "Fields this organization also fills in on every document. Each one is placed in its usual ERPNext position within Nepal Essentials.",
+   "fieldname": "essentials_extra_fields",
+   "fieldtype": "Table",
+   "label": "Extra Fields in Nepal Essentials",
+   "options": "Nepal Essentials Field"
+  },
+  {
+   "default": "0",
+   "description": "Version of the built-in Nepal Essentials layout this site was last built from.",
+   "fieldname": "essentials_layout_version",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Nepal Essentials Layout Version",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-08 08:55:59.000000",
+ "modified": "2026-12-07 14:15:10.422968",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance Settings",

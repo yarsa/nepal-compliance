@@ -25,23 +25,24 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 app_include_css = [
-    "/assets/nepal_compliance/css/nepali_calendar.css",
+    "/assets/nepal_compliance/css/nepali_calendar.css?v=bs-ad-toggle-1",
     "/assets/nepal_compliance/css/date.css?v=ird-checks-1"]
 
 app_include_js = [
     "https://unpkg.com/react@18.3.1/umd/react.production.min.js",
     "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js",
     "/assets/nepal_compliance/js/nepali_date_lib.js",
-    "/assets/nepal_compliance/js/nepali_calendar_lib.js",
-    "/assets/nepal_compliance/js/nepali_date_override.js?v=bs-between-1",
+    "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=bs-ad-switch-2",
+    "/assets/nepal_compliance/js/nepali_date_override.js?v=bs-ad-toggle-3",
     "/assets/nepal_compliance/js/filter_patch.js",
     "/assets/nepal_compliance/js/formatter.js",
-    "/assets/nepal_compliance/js/report_filter.js",
-    "/assets/nepal_compliance/js/ird_bs_dates.js",
+    "/assets/nepal_compliance/js/report_filter.js?v=bs-ad-switch-2",
+    "/assets/nepal_compliance/js/ird_bs_dates.js?v=bs-ad-switch-1",
     "/assets/nepal_compliance/js/ird_month_picker.js",
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
-    "/assets/nepal_compliance/js/employee_benefit_claim.js"]
+    "/assets/nepal_compliance/js/employee_benefit_claim.js",
+    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-4"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 
@@ -66,7 +67,6 @@ doctype_js = {
     "Purchase Order": "public/js/field_help.js",
     "Sales Invoice": ["public/js/sales_invoice.js", "public/js/bill_summary.js"],
     "Sales Order": ["public/js/sales_order.js", "public/js/bill_summary.js"],
-    "CBMS Settings": "nepal_compliance/doctype/cbms_settings/cbms_settings.js",
     "Supplier": "public/js/validate.js",
     "Customer": "public/js/validate.js",
     "Salary Slip": "public/js/salary_slip.js",
@@ -120,7 +120,10 @@ jinja = {
 # Installation
 # ------------
 after_install = "nepal_compliance.install.install"
-after_migrate = ["nepal_compliance.form_layout.apply_form_layout"]
+after_migrate = [
+    "nepal_compliance.form_layout.apply_form_layout",
+    "nepal_compliance.onboarding.sync_all",
+]
 after_sync = ["nepal_compliance.custom_code.payroll.salary_structure.create_salary_structures",
               "nepal_compliance.custom_code.leave_type.leave_type.setup_default_leave_types"]
 
@@ -183,7 +186,8 @@ override_doctype_class = {  # nosemgrep: frappe-semgrep-rules.rules.override-doc
 # Hook on document methods and events
 doc_events = {
     "*": {
-        "validate": "nepal_compliance.backdated_doctype_restriction.validate_backdate_and_sequence"
+        "validate": "nepal_compliance.backdated_doctype_restriction.validate_backdate_and_sequence",
+        "on_change": "nepal_compliance.onboarding.on_change",
     },
     "Item": {
         "validate": "nepal_compliance.utils.ensure_side_specific_item_tax_mappings",
@@ -276,11 +280,11 @@ before_tests = "nepal_compliance.install.before_tests"
 
 # Overriding Methods
 # ------------------------------
-#
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "nepal_compliance.event.get_events"
-# }
-#
+
+override_whitelisted_methods = {
+    "frappe.desk.desktop.update_onboarding_step": "nepal_compliance.onboarding.update_onboarding_step"
+}
+
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
