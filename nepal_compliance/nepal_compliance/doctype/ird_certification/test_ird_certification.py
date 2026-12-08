@@ -68,6 +68,18 @@ class TestIRDCertificationTestData(FrappeTestCase):
         legacy.assert_not_called()
         delete.assert_not_called()
 
+    def test_legacy_records_stay_owned_until_deleted(self):
+        log = []
+        with (
+            patch.object(test_data_log, "read", side_effect=lambda: list(log)),
+            patch.object(test_data_log, "add", side_effect=lambda a, dt, n, note="": log.append(entry(a, dt, n))),
+            patch.object(uninstall, "legacy_test_records", return_value=[("Customer", "Test Customer One"), ("Item", "Test Item 1")]),
+            patch.object(uninstall.frappe.db, "set_single_value"),
+            patch.object(uninstall, "safe_delete", side_effect=lambda dt, n: log.append(entry("Deleted" if dt == "Item" else "Skipped", dt, n))),
+        ):
+            uninstall.cleanup_test_data("Real Traders Pvt Ltd")
+            self.assertEqual(test_data_log.owned(), [("Customer", "Test Customer One")])
+
     def test_failed_delete_rolls_back_the_cancel(self):
         doc = frappe._dict(docstatus=1, cancel=lambda: None)
         with (

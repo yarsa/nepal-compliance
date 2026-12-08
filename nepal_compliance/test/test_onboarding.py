@@ -39,7 +39,18 @@ class TestOnboardingDefinition(unittest.TestCase):
                 self.assertIn("/wiki/Getting-Started#", d["description"])
 
 
+def make_step(name):
+    if not frappe.db.exists("Onboarding Step", name):
+        frappe.get_doc(doctype="Onboarding Step", name=name, title=name, action="Watch Video", video_url="https://example.com").insert()
+
+
 class TestOnboardingChecks(unittest.TestCase):
+    def setUp(self):
+        # Developer mode would export test records into the repo
+        no_export = patch.dict(frappe.conf, {"developer_mode": 0})
+        no_export.start()
+        self.addCleanup(no_export.stop)
+
     def tearDown(self):
         frappe.db.rollback()
 
@@ -97,13 +108,29 @@ class TestOnboardingChecks(unittest.TestCase):
 
     def test_only_retired_steps_are_removed(self):
         for name in ("NC Holiday List", "NC Someone Elses Step"):
-            if not frappe.db.exists("Onboarding Step", name):
-                frappe.get_doc(doctype="Onboarding Step", name=name, title=name, action="Watch Video", video_url="https://example.com").insert()
+            make_step(name)
         onboarding.remove_retired_steps()
         self.assertFalse(frappe.db.exists("Onboarding Step", "NC Holiday List"))
         self.assertTrue(frappe.db.exists("Onboarding Step", "NC Someone Elses Step"))
         for step in step_files():
             self.assertTrue(frappe.db.exists("Onboarding Step", step))
+
+    def test_retired_step_left_in_our_map_is_removed(self):
+        make_step("NC Employee")
+        frappe.get_doc("Module Onboarding", onboarding.ONBOARDING).append("steps", {"step": "NC Employee"}).db_insert()
+        onboarding.remove_retired_steps()
+        self.assertFalse(frappe.db.exists("Onboarding Step Map", {"parent": onboarding.ONBOARDING, "step": "NC Employee"}))
+        self.assertFalse(frappe.db.exists("Onboarding Step", "NC Employee"))
+
+    def test_retired_step_used_by_another_onboarding_is_kept(self):
+        make_step("NC Employee")
+        frappe.get_doc(
+            doctype="Module Onboarding", name="_Test Other Onboarding", title="_Test Other Onboarding", subtitle="Test", module="Nepal Compliance",
+            success_message="Done", documentation_url="https://example.com",
+            allow_roles=[{"role": "System Manager"}], steps=[{"step": "NC Employee"}],
+        ).insert()
+        onboarding.remove_retired_steps()
+        self.assertTrue(frappe.db.exists("Onboarding Step", "NC Employee"))
 
     def test_viewing_status_never_deletes_steps(self):
         with patch.object(onboarding, "remove_retired_steps") as remove:

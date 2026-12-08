@@ -66,7 +66,10 @@ def legacy_test_records(company_name):
 def cleanup_test_data(company_name, docname=None):
     try:
         # Sites that generated test data before the log existed
-        records = test_data_log.owned() if test_data_log.read() else legacy_test_records(company_name)
+        if not test_data_log.read():
+            for doctype, name in legacy_test_records(company_name):
+                test_data_log.add("Created", doctype, name, "Found by name")
+        records = test_data_log.owned()
         returns_first = sorted(
             reversed(records),
             key=lambda r: not frappe.db.get_value(r[0], r[1], "is_return") if r[0].endswith(" Invoice") else True,

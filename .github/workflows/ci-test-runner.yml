@@ -52,6 +52,10 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # Fail a step when any command in a pipe fails, e.g. mysqldump | gzip.
+    defaults:
+      run:
+        shell: bash
 
     env:
       # Same versions as the Docker build.

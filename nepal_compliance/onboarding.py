@@ -95,11 +95,10 @@ RETIRED = (
 
 
 def remove_retired_steps():
-    if not frappe.db.exists("Module Onboarding", ONBOARDING):
-        return
-    current = set(frappe.get_all("Onboarding Step Map", filters={"parent": ONBOARDING}, pluck="step"))
+    frappe.db.delete("Onboarding Step Map", {"parent": ONBOARDING, "step": ["in", RETIRED]})
+    in_use = set(frappe.get_all("Onboarding Step Map", filters={"step": ["in", RETIRED]}, pluck="step"))
     for step in frappe.get_all("Onboarding Step", filters={"name": ["in", RETIRED]}, pluck="name"):
-        if step not in current:
+        if step not in in_use:
             frappe.delete_doc("Onboarding Step", step, ignore_permissions=True, force=True)
 
 
