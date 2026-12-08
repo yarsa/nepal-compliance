@@ -8,6 +8,14 @@ from frappe.model.document import Document
 from frappe.utils import flt
 import redis
 
+from nepal_compliance.tax_templates import (
+    EXCISE_VARIANTS,
+    VARIANTS,
+    get_item_rate_excise_account,
+    is_managed_template,
+    set_default_tax_template,
+    sync_nepal_tax_templates,
+)
 from nepal_compliance.utils import (
     get_or_create_vat_exempt_template,
     sync_managed_vat_taxable_templates,
@@ -80,7 +88,12 @@ class NepalComplianceSettings(Document):
         self.sync_vat_accounts_to_templates()
 
     def sync_vat_accounts_to_templates(self):
-        """Repoint VAT rows in each company's tax templates to the configured accounts."""
+        """Sync each company's tax templates with the configured accounts.
+
+        Repoints VAT rows in existing templates, repairs the managed Nepal
+        templates that exist (they are created only from the Create Tax
+        Templates button), and applies the chosen default for each side.
+        """
         updated = []
         skipped = []
         for row in self.get("vat_accounts") or []:
@@ -95,6 +108,11 @@ class NepalComplianceSettings(Document):
                 for template_name in frappe.get_list(
                     doctype, filters={"company": row.company}, pluck="name"
                 ):
+                    if is_managed_template(doctype, template_name):
+                        # sync_nepal_tax_templates owns these; the generic
+                        # reconciler below would repoint an edited rate or drop a
+                        # deliberate second row.
+                        continue
                     result = self._repoint_template_vat_rows(
                         doctype, template_name, account, row.company
                     )
@@ -105,6 +123,17 @@ class NepalComplianceSettings(Document):
                 side = "sales" if doctype.startswith("Sales") else "purchase"
                 sync_managed_vat_taxable_templates(row.company, account, side)
                 get_or_create_vat_exempt_template(row.company, account, side)
+            sync_nepal_tax_templates(
+                row.company,
+                row.sales_vat_account,
+                row.purchase_vat_account,
+                row.get("excise_account"),
+            )
+            for template_side, template in (
+                ("sales", row.get("default_sales_tax_template")),
+                ("purchase", row.get("default_purchase_tax_template")),
+            ):
+                set_default_tax_template(row.company, template_side, template)
         if updated:
             frappe.msgprint(
                 _("VAT rows in the following tax templates were updated to the configured accounts: {0}").format(
@@ -201,3 +230,46 @@ class NepalComplianceSettings(Document):
         if not cls._save_company_template(template, company):
             return "skipped"
         return "updated"
+
+
+@frappe.whitelist()
+def create_nepal_tax_templates(company: str, variants: str | list | None = None):
+    """Create the chosen managed Nepal tax templates for one configured company."""
+    frappe.has_permission("Nepal Compliance Settings", "write", throw=True)
+    frappe.has_permission("Company", "read", doc=company, throw=True)
+    variants = frappe.parse_json(variants) if variants else list(VARIANTS)
+    unknown = set(variants) - set(VARIANTS)
+    if unknown:
+        frappe.throw(_("Unknown tax template variant: {0}").format(", ".join(sorted(unknown))))
+
+    settings = frappe.get_single("Nepal Compliance Settings")
+    row = next((r for r in settings.get("vat_accounts") or [] if r.company == company), None)
+    if not row or not (row.sales_vat_account or row.purchase_vat_account):
+        frappe.throw(
+            _("Set the VAT accounts for Company {0} in the VAT Accounts table and save first.").format(
+                frappe.bold(company)
+            ),
+            title=_("VAT Accounts Missing"),
+        )
+    excise_account = row.get("excise_account")
+    folds_excise = not excise_account or not row.get("record_excise_separately")
+    if folds_excise and "excise_inclusive" in variants:
+        frappe.throw(
+            _("Company {0} adds excise to the item rates (no excise licence), which needs prices that exclude tax. Untick Excise + VAT 13%, price includes tax.").format(
+                frappe.bold(company)
+            ),
+            title=_("Inclusive Excise Not Supported"),
+        )
+    if not excise_account and set(variants) & set(EXCISE_VARIANTS):
+        excise_account = get_item_rate_excise_account(
+            company, create_beside=row.purchase_vat_account or row.sales_vat_account
+        )
+
+    return sync_nepal_tax_templates(
+        company,
+        row.sales_vat_account,
+        row.purchase_vat_account,
+        excise_account,
+        variants=variants,
+        create=True,
+    )

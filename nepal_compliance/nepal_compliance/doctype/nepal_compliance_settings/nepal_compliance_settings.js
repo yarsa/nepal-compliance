@@ -9,6 +9,17 @@ frappe.ui.form.on("Nepal Compliance Settings", {
 				fieldtype: ["in", ["Attach", "Attach Image"]],
 			},
 		}));
+		// Only offer the row's own company's accounts and templates.
+		for (const field of ["sales_vat_account", "purchase_vat_account", "excise_account", "tds_receivable_account"]) {
+			frm.set_query(field, "vat_accounts", (doc, cdt, cdn) => ({
+				filters: { company: locals[cdt][cdn].company, is_group: 0 },
+			}));
+		}
+		for (const field of ["default_sales_tax_template", "default_purchase_tax_template"]) {
+			frm.set_query(field, "vat_accounts", (doc, cdt, cdn) => ({
+				filters: { company: locals[cdt][cdn].company },
+			}));
+		}
 	},
 	refresh(frm) {
 		if (!frm.has_perm("write")) {
@@ -20,8 +31,131 @@ frappe.ui.form.on("Nepal Compliance Settings", {
 		frm.add_custom_button(__("Audit TDS Bases"), () => {
 			open_tds_base_prompt();
 		});
+		frm.add_custom_button(__("Create Tax Templates"), () => {
+			open_tax_template_prompt(frm);
+		});
 	},
 });
+
+const TAX_TEMPLATE_VARIANTS = [
+	["exclusive", __("VAT 13%")],
+	["inclusive", __("VAT 13%, price includes VAT")],
+	["excise", __("Excise + VAT 13%")],
+	["excise_inclusive", __("Excise + VAT 13%, price includes tax")],
+];
+
+function open_tax_template_prompt(frm) {
+	if (frm.is_dirty()) {
+		frappe.msgprint(__("Save the settings before creating tax templates."));
+		return;
+	}
+	const rows = (frm.doc.vat_accounts || []).filter(
+		(row) => row.company && (row.sales_vat_account || row.purchase_vat_account)
+	);
+	const companies = rows.map((row) => row.company);
+	if (!companies.length) {
+		frappe.msgprint(__("Set the VAT accounts for a company in the VAT Accounts table first."));
+		return;
+	}
+	// Declared first: the company onchange can fire while the dialog is built.
+	let dialog;
+	dialog = new frappe.ui.Dialog({
+		title: __("Create Tax Templates"),
+		fields: [
+			{
+				fieldname: "company",
+				fieldtype: "Select",
+				label: __("Company"),
+				options: companies,
+				default: companies[0],
+				reqd: 1,
+				onchange: () => dialog && toggle_excise_variants(dialog, rows),
+			},
+			...TAX_TEMPLATE_VARIANTS.map(([fieldname, label]) => ({
+				fieldname,
+				fieldtype: "Check",
+				label,
+				default: 1,
+			})),
+			{
+				fieldtype: "HTML",
+				options: `<p class="text-muted small">${__(
+					"Templates are made for each side (sales, purchase) with a VAT account. Set the excise rate on the excise templates afterwards. Existing templates are kept."
+				)}</p>`,
+			},
+		],
+		primary_action_label: __("Create"),
+		primary_action(values) {
+			const variants = TAX_TEMPLATE_VARIANTS.map(([v]) => v).filter((v) => values[v]);
+			if (!variants.length) {
+				frappe.msgprint(__("Select at least one template."));
+				return;
+			}
+			frappe.call({
+				method: "nepal_compliance.nepal_compliance.doctype.nepal_compliance_settings.nepal_compliance_settings.create_nepal_tax_templates",
+				args: { company: values.company, variants },
+				freeze: true,
+				callback(r) {
+					dialog.hide();
+					frappe.msgprint({
+						title: __("Tax Templates Ready"),
+						indicator: "green",
+						message: (r.message || []).map((name) => frappe.utils.escape_html(name)).join("<br>"),
+					});
+				},
+			});
+		},
+	});
+	dialog.show();
+	toggle_excise_variants(dialog, rows);
+	$(`<button type="button" class="btn btn-xs btn-default ml-2" title="${__("Why is my company missing?")}">?</button>`)
+		.appendTo(dialog.fields_dict.company.$wrapper.find(".control-label"))
+		.on("click", show_tax_template_company_help);
+}
+
+// Excise is optional. Without an excise licence (blank Excise Duty Account, or
+// Record Excise in a Separate Account off) excise is added to the item rates,
+// which only works on prices that exclude tax, so the inclusive option is off.
+function toggle_excise_variants(dialog, rows) {
+	const company = dialog.get_value("company");
+	const row = rows.find((r) => r.company === company) || {};
+	const licensed = Boolean(row.excise_account && row.record_excise_separately);
+	dialog.set_value("excise", row.excise_account ? 1 : 0);
+	dialog.set_df_property(
+		"excise",
+		"description",
+		licensed ? "" : __("Without an excise licence the excise is added to each item's rate.")
+	);
+	dialog.set_value("excise_inclusive", licensed ? 1 : 0);
+	dialog.set_df_property("excise_inclusive", "read_only", licensed ? 0 : 1);
+	dialog.set_df_property(
+		"excise_inclusive",
+		"description",
+		licensed ? "" : __("Needs an excise licence: {0} adds excise to the item rates.", [company])
+	);
+}
+
+function show_tax_template_company_help() {
+	frappe.msgprint({
+		title: __("Which companies are listed?"),
+		message: `
+			<p>${__(
+				"Only companies that have a VAT account set in the VAT Accounts table of these settings are listed here. Templates cannot be made without one, because every template posts VAT to that account."
+			)}</p>
+			<p><b>${__("To add a company")}</b></p>
+			<ol>
+				<li>${__("Close this window and go to the VAT Accounts table.")}</li>
+				<li>${__("Add a row for the company, or open its row, and set the Sales VAT Account, the Purchase VAT Account, or both.")}</li>
+				<li>${__("For excise, set the Excise Duty Account only if the company holds an excise licence. Leave it blank otherwise: excise on a bill is then added to each item's rate.")}</li>
+				<li>${__("Save the settings, then click Create Tax Templates again.")}</li>
+			</ol>
+			<p>${__(
+				"Sales templates are made only when a Sales VAT Account is set, and purchase templates only when a Purchase VAT Account is set."
+			)}</p>
+		`,
+		indicator: "blue",
+	});
+}
 
 function open_date_prompt() {
 	let dialog;

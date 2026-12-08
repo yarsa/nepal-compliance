@@ -69,7 +69,8 @@ doctype_js = {
     "Supplier": "public/js/validate.js",
     "Customer": "public/js/validate.js",
     "Salary Slip": "public/js/salary_slip.js",
-    "Payroll Entry": "public/js/payroll_entry.js"
+    "Payroll Entry": "public/js/payroll_entry.js",
+    "Payment Entry": "public/js/payment_entry.js"
 }
 
 doctype_list_js = {
@@ -191,6 +192,7 @@ doc_events = {
         "before_insert": "nepal_compliance.utils.set_vat_numbers",
         "before_validate": [
             "nepal_compliance.pan_supplier.set_pan_bill_from_supplier",
+            "nepal_compliance.excise.fold_excise_into_item_rate",
             "nepal_compliance.utils.apply_side_specific_vat_template",
             "nepal_compliance.utils.apply_vat_exemption_for_nontaxable_items",
         ],
@@ -204,24 +206,36 @@ doc_events = {
     },
     "Sales Invoice" : {
         "autoname": "nepal_compliance.utils.custom_autoname",
-        "before_insert": "nepal_compliance.utils.set_vat_numbers",
+        "before_insert": [
+            "nepal_compliance.utils.set_manual_sales_invoice_name",
+            "nepal_compliance.utils.set_vat_numbers",
+        ],
         "before_validate": [
+            "nepal_compliance.excise.fold_excise_into_item_rate",
             "nepal_compliance.utils.apply_side_specific_vat_template",
             "nepal_compliance.utils.apply_vat_exemption_for_nontaxable_items",
         ],
+        "before_submit": "nepal_compliance.utils.require_manual_sales_invoice_attachment",
         "on_submit": "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",
         "validate": [
             "nepal_compliance.ird_country.set_invoice_party_country",
             "nepal_compliance.qr_code.create_qr_code",
             "nepal_compliance.utils.load_nepali_date",
             "nepal_compliance.utils.set_taxable_amounts",
+            "nepal_compliance.utils.validate_manual_sales_invoice_name",
         ]
     },
     "Sales Order" : {
-        "validate": "nepal_compliance.utils.load_nepali_date"
+        "validate": [
+            "nepal_compliance.utils.load_nepali_date",
+            "nepal_compliance.utils.set_taxable_amounts",
+        ]
     },
     "Purchase Order": {
         "before_validate": "nepal_compliance.pan_supplier.set_pan_bill_from_supplier",
+    },
+    "Payment Entry": {
+        "before_validate": "nepal_compliance.customer_tds.apply_customer_tds",
     },
     "Supplier": {
         "validate": "nepal_compliance.pan_supplier.validate_non_vat_supplier",
