@@ -1,4 +1,4 @@
-__version__ = "0.3.0-beta.1"
+__version__ = "0.3.0"
 
 # Monkey patch Frappe's in_words function to use Nepali number-to-words conversion
 import frappe
