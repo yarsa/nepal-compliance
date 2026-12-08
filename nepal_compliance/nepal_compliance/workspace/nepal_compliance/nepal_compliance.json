@@ -1,6 +1,23 @@
 {
- "charts": [],
- "content": "[{\"id\":\"ncOnboarding\",\"type\":\"onboarding\",\"data\":{\"onboarding_name\":\"Nepal Compliance\",\"col\":12}},{\"id\":\"1_IisBdJfF\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\">Settings</span>\",\"col\":12}},{\"id\":\"Av9d5gc5bf\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Nepal Compliance Settings\",\"col\":3}},{\"id\":\"AxbCeczGAx\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"CBMS Settings\",\"col\":3}},{\"id\":\"rsIHx8YaEB\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"IRD Certification\",\"col\":3}},{\"id\":\"gr238m0dxE\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"-C_qhFA2jE\",\"type\":\"paragraph\",\"data\":{\"text\":\"<span class=\\\"h4\\\">Shortcuts</span>\",\"col\":12}},{\"id\":\"WoPN9MUqpE\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Fiscal Year\",\"col\":3}},{\"id\":\"b1jTkv26GP\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Holiday List\",\"col\":3}},{\"id\":\"5ptJalRP84\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Leave Type\",\"col\":3}},{\"id\":\"7uLhKBLGLN\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Salary Component\",\"col\":3}},{\"id\":\"9sYOiCy_Jq\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Salary Structure\",\"col\":3}},{\"id\":\"qp_bsiF4JJ\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"SqK4KcqRYx\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\">Reports &amp; Masters</span>\",\"col\":12}},{\"id\":\"v2w-KJGnfW\",\"type\":\"card\",\"data\":{\"card_name\":\"Purchase Reports\",\"col\":4}},{\"id\":\"KJWGTH4Wrx\",\"type\":\"card\",\"data\":{\"card_name\":\"Sales Reports\",\"col\":4}},{\"id\":\"m9nEsW2VpN\",\"type\":\"card\",\"data\":{\"card_name\":\"IRD Format Reports\",\"col\":4}},{\"id\":\"bIz3bV7Dv-\",\"type\":\"card\",\"data\":{\"card_name\":\"Other Reports\",\"col\":4}},{\"id\":\"0M2ckf9EKT\",\"type\":\"card\",\"data\":{\"card_name\":\"Audit Reports\",\"col\":4}}]",
+ "charts": [
+  {
+   "doctype": "Workspace Chart",
+   "label": "Monthly Sales",
+   "chart_name": "NC Monthly Sales",
+   "parent": "Nepal Compliance",
+   "parentfield": "charts",
+   "parenttype": "Workspace"
+  },
+  {
+   "doctype": "Workspace Chart",
+   "label": "Monthly Purchases",
+   "chart_name": "NC Monthly Purchases",
+   "parent": "Nepal Compliance",
+   "parentfield": "charts",
+   "parenttype": "Workspace"
+  }
+ ],
+ "content": "[{\"id\": \"ncnum242103\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Sales (This Month)\", \"col\": 3}}, {\"id\": \"ncnum133648\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Output Tax (This Month)\", \"col\": 3}}, {\"id\": \"ncnum884507\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Input Tax (This Month)\", \"col\": 3}}, {\"id\": \"ncnum869607\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"CBMS Failed Invoices\", \"col\": 3}}, {\"id\": \"nccha423331\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Sales\", \"col\": 6}}, {\"id\": \"nccha923936\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Purchases\", \"col\": 6}}, {\"id\": \"ncspa847862\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ncOnboarding\", \"type\": \"onboarding\", \"data\": {\"onboarding_name\": \"Nepal Compliance\", \"col\": 12}}, {\"id\": \"1_IisBdJfF\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\">Settings</span>\", \"col\": 12}}, {\"id\": \"Av9d5gc5bf\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Nepal Compliance Settings\", \"col\": 3}}, {\"id\": \"AxbCeczGAx\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"CBMS Settings\", \"col\": 3}}, {\"id\": \"rsIHx8YaEB\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"IRD Certification\", \"col\": 3}}, {\"id\": \"gr238m0dxE\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"-C_qhFA2jE\", \"type\": \"paragraph\", \"data\": {\"text\": \"<span class=\\\"h4\\\">Shortcuts</span>\", \"col\": 12}}, {\"id\": \"WoPN9MUqpE\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Fiscal Year\", \"col\": 3}}, {\"id\": \"b1jTkv26GP\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Holiday List\", \"col\": 3}}, {\"id\": \"5ptJalRP84\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leave Type\", \"col\": 3}}, {\"id\": \"7uLhKBLGLN\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Component\", \"col\": 3}}, {\"id\": \"9sYOiCy_Jq\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salary Structure\", \"col\": 3}}, {\"id\": \"qp_bsiF4JJ\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"SqK4KcqRYx\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\">Reports &amp; Masters</span>\", \"col\": 12}}, {\"id\": \"v2w-KJGnfW\", \"type\": \"card\", \"data\": {\"card_name\": \"Purchase Reports\", \"col\": 4}}, {\"id\": \"KJWGTH4Wrx\", \"type\": \"card\", \"data\": {\"card_name\": \"Sales Reports\", \"col\": 4}}, {\"id\": \"m9nEsW2VpN\", \"type\": \"card\", \"data\": {\"card_name\": \"IRD Format Reports\", \"col\": 4}}, {\"id\": \"bIz3bV7Dv-\", \"type\": \"card\", \"data\": {\"card_name\": \"Other Reports\", \"col\": 4}}, {\"id\": \"0M2ckf9EKT\", \"type\": \"card\", \"data\": {\"card_name\": \"Audit Reports\", \"col\": 4}}]",
  "creation": "2025-05-16 12:55:45.685194",
  "custom_blocks": [],
  "docstatus": 0,
@@ -259,11 +276,44 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-07 14:29:31.402890",
+ "modified": "2026-12-08 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance",
- "number_cards": [],
+ "number_cards": [
+  {
+   "doctype": "Workspace Number Card",
+   "label": "Sales (This Month)",
+   "number_card_name": "NC Sales This Month",
+   "parent": "Nepal Compliance",
+   "parentfield": "number_cards",
+   "parenttype": "Workspace"
+  },
+  {
+   "doctype": "Workspace Number Card",
+   "label": "Output Tax (This Month)",
+   "number_card_name": "NC Output Tax This Month",
+   "parent": "Nepal Compliance",
+   "parentfield": "number_cards",
+   "parenttype": "Workspace"
+  },
+  {
+   "doctype": "Workspace Number Card",
+   "label": "Input Tax (This Month)",
+   "number_card_name": "NC Input Tax This Month",
+   "parent": "Nepal Compliance",
+   "parentfield": "number_cards",
+   "parenttype": "Workspace"
+  },
+  {
+   "doctype": "Workspace Number Card",
+   "label": "CBMS Failed Invoices",
+   "number_card_name": "NC CBMS Failed Invoices",
+   "parent": "Nepal Compliance",
+   "parentfield": "number_cards",
+   "parenttype": "Workspace"
+  }
+ ],
  "owner": "Administrator",
  "parent_page": "",
  "public": 1,
