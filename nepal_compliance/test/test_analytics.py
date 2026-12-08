@@ -38,6 +38,17 @@ class TestAnalytics(unittest.TestCase):
             series = analytics.monthly(period, "Sales Invoice", ["sum(base_net_total)"], [])
         self.assertEqual(series[0][:3], [150, 7, 0])
 
+    def test_vat_is_converted_to_company_currency(self):
+        self.assertEqual(analytics.in_base("vat_amount"), "sum(vat_amount * conversion_rate)")
+        rows = frappe.get_list("Sales Invoice", fields=[f"{analytics.in_base('vat_amount')} as value"], limit=1)
+        self.assertEqual(len(rows), 1)
+
+    def test_vat_cards_accept_list_or_dict_filters(self):
+        for filters in (None, "[]", {"company": "_Test Company"}):
+            result = analytics.output_vat_this_month(filters)
+            self.assertEqual(result["fieldtype"], "Currency")
+        self.assertIn("value", analytics.input_vat_this_month("[]"))
+
     def test_dashboard_queries_run_on_a_real_site(self):
         company, fiscal_year = company_and_year()
         data = analytics.get_dashboard(company, fiscal_year)
@@ -50,12 +61,44 @@ class TestAnalytics(unittest.TestCase):
                     for dataset in widget["datasets"]:
                         self.assertEqual(len(dataset["values"]), len(widget["labels"]))
 
-    def test_sections_the_user_cannot_read_are_hidden(self):
-        company, fiscal_year = company_and_year()
-        allowed = lambda doctype, *args, **kwargs: doctype not in ("Salary Slip", "Purchase Invoice")
-        with patch.object(analytics.frappe, "has_permission", side_effect=allowed):
-            titles = [s["title"] for s in analytics.get_dashboard(company, fiscal_year)["sections"]]
-        self.assertNotIn("Payroll", titles)
-        self.assertNotIn("Purchases", titles)
-        self.assertNotIn("VAT and TDS", titles)
+
+def make_user(email, roles, companies=()):
+    if not frappe.db.exists("User", email):
+        frappe.get_doc(doctype="User", email=email, first_name="NC", send_welcome_email=0, roles=[{"role": r} for r in roles]).insert(ignore_permissions=True)
+    for company in companies:
+        frappe.get_doc(doctype="User Permission", user=email, allow="Company", for_value=company).insert(ignore_permissions=True)
+    return email
+
+
+class TestAnalyticsPermissions(unittest.TestCase):
+    def setUp(self):
+        self.company, self.fiscal_year = company_and_year()
+        self.addCleanup(frappe.db.rollback)
+        self.addCleanup(frappe.set_user, "Administrator")
+
+    def titles_for(self, user, company=None):
+        frappe.set_user(user)
+        return [s["title"] for s in analytics.get_dashboard(company or self.company, self.fiscal_year)["sections"]]
+
+    def test_accounts_user_sees_finance_but_not_payroll(self):
+        titles = self.titles_for(make_user("nc-accounts@example.com", ["Accounts User", "Employee"]))
         self.assertIn("Sales", titles)
+        self.assertIn("Purchases", titles)
+        self.assertNotIn("Payroll", titles)
+
+    def test_hr_user_sees_payroll_without_company_access(self):
+        titles = self.titles_for(make_user("nc-hr@example.com", ["HR User"]))
+        self.assertIn("Payroll", titles)
+        self.assertNotIn("Sales", titles)
+
+    def test_employee_only_user_is_refused(self):
+        frappe.set_user(make_user("nc-employee@example.com", ["Employee"]))
+        with self.assertRaises(frappe.PermissionError):
+            analytics.get_dashboard(self.company, self.fiscal_year)
+
+    def test_company_restricted_user_cannot_pick_another_company(self):
+        other = next(c for c in frappe.get_all("Company", pluck="name") if c != self.company)
+        user = make_user("nc-restricted@example.com", ["Accounts User"], [self.company])
+        self.assertIn("Sales", self.titles_for(user))
+        with self.assertRaises(frappe.PermissionError):
+            self.titles_for(user, other)

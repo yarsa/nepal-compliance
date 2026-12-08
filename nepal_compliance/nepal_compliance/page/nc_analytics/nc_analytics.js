@@ -41,6 +41,12 @@ class NepalComplianceAnalytics {
 				if (!this.company.get_value() && data.company) this.company.set_value(data.company);
 				if (!this.fiscal_year.get_value() && data.fiscal_year) this.fiscal_year.set_value(data.fiscal_year);
 				this.render(data.sections);
+			})
+			.catch(() => {
+				if (request !== this.request) return;
+				this.body.html(`<div class="nc-analytics-empty">${__("Could not load analytics.")}
+					<button class="btn btn-default btn-xs nc-analytics-retry">${__("Retry")}</button></div>`);
+				this.body.find(".nc-analytics-retry").on("click", () => this.load());
 			});
 	}
 
@@ -101,10 +107,12 @@ class NepalComplianceAnalytics {
 
 		const has_data = widget.datasets.some((d) => d.values.some((v) => v));
 		if (!widget.labels.length || !has_data) return this.no_data(target);
+		const mixed = widget.datasets.some((d) => d.chartType);
+		const datasets = mixed ? widget.datasets.map((d) => ({ chartType: widget.kind, ...d })) : widget.datasets;
 		new frappe.Chart(target, {
-			type: widget.datasets.some((d) => d.chartType) ? "axis-mixed" : widget.kind,
+			type: mixed ? "axis-mixed" : widget.kind,
 			height: widget.kind === "percentage" ? 160 : 260,
-			data: { labels: widget.labels, datasets: widget.datasets },
+			data: { labels: widget.labels, datasets },
 			axisOptions: { xIsSeries: 1, shortenYAxisNumbers: 1 },
 			barOptions: { spaceRatio: 0.4 },
 			tooltipOptions: { formatTooltipY: (value) => this.format(value, widget.format) },
