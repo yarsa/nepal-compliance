@@ -236,6 +236,28 @@ def tax_row_amount(tax):
         else tax.tax_amount
     )
 
+PREVIOUS_ROW_VAT_CHARGE_TYPES = ("On Previous Row Total", "On Previous Row Amount")
+
+
+def vat_charged_on_added_taxes(doc, vat_account=None):
+    """True when VAT is calculated on a previous tax row (duty, excise, etc.).
+
+    Item-net × 13% is not the VAT base in that stack, so Taxable Summary
+    Refresh must not rewrite these invoices from the itemwise check.
+    """
+    if doc.doctype not in ("Sales Invoice", "Purchase Invoice"):
+        return False
+    if not vat_account:
+        side = "sales" if doc.doctype == "Sales Invoice" else "purchase"
+        vat_account = get_configured_vat_accounts().get(doc.company, {}).get(side)
+    if not vat_account:
+        return False
+    return any(
+        tax.account_head == vat_account
+        and tax.charge_type in PREVIOUS_ROW_VAT_CHARGE_TYPES
+        for tax in (doc.get("taxes") or [])
+    )
+
 VAT_EXEMPT_TEMPLATE_TITLE = "VAT Exempt"
 
 def get_configured_vat_accounts():
@@ -249,12 +271,12 @@ def get_configured_vat_accounts():
             }
     return accounts
 
-VAT_EXEMPT_TEMPLATE_TITLE = "VAT Exempt"
-
-def get_or_create_vat_exempt_template(company, vat_account):
+def get_or_create_vat_exempt_template(company, vat_account, side):
+    """Return the side-specific 0% VAT-exempt template, creating it if needed."""
+    title = vat_exempt_template_title(side)
     existing = frappe.get_all(
         "Item Tax Template",
-        filters={"company": company, "title": VAT_EXEMPT_TEMPLATE_TITLE},
+        filters={"company": company, "title": title},
         pluck="name",
     )
     if existing:
@@ -270,7 +292,7 @@ def get_or_create_vat_exempt_template(company, vat_account):
 
     template = frappe.get_doc({
         "doctype": "Item Tax Template",
-        "title": VAT_EXEMPT_TEMPLATE_TITLE,
+        "title": title,
         "company": company,
         "taxes": [{"tax_type": vat_account, "tax_rate": 0}],
     }).insert(ignore_permissions=True)
@@ -298,7 +320,7 @@ def apply_vat_exemption_for_nontaxable_items(doc, method):
     if not any(tax.account_head == vat_account for tax in doc.get("taxes") or []):
         return
 
-    template_name = get_or_create_vat_exempt_template(doc.company, vat_account)
+    template_name = get_or_create_vat_exempt_template(doc.company, vat_account, side)
     for item in flagged:
         item.item_tax_template = template_name
         item.item_tax_rate = json.dumps({vat_account: 0})
@@ -379,7 +401,13 @@ def validate_duplicate_bill_no(doc, method):
                 )
             )
 
-def set_taxable_amounts(doc, method):
+def set_taxable_amounts(doc, method, consider_is_non_taxable_item=False):
+    """Set IRD taxable summary fields and return an optional VAT calculation check.
+
+    The normal document-event path keeps the historical item-wise VAT
+    classification. The settings recompute can instead classify items solely
+    from the item's Is Non-Taxable Item flag.
+    """
     side = "sales" if doc.doctype == "Sales Invoice" else "purchase"
     vat_account = get_configured_vat_accounts().get(doc.company, {}).get(side)
 
@@ -389,35 +417,62 @@ def set_taxable_amounts(doc, method):
         for tax in doc.get("taxes") or []:
             if tax.account_head != vat_account:
                 continue
-            vat_amount += flt(
-                tax.tax_amount_after_discount_amount
-                if tax.tax_amount_after_discount_amount is not None
-                else tax.tax_amount
-            )
-            detail = tax.item_wise_tax_detail
-            if isinstance(detail, str):
-                try:
-                    detail = json.loads(detail)
-                except (TypeError, ValueError):
-                    detail = {}
-            for item_key, rate_amount in (detail or {}).items():
-                if isinstance(rate_amount, (list, tuple)) and len(rate_amount) > 1:
-                    item_vat[item_key] = item_vat.get(item_key, 0.0) + flt(rate_amount[1])
+            vat_amount += tax_row_amount(tax)
+            add_item_wise_vat(item_vat, tax.item_wise_tax_detail)
+
+    items = list(doc.get("items") or [])
+    row_vat = distribute_item_vat(items, item_vat)
+    include_added_taxes = vat_charged_on_added_taxes(doc, vat_account)
 
     taxable_amount = non_taxable_amount = 0.0
-    for item in doc.get("items") or []:
+    force_all_non_taxable = bool(
+        doc.get("is_pan_or_abbreviated_bill")
+        or (
+            doc.doctype == "Purchase Invoice"
+            and (not doc.get("taxes") or not flt(vat_amount))
+        )
+    )
+    for item, item_row_vat in zip(items, row_vat, strict=True):
         amt = flt(item.get("net_amount"))
-        if item.get("is_nontaxable_item") or not flt(item_vat.get(item.get("item_code") or item.get("item_name"))):
+        if consider_is_non_taxable_item:
+            is_non_taxable = bool(
+                force_all_non_taxable or item.get("is_nontaxable_item")
+            )
+        else:
+            item_key = item.get("item_code") or item.get("item_name")
+            is_non_taxable = bool(
+                item.get("is_nontaxable_item")
+                or not flt(parse_item_vat_entry(item_vat.get(item_key))[1])
+            )
+        if is_non_taxable:
             non_taxable_amount += amt
+        elif include_added_taxes:
+            # VAT was charged on net + prior rows (duty/excise). Use VAT ÷ rate
+            # so expected VAT is 13% of that same base.
+            taxable_amount += item_taxable_amount(item, item_row_vat, item_vat)
         else:
             taxable_amount += amt
 
     doc.taxable_amount = taxable_amount
     doc.non_taxable_amount = non_taxable_amount
     doc.vat_amount = vat_amount
-    doc.summary_grand_total = (
-        flt(doc.grand_total) if doc.get("disable_rounded_total") else (flt(doc.rounded_total) or flt(doc.grand_total))
-    )
+    # Bill Total is grand_total plus TDS: ERPNext deducts TDS from grand_total,
+    # IRD wants the billed value (net + VAT) before withholding.
+    set_bill_total(doc, vat_account)
+
+    if not consider_is_non_taxable_item:
+        return None
+
+    expected_vat = flt(taxable_amount * 0.13, 2)
+    recorded_vat = flt(vat_amount, 2)
+    difference = flt(recorded_vat - expected_vat, 2)
+    return {
+        "expected_vat": expected_vat,
+        "recorded_vat": recorded_vat,
+        "vat_difference": difference,
+        "has_vat_mismatch": abs(difference) >= 0.01,
+        "vat_on_added_taxes": include_added_taxes,
+    }
 
 def get_vat_breakup(invoice_doctype, invoice_company_map):
     """
@@ -425,17 +480,25 @@ def get_vat_breakup(invoice_doctype, invoice_company_map):
     the tax rows whose account head matches the VAT account configured for the
     invoice's company in Nepal Compliance Settings.
 
-    Returns {invoice_name: {"item_vat": {item_code: amount}, "total_vat": float}}.
+    Returns {invoice_name: {"item_vat": {item_code: amount}, "total_vat": float,
+    "configured": bool}}.
     """
-    result = {name: {"item_vat": {}, "total_vat": 0.0} for name in invoice_company_map}
     if not invoice_company_map:
-        return result
+        return {}
 
     is_sales = invoice_doctype == "Sales Invoice"
     side = "sales" if is_sales else "purchase"
     taxes_doctype = "Sales Taxes and Charges" if is_sales else "Purchase Taxes and Charges"
 
     configured = get_configured_vat_accounts()
+    result = {
+        name: {
+            "item_vat": {},
+            "total_vat": 0.0,
+            "configured": bool(configured.get(company, {}).get(side)),
+        }
+        for name, company in invoice_company_map.items()
+    }
     missing = sorted({c for c in invoice_company_map.values() if c and not configured.get(c, {}).get(side)})
     if missing:
         frappe.msgprint(
@@ -490,7 +553,7 @@ def distribute_item_vat(items, item_vat_map):
 
     row_vat = [0.0] * len(items)
     for key, idxs in groups.items():
-        total_vat = flt(item_vat_map.get(key))
+        total_vat = parse_item_vat_entry(item_vat_map.get(key))[1]
         total_net = sum(flt(items[i].get("net_amount")) for i in idxs)
         allocated = 0.0
         for pos, i in enumerate(idxs):
@@ -504,9 +567,10 @@ def distribute_item_vat(items, item_vat_map):
     return row_vat
 
 VAT_TAXABLE_TEMPLATE_TITLE = "Nepal Tax"
+
 def vat_exempt_template_title(side):
     """Return the stable side-specific title for a VAT-exempt template."""
-    return f"VAT Exempt ({'Sales' if side == 'sales' else 'Purchase'})"
+    return f"{VAT_EXEMPT_TEMPLATE_TITLE} ({'Sales' if side == 'sales' else 'Purchase'})"
 
 
 def format_vat_rate(rate):
@@ -738,3 +802,181 @@ def apply_side_specific_vat_template(doc, method):
             )
         ],
     )
+
+def is_purchase_tds_row(tax, vat_account=None):
+    """True when a Purchase Invoice tax row is TDS (withholding or Deduct).
+
+    Nepal TDS rates are not fixed, so rows are identified by ERPNext's
+    withholding/deduct flags, never by rate. The configured VAT account is
+    never treated as TDS.
+    """
+    if vat_account and tax.account_head == vat_account:
+        return False
+    return bool(tax.get("is_tax_withholding_account")) or tax.get("add_deduct_tax") == "Deduct"
+
+def get_tds_amount(doc, vat_account=None):
+    """Sum Purchase Invoice TDS (signed, so returns stay negative)."""
+    if doc.doctype != "Purchase Invoice":
+        return 0.0
+    tds_amount = 0.0
+    for tax in doc.get("taxes") or []:
+        if is_purchase_tds_row(tax, vat_account):
+            tds_amount += tax_row_amount(tax)
+    return tds_amount
+
+def set_bill_total(doc, vat_account=None):
+    """Bill Total is grand_total, plus TDS on Purchase Invoice (TDS is deducted from grand_total)."""
+    doc.summary_grand_total = flt(doc.grand_total) + get_tds_amount(doc, vat_account)
+
+def invoice_ird_total(inv):
+    """IRD register total: Taxable Summary Bill Total, else rounded/grand total."""
+    if inv.get("summary_grand_total") is not None:
+        return flt(inv.summary_grand_total)
+    return flt(inv.rounded_total) or flt(inv.grand_total)
+
+def category_calculates_tds_on_taxable_amount(category_name):
+    """True when the Tax Withholding Category is set to use Purchase Invoice taxable amount."""
+    if not category_name:
+        return False
+    if not frappe.db.has_column("Tax Withholding Category", "calculate_tds_on_taxable_amount"):
+        return False
+    return bool(
+        frappe.db.get_value(
+            "Tax Withholding Category", category_name, "calculate_tds_on_taxable_amount"
+        )
+    )
+
+def get_purchase_tds_category(doc):
+    """Return the invoice or supplier Tax Withholding Category."""
+    return doc.get("tax_withholding_category") or frappe.db.get_value(
+        "Supplier", doc.get("supplier"), "tax_withholding_category"
+    )
+
+def get_purchase_taxable_tds_base(doc, throw_on_unavailable=True):
+    """Compute the transaction-currency taxable base or report it unavailable."""
+    accounts = get_configured_vat_accounts().get(doc.company, {})
+    vat_account = accounts.get("purchase")
+    if doc.get("is_pan_or_abbreviated_bill"):
+        set_taxable_amounts(doc, None)
+        return flt(doc.get("summary_grand_total")), None
+
+    reason = None
+    if not vat_account:
+        reason = _("Purchase VAT Account is not configured for company {0}.").format(
+            frappe.bold(doc.company)
+        )
+    elif not any(
+        tax.get("account_head") == vat_account for tax in doc.get("taxes") or []
+    ):
+        reason = _(
+            "No Purchase VAT row using {0} was found, so Taxable Amount cannot be verified."
+        ).format(frappe.bold(vat_account))
+
+    if reason:
+        if throw_on_unavailable:
+            frappe.throw(
+                _(
+                    "Nepal Compliance cannot calculate TDS on Taxable Amount. {0} "
+                    "Correct the VAT configuration or invoice taxes; net total will not be used as a fallback."
+                ).format(reason),
+                title=_("TDS Taxable Base Unavailable"),
+            )
+        return None, reason
+
+    set_taxable_amounts(doc, None)
+    if doc.get("taxable_amount") is None:
+        reason = _("The invoice Taxable Amount could not be calculated.")
+        if throw_on_unavailable:
+            frappe.throw(reason, title=_("TDS Taxable Base Unavailable"))
+        return None, reason
+    return flt(doc.taxable_amount), None
+
+def apply_taxable_amount_as_tds_base(doc):
+    """Point ERPNext withholding at taxable_amount when the category asks for it.
+
+    Must run after taxes have been calculated so VAT (and thus taxable amount)
+    is available, and before set_tax_withholding reads tax_withholding_net_total.
+    """
+    if doc.doctype != "Purchase Invoice" or not doc.get("apply_tds"):
+        return False
+    category = get_purchase_tds_category(doc)
+    if not category_calculates_tds_on_taxable_amount(category):
+        return False
+
+    taxable, _reason = get_purchase_taxable_tds_base(doc)
+    doc.tax_withholding_net_total = taxable
+    precision = (
+        doc.precision("base_tax_withholding_net_total")
+        if hasattr(doc, "precision")
+        else None
+    )
+    doc.base_tax_withholding_net_total = flt(
+        taxable * flt(doc.get("conversion_rate") or 1), precision
+    )
+    return True
+
+def resolve_report_vat_source(inv, vat_breakup):
+    """
+    Decide the per-item VAT source for an invoice row in IRD reports.
+
+    Returns (item_vat_map, stored, breakup). When the invoice has frozen taxable
+    summary values (stored_taxable_amount is not None), the stored
+    item_vat_detail JSON is the source and the result is immune to later VAT
+    account changes. Otherwise fall back to the live account-based breakup from
+    get_vat_breakup (legacy invoices and unconfigured companies).
+    """
+    breakup = vat_breakup.get(inv.get("invoice"), {}) or {}
+    live_map = breakup.get("item_vat") if isinstance(breakup.get("item_vat"), dict) else {}
+
+    if inv.get("stored_taxable_amount") is not None:
+        item_vat_map = parse_stored_item_vat_map(inv.get("stored_item_vat_detail"))
+        if item_vat_map is not None:
+            return item_vat_map, True, breakup
+        # Invalid stored JSON must not become {} (that would look like exemption).
+        return live_map, False, breakup
+    return live_map, False, breakup
+
+def parse_stored_item_vat_map(raw):
+    """Return a dict VAT map, or None when stored detail is missing or the wrong shape."""
+    if raw is None or raw == "":
+        return None
+    parsed = raw
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(parsed, dict):
+        return None
+    return parsed
+
+def is_exempt_report_item(item, item_vat, item_vat_map, stored, breakup):
+    """Exempt classification for an invoice item row in IRD reports.
+
+    With frozen (stored) values, mirror the rule that produced them at save
+    time so report rows always sum back to the stored invoice totals. With the
+    live fallback, defer to classify_item_taxability.
+    """
+    if stored:
+        return bool(item.get("is_nontaxable_item")) or not flt(item_vat)
+    breakup = breakup or {}
+    return classify_item_taxability(
+        item, item_vat, item_vat_map, breakup.get("total_vat"), breakup.get("configured")
+    ) == "exempt"
+
+def classify_item_taxability(item, item_vat, item_vat_map, invoice_total_vat, vat_configured):
+    """
+    Classify an invoice item row as "exempt" or "taxable" for IRD reports.
+
+    Exemption is deliberate: the item is flagged is_nontaxable_item, or the VAT
+    breakdown explicitly records 0 VAT for it. When the invoice carries VAT but
+    the item is missing from the breakdown (or no VAT account is configured, so
+    no breakdown could be built), the data is unavailable - report the row as
+    taxable with 0 VAT instead of inventing an exemption.
+    """
+    if item.get("is_nontaxable_item"):
+        return "exempt"
+    key = item.get("item_code") or item.get("item_name")
+    if key in item_vat_map:
+        return "taxable" if flt(item_vat) else "exempt"
+    return "taxable"
