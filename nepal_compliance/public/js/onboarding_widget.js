@@ -11,19 +11,27 @@ frappe.provide("frappe.widget.widget_factory");
 			return [ONBOARDING, __(ONBOARDING)].includes(name);
 		}
 
-		must_stay() {
-			if (this.in_customize_mode || !this.is_nepal_compliance()) return false;
-			const steps = this.steps || [];
-			return steps.filter((s) => s.is_complete).length * 2 < steps.length;
+		async refresh() {
+			await super.refresh();
+			if (this.is_nepal_compliance() && !this.in_customize_mode) this.load_step_status();
 		}
 
-		is_dismissed() {
-			return !this.must_stay() && super.is_dismissed();
-		}
-
-		set_actions() {
-			super.set_actions();
-			if (this.must_stay()) this.action_area.empty();
+		// The workspace keeps old step data in memory, so ask the server again
+		load_step_status() {
+			frappe.xcall("nepal_compliance.onboarding.get_step_status").then((status) => {
+				let changed = false;
+				for (const step of this.steps || []) {
+					const fresh = status[step.name];
+					if (!fresh) continue;
+					if (!!fresh.is_complete !== !!step.is_complete || !!fresh.is_skipped !== !!step.is_skipped) {
+						Object.assign(step, fresh);
+						changed = true;
+					}
+				}
+				if (!changed) return;
+				this.set_body();
+				if (this.steps.every((s) => s.is_complete || s.is_skipped)) this.show_success();
+			});
 		}
 
 		update_step_status(step, status, value, callback) {
@@ -39,7 +47,6 @@ frappe.provide("frappe.widget.widget_factory");
 						.removeClass("pending complete skipped")
 						.addClass(status === "is_complete" ? "complete" : "skipped");
 					if (this.steps.every((s) => s.is_complete || s.is_skipped)) this.show_success();
-					this.set_actions();
 				});
 		}
 	};

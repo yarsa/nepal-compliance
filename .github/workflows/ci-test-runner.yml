@@ -1,19 +1,16 @@
 name: CI Test Runner
 
 on:
-  # Every PR into a long-lived branch is tested. Pushes are tested only on
-  # staging and master: a push to develop is a merged PR, already tested.
   push:
     branches: ["master", "staging"]
   pull_request:
     branches: ["master", "staging", "develop"]
 
-# cancel superseded runs on the same ref to save runner minutes.
+# Stop the older run when a new commit is pushed to the same branch.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# only read code
 permissions:
   contents: read
 
@@ -34,11 +31,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # Pushes to staging/master always run the tests.
+          # Always test pushes to staging and master.
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          # Files that cannot change test results; anything else runs the tests.
+          # Skip tests when only docs changed.
           docs_only='(\.md$|^docs/|^LICENSE$|^\.github/ISSUE_TEMPLATE/|^\.github/PULL_REQUEST_TEMPLATE\.md$)'
           changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
           echo "$changed"
@@ -51,14 +48,17 @@ jobs:
   tests:
     name: Frappe Tests (v15)
     needs: changes
-    # A job skipped by `if` counts as passed for required status checks,
-    # so docs-only PRs can still merge without running the suite.
+    # A skipped job counts as passed, so docs-only PRs can still merge.
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # Fail a step when any command in a pipe fails, e.g. mysqldump | gzip.
+    defaults:
+      run:
+        shell: bash
 
     env:
-      # match versions used by Docker build
+      # Same versions as the Docker build.
       FRAPPE_BRANCH: version-15
       ERPNEXT_BRANCH: version-15
       HRMS_BRANCH: version-15
@@ -104,6 +104,7 @@ jobs:
           path: src/nepal_compliance
 
       - name: Set up Python
+        id: python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -120,17 +121,43 @@ jobs:
           key: ${{ runner.os }}-pip-${{ hashFiles('src/nepal_compliance/pyproject.toml') }}
           restore-keys: ${{ runner.os }}-pip-
 
+      # Reuse the bench and test site from an earlier run.
+      # The key changes when frappe, erpnext or hrms get a new commit.
+      - name: Resolve bench cache key
+        id: upstream
+        env:
+          PY: ${{ steps.python.outputs.python-version }}
+          WORKFLOW: src/nepal_compliance/.github/workflows/ci-test-runner.yml
+        run: |
+          tip() {
+            sha=$(git ls-remote "https://github.com/frappe/$1" "refs/heads/$2" | cut -c1-12)
+            [ -n "$sha" ] || { echo "Could not read $1 $2" >&2; exit 1; }
+            echo "$sha"
+          }
+          frappe=$(tip frappe "$FRAPPE_BRANCH")
+          erpnext=$(tip erpnext "$ERPNEXT_BRANCH")
+          hrms=$(tip hrms "$HRMS_BRANCH")
+          key="bench-${ImageOS}-py${PY}-${frappe}-${erpnext}-${hrms}-$(sha256sum "$WORKFLOW" | cut -c1-8)"
+          echo "$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore bench cache
+        id: bench-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: frappe-bench
+          key: ${{ steps.upstream.outputs.key }}
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libmysqlclient-dev mariadb-client redis-tools wkhtmltopdf
-          # yarn for building assets
           sudo npm install -g yarn
 
       - name: Configure MariaDB for Frappe
         run: |
-          # Frappe requires utf8mb4 + a few server settings for tests to pass.
+          # Frappe needs utf8mb4.
           mysql -h 127.0.0.1 -P 3306 -u root -proot <<'SQL'
           SET GLOBAL character_set_server = 'utf8mb4';
           SET GLOBAL collation_server = 'utf8mb4_unicode_ci';
@@ -140,15 +167,16 @@ jobs:
         run: pip install frappe-bench
 
       - name: Initialise bench
+        if: steps.bench-cache.outputs.cache-hit != 'true'
         run: |
-          # --skip-assets: Python tests do not need built JS/CSS (saves ~1 min).
+          # Tests don't need built JS/CSS.
           bench init \
             --skip-redis-config-generation \
             --skip-assets \
             --frappe-branch "${FRAPPE_BRANCH}" \
             --python "$(which python)" \
             frappe-bench
-          # Point bench at the CI service containers.
+          # Use the MariaDB and Redis containers above.
           cd frappe-bench
           bench set-config -g redis_cache "redis://127.0.0.1:13000"
           bench set-config -g redis_queue "redis://127.0.0.1:11000"
@@ -157,19 +185,14 @@ jobs:
           bench set-config -g db_port 3306
 
       - name: Get dependent apps (erpnext, hrms)
+        if: steps.bench-cache.outputs.cache-hit != 'true'
         working-directory: frappe-bench
         run: |
-          # nepal_compliance's tests import from erpnext and hrms, so both must
-          # be present in the bench before we install this app.
           bench get-app --skip-assets --branch "${ERPNEXT_BRANCH}" erpnext https://github.com/frappe/erpnext
           bench get-app --skip-assets --branch "${HRMS_BRANCH}" hrms https://github.com/frappe/hrms
 
-      - name: Install nepal_compliance into bench
-        working-directory: frappe-bench
-        run: |
-          bench get-app --skip-assets --soft-link "${GITHUB_WORKSPACE}/src/nepal_compliance"
-
-      - name: Create test site and install apps
+      - name: Create test site with erpnext and hrms
+        if: steps.bench-cache.outputs.cache-hit != 'true'
         working-directory: frappe-bench
         run: |
           bench new-site test_site \
@@ -178,17 +201,44 @@ jobs:
             --no-mariadb-socket \
             --db-host 127.0.0.1 \
             --db-port 3306
-          # Order matters: erpnext -> hrms -> nepal_compliance.
+          # Install order matters: erpnext, then hrms.
           bench --site test_site install-app erpnext
           bench --site test_site install-app hrms
+          # Save the database so later runs can load it.
+          db=$(jq -r .db_name sites/test_site/site_config.json)
+          mysqldump -h 127.0.0.1 -P 3306 -u root -proot --single-transaction --routines "$db" | gzip > test_site.sql.gz
+
+      - name: Save bench cache
+        if: steps.bench-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: frappe-bench
+          key: ${{ steps.upstream.outputs.key }}
+
+      - name: Restore test site database
+        if: steps.bench-cache.outputs.cache-hit == 'true'
+        working-directory: frappe-bench
+        # Create the site's database and user, then load the saved copy.
+        run: |
+          db=$(jq -r .db_name sites/test_site/site_config.json)
+          pw=$(jq -r .db_password sites/test_site/site_config.json)
+          mysql -h 127.0.0.1 -P 3306 -u root -proot <<SQL
+          CREATE DATABASE \`$db\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+          CREATE USER '$db'@'%' IDENTIFIED BY '$pw';
+          GRANT ALL PRIVILEGES ON \`$db\`.* TO '$db'@'%';
+          SQL
+          gunzip -c test_site.sql.gz | mysql -h 127.0.0.1 -P 3306 -u root -proot "$db"
+
+      - name: Install nepal_compliance
+        working-directory: frappe-bench
+        run: |
+          bench get-app --skip-assets --soft-link "${GITHUB_WORKSPACE}/src/nepal_compliance"
           bench --site test_site install-app nepal_compliance
           bench --site test_site set-config allow_tests true
 
       - name: Install test dependencies
         working-directory: frappe-bench
-        # --dev installs every app's [tool.bench.dev-dependencies] (frappe's freezegun,
-        # our parameterized/time-machine). Without freezegun, ERPNext's test_fiscal_year
-        # fails to import, so no "_Test Fiscal Year ..." test records get created.
+        # --dev adds test-only packages. Without freezegun, ERPNext test records fail to load.
         run: |
           bench setup requirements --dev
           ./env/bin/pip install coverage
