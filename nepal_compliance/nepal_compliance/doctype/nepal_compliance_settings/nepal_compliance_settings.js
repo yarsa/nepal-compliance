@@ -20,6 +20,16 @@ frappe.ui.form.on("Nepal Compliance Settings", {
 				filters: { company: locals[cdt][cdn].company },
 			}));
 		}
+		// Stamp and signature are only drawn by Sales Invoice formats.
+		frm.set_query("print_format", "print_seals", () => ({
+			filters: { doc_type: "Sales Invoice", disabled: 0 },
+		}));
+		frm.set_query("sales_invoice_print_format", () => ({
+			filters: { doc_type: "Sales Invoice", disabled: 0 },
+		}));
+		frm.set_query("print_format", "company_print_formats", () => ({
+			filters: { doc_type: "Sales Invoice", disabled: 0 },
+		}));
 	},
 	refresh(frm) {
 		if (!frm.has_perm("write")) {
@@ -34,8 +44,50 @@ frappe.ui.form.on("Nepal Compliance Settings", {
 		frm.add_custom_button(__("Create Tax Templates"), () => {
 			open_tax_template_prompt(frm);
 		});
+		if (frm.doc.use_nepal_essentials_tab) {
+			frm.add_custom_button(__("Check Required Fields"), () => {
+				open_required_fields_prompt(frm);
+			});
+		}
 	},
 });
+
+frappe.ui.form.on("Nepal Essentials Field", {
+	form_render(frm, cdt, cdn) {
+		set_essentials_field_options(frm, cdn);
+	},
+	document_type(frm, cdt, cdn) {
+		frappe.model.set_value(cdt, cdn, "fieldname", "");
+		set_essentials_field_options(frm, cdn);
+	},
+});
+
+// Field options depend on the row's form, so each row's picker is filled when it opens:
+// required fields first, and typing filters by label, fieldname or reason.
+const essentials_field_options = {};
+
+async function set_essentials_field_options(frm, cdn) {
+	const row = locals["Nepal Essentials Field"][cdn];
+	const grid_row = frm.fields_dict.essentials_extra_fields.grid.grid_rows_by_docname[cdn];
+	const field = grid_row?.grid_form?.fields_dict.fieldname;
+	if (!row || !field) {
+		return;
+	}
+	if (row.document_type && !essentials_field_options[row.document_type]) {
+		const { message } = await frappe.call({
+			method: "nepal_compliance.form_layout.get_extra_field_options",
+			args: { doctype: row.document_type },
+		});
+		essentials_field_options[row.document_type] = message || [];
+	}
+	const options = essentials_field_options[row.document_type] || [];
+	field.df.options = options;
+	field.set_data(options);
+	if (field.awesomplete) {
+		// Autocomplete shows 99 matches by default; a form has more fields than that
+		field.awesomplete.maxItems = options.length;
+	}
+}
 
 const TAX_TEMPLATE_VARIANTS = [
 	["exclusive", __("VAT 13%")],
@@ -220,7 +272,7 @@ function open_date_prompt() {
 				fieldtype: "HTML",
 				options: `<p class="text-muted">
 					${__(
-						"Only submitted Sales and Purchase Invoices in this range will be scanned. VAT calculation mismatches are warnings; VAT recorded in invoice tax rows is retained."
+						"Only submitted Sales Invoices, Purchase Invoices and Sales Orders in this range will be scanned (Sales Orders by their order date). Each change is tagged with its cause. VAT calculation mismatches are warnings; VAT recorded in tax rows is retained."
 					)}
 				</p>`,
 			},
@@ -399,7 +451,7 @@ function show_preview_dialog(preview, values) {
 			<li>${__("Posting date range")}: <b>${frappe.utils.escape_html(preview.from_date)}</b> – <b>${frappe.utils.escape_html(preview.to_date)}</b></li>
 			<li>${__("Consider Is Non-Taxable Item")}: <b>${preview.consider_is_non_taxable_item ? __("Yes") : __("No")}</b></li>
 			<li>${__("Scanned")}: <b>${preview.scanned}</b></li>
-			<li>${__("Would change")}: <b>${preview.changed}</b> (${__("Sales")}: ${preview.sales_changed}, ${__("Purchase")}: ${preview.purchase_changed})</li>
+			<li>${__("Would change")}: <b>${preview.changed}</b> (${__("Sales")}: ${preview.sales_changed}, ${__("Purchase")}: ${preview.purchase_changed}, ${__("Sales Order")}: ${preview.sales_order_changed || 0})</li>
 			<li>${__("Calculation warnings")}: <b>${preview.calculation_warnings || 0}</b></li>
 			<li>${__("Unchanged")}: <b>${preview.unchanged}</b></li>
 			<li>${__("Skipped (no VAT account configured)")}: <b>${preview.skipped}</b></li>
@@ -416,6 +468,7 @@ function show_preview_dialog(preview, values) {
 					<option value="Sales Return">${__("Sales Return")}</option>
 					<option value="Purchase Invoice">${__("Purchase Invoice")}</option>
 					<option value="Purchase Return">${__("Purchase Return")}</option>
+					<option value="Sales Order">${__("Sales Order")}</option>
 				</select>
 				<button type="button" class="btn btn-xs btn-default select-type">${__("Select Type")}</button>
 				<button type="button" class="btn btn-xs btn-default unselect-type">${__("Unselect Type")}</button>
@@ -433,13 +486,16 @@ function show_preview_dialog(preview, values) {
 						<tr>
 							<th style="width: 32px;"></th>
 							<th>${__("Type")}</th>
-							<th>${__("Invoice")}</th>
-							<th>${__("Posting Date")}</th>
+							<th>${__("Document")}</th>
+							<th>${__("Date")}</th>
 							<th>${__("Company")}</th>
 							<th>${__("Taxable")}</th>
 							<th>${__("Non-Taxable")}</th>
 							<th>${__("VAT")}</th>
 							<th>${__("Bill Total")}</th>
+							<th>${__("Subtotal")}</th>
+							<th>${__("Discount")}</th>
+							<th>${__("Tags")}</th>
 							<th>${__("Calculation Check")}</th>
 						</tr>
 					</thead>
@@ -512,6 +568,9 @@ function show_preview_dialog(preview, values) {
 			<td class="text-right">${fmt(row.old_non_taxable_amount)} → ${fmt(row.new_non_taxable_amount)}</td>
 			<td class="text-right">${fmt(row.old_vat_amount)} → ${fmt(row.new_vat_amount)}</td>
 			<td class="text-right">${fmt(row.old_summary_grand_total)} → ${fmt(row.new_summary_grand_total)}</td>
+			<td class="text-right">${fmt(row.old_bill_subtotal)} → ${fmt(row.new_bill_subtotal)}</td>
+			<td class="text-right">${fmt(row.old_taxable_discount)} → ${fmt(row.new_taxable_discount)}</td>
+			<td>${(row.tags || []).map((tag) => `<span class="indicator-pill gray no-indicator-dot">${frappe.utils.escape_html(__(tag))}</span>`).join(" ")}</td>
 			<td>${calculation}${note}</td>`;
 	};
 
@@ -934,4 +993,52 @@ function show_tds_base_apply_result(result) {
 			]
 		),
 	});
+}
+
+// Lists the fields this site made required that are not in Nepal Essentials; the ticked
+// ones become Extra Fields rows. Mandatory dimensions start ticked: submit fails without them.
+async function open_required_fields_prompt(frm) {
+	if (frm.is_dirty()) {
+		frappe.msgprint(__("Save the settings before checking required fields."));
+		return;
+	}
+	const { message } = await frappe.call({ method: "nepal_compliance.form_layout.get_required_fields" });
+	const fields = message || [];
+	if (!fields.length) {
+		frappe.msgprint(__("Every field your organization made required is already in Nepal Essentials."));
+		return;
+	}
+	const doctypes = [...new Set(fields.map((field) => field.doctype))];
+	const dialog = new frappe.ui.Dialog({
+		title: __("Required Fields not in Nepal Essentials"),
+		fields: doctypes.map((doctype) => ({
+			fieldname: frappe.scrub(doctype),
+			fieldtype: "MultiCheck",
+			label: __(doctype),
+			columns: 1,
+			options: fields
+				.filter((field) => field.doctype === doctype)
+				.map((field) => ({
+					label: `${field.label} <span class="text-muted">(${field.reason})</span>`,
+					value: field.fieldname,
+					checked: field.dimension ? 1 : 0,
+				})),
+		})),
+		primary_action_label: __("Add to Nepal Essentials"),
+		primary_action(values) {
+			let added = 0;
+			for (const doctype of doctypes) {
+				for (const fieldname of values[frappe.scrub(doctype)] || []) {
+					frm.add_child("essentials_extra_fields", { document_type: doctype, fieldname });
+					added++;
+				}
+			}
+			dialog.hide();
+			if (added) {
+				frm.refresh_field("essentials_extra_fields");
+				frm.save();
+			}
+		},
+	});
+	dialog.show();
 }

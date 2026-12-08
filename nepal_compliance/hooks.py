@@ -62,9 +62,9 @@ boot_session = "nepal_compliance.boot.get_boot_info"
 # include js in doctype views
 doctype_js = {
     "Company": "public/js/validate.js",
-    "Purchase Invoice": "public/js/purchase_invoice.js",
-    "Sales Invoice": "public/js/sales_invoice.js",
-    "Sales Order": "public/js/sales_order.js",
+    "Purchase Invoice": ["public/js/purchase_invoice.js", "public/js/bill_summary.js"],
+    "Sales Invoice": ["public/js/sales_invoice.js", "public/js/bill_summary.js"],
+    "Sales Order": ["public/js/sales_order.js", "public/js/bill_summary.js"],
     "CBMS Settings": "nepal_compliance/doctype/cbms_settings/cbms_settings.js",
     "Supplier": "public/js/validate.js",
     "Customer": "public/js/validate.js",
@@ -110,13 +110,15 @@ doctype_list_js = {
 jinja = {
     "methods": ["nepal_compliance.nepali_date_utils.nepali_date.format_bs",
                 "nepal_compliance.nepali_date_utils.nepali_date.format_bs_datetime",
-                "nepal_compliance.nepali_date_utils.utils.bs_date"
+                "nepal_compliance.nepali_date_utils.utils.bs_date",
+                "nepal_compliance.print_seal.get_print_seal",
                 ]
 }
 
 # Installation
 # ------------
 after_install = "nepal_compliance.install.install"
+after_migrate = ["nepal_compliance.form_layout.apply_form_layout"]
 after_sync = ["nepal_compliance.custom_code.payroll.salary_structure.create_salary_structures",
               "nepal_compliance.custom_code.leave_type.leave_type.setup_default_leave_types"]
 
@@ -187,6 +189,13 @@ doc_events = {
     "Item Group": {
         "validate": "nepal_compliance.utils.ensure_side_specific_item_tax_mappings",
     },
+    "Company": {
+        "validate": "nepal_compliance.print_seal.secure_company_stamp",
+        "on_change": "nepal_compliance.print_seal.detach_company_stamp",
+    },
+    "User": {
+        "validate": "nepal_compliance.print_seal.secure_user_signature",
+    },
     "Purchase Invoice" : {
         "on_trash": "nepal_compliance.utils.prevent_invoice_deletion",
         "before_insert": "nepal_compliance.utils.set_vat_numbers",
@@ -215,7 +224,10 @@ doc_events = {
             "nepal_compliance.utils.apply_side_specific_vat_template",
             "nepal_compliance.utils.apply_vat_exemption_for_nontaxable_items",
         ],
-        "before_submit": "nepal_compliance.utils.require_manual_sales_invoice_attachment",
+        "before_submit": [
+            "nepal_compliance.utils.require_manual_sales_invoice_attachment",
+            "nepal_compliance.utils.set_signed_by",
+        ],
         "on_submit": "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",
         "validate": [
             "nepal_compliance.ird_country.set_invoice_party_country",

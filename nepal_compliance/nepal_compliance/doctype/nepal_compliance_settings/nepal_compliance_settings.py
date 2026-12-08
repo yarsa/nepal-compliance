@@ -4,10 +4,12 @@
 import frappe
 from frappe import _
 from frappe.core.doctype.user_permission.user_permission import get_user_permissions
+from frappe.custom.doctype.property_setter.property_setter import delete_property_setter, make_property_setter
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import cint, flt
 import redis
 
+from nepal_compliance.form_layout import apply_form_layout, get_extra_field_candidates
 from nepal_compliance.tax_templates import (
     EXCISE_VARIANTS,
     VARIANTS,
@@ -23,9 +25,18 @@ from nepal_compliance.utils import (
 
 
 class NepalComplianceSettings(Document):
+    def onload(self):
+        # Customize Form can change the default too, so show the one in effect.
+        self.sales_invoice_print_format = frappe.get_meta("Sales Invoice").default_print_format or None
+        # The form posts __onload back when it saves, which tells a form save
+        # (compared against the value shown here) from a save in code.
+        self.set_onload("shows_sales_invoice_print_format", 1)
+
     def validate(self):
         """Validate each configured VAT account row (child validate is not auto-run by Frappe)."""
         self._validate_party_tax_id_rules()
+        self._validate_essentials_extra_fields()
+        self._validate_print_rows()
         seen_companies = set()
         for row in self.get("vat_accounts") or []:
             if row.company:
@@ -74,6 +85,72 @@ class NepalComplianceSettings(Document):
                     )
                 seen.add(key)
 
+    def _validate_print_rows(self):
+        """One print format per company, and one stamp and signature row per format and company."""
+        seen = set()
+        for row in self.get("company_print_formats") or []:
+            if row.company in seen:
+                frappe.throw(
+                    _("Row {0}: Company {1} already has a print format.").format(row.idx, frappe.bold(row.company)),
+                    title=_("Duplicate Company"),
+                )
+            seen.add(row.company)
+            if frappe.db.get_value("Print Format", row.print_format, "doc_type") != "Sales Invoice":
+                frappe.throw(
+                    _("Row {0}: {1} is not a Sales Invoice print format.").format(row.idx, frappe.bold(row.print_format))
+                )
+        seen = set()
+        for row in self.get("print_seals") or []:
+            key = (row.print_format, row.company or "")
+            if key in seen:
+                frappe.throw(
+                    _("Row {0}: {1} already has stamp and signature settings for {2}.").format(
+                        row.idx, frappe.bold(row.print_format), row.company or _("every company")
+                    ),
+                    title=_("Duplicate Row"),
+                )
+            seen.add(key)
+
+    def _validate_essentials_extra_fields(self):
+        """Allow each extra Nepal Essentials field once, and only a field that form can show."""
+        candidates, seen = {}, set()
+        for row in self.get("essentials_extra_fields") or []:
+            if row.document_type not in candidates:
+                candidates[row.document_type] = get_extra_field_candidates(row.document_type)
+            label = candidates[row.document_type].get(row.fieldname)
+            if not label:
+                frappe.throw(
+                    _("Row {0}: {1} cannot be added to Nepal Essentials on {2}.").format(
+                        row.idx, frappe.bold(row.fieldname), row.document_type
+                    )
+                )
+            if (row.document_type, row.fieldname) in seen:
+                frappe.throw(
+                    _("Row {0}: {1} is already added for {2}.").format(row.idx, frappe.bold(label), row.document_type)
+                )
+            seen.add((row.document_type, row.fieldname))
+            row.field_label = label
+
+    def _form_layout_changed(self):
+        """Whether the Nepal Essentials tab setting or its extra fields changed in this save."""
+
+        def layout(doc):
+            rows = doc.get("essentials_extra_fields") or []
+            return cint(doc.get("use_nepal_essentials_tab")), [(r.document_type, r.fieldname) for r in rows]
+
+        before = self.get_doc_before_save()
+        return before is None or layout(before) != layout(self)
+
+    def _removed_essentials_fields(self):
+        """Extra Nepal Essentials fields taken off the list in this save, by doctype."""
+        before = self.get_doc_before_save()
+        current = {(r.document_type, r.fieldname) for r in self.get("essentials_extra_fields") or []}
+        removed = {}
+        for row in (before and before.get("essentials_extra_fields")) or []:
+            if (row.document_type, row.fieldname) not in current:
+                removed.setdefault(row.document_type, []).append(row.fieldname)
+        return removed
+
     def on_update(self):
         """Clear cached date settings and sync VAT accounts into company tax templates."""
         cache = frappe.cache()
@@ -86,6 +163,31 @@ class NepalComplianceSettings(Document):
             except redis.exceptions.RedisError:
                 frappe.log_error(f"Failed to clear cache key: {key}", "Nepal Compliance")
         self.sync_vat_accounts_to_templates()
+        self.sync_sales_invoice_print_format()
+        if self._form_layout_changed():
+            apply_form_layout(self, self._removed_essentials_fields())
+
+    def sync_sales_invoice_print_format(self):
+        """Make the chosen format Sales Invoice's default print format.
+
+        Writes the same Property Setter as Customize Form. A form save is
+        compared against the default it showed, so clearing the field removes a
+        default set in Customize Form. A save from code that never loaded the
+        form only writes a changed value, so it cannot undo that default.
+        """
+        from_form = (self.get("__onload") or {}).get("shows_sales_invoice_print_format")
+        if not from_form and not self.has_value_changed("sales_invoice_print_format"):
+            return
+        print_format = self.sales_invoice_print_format or None
+        if print_format == (frappe.get_meta("Sales Invoice").default_print_format or None):
+            return
+        if print_format:
+            make_property_setter(
+                "Sales Invoice", None, "default_print_format", print_format, "Data", for_doctype=True
+            )
+        else:
+            delete_property_setter("Sales Invoice", "default_print_format")
+        frappe.clear_cache(doctype="Sales Invoice")
 
     def sync_vat_accounts_to_templates(self):
         """Sync each company's tax templates with the configured accounts.
