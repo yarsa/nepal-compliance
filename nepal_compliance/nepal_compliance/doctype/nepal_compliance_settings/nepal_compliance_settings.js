@@ -2,6 +2,14 @@
 // For license information, please see LICENSE at the root of this repository
 
 frappe.ui.form.on("Nepal Compliance Settings", {
+	setup(frm) {
+		frm.set_query("accepted_purchase_attachment_fields", () => ({
+			filters: {
+				dt: "Purchase Invoice",
+				fieldtype: ["in", ["Attach", "Attach Image"]],
+			},
+		}));
+	},
 	refresh(frm) {
 		if (!frm.has_perm("write")) {
 			return;
@@ -68,7 +76,7 @@ function open_date_prompt() {
 				fieldname: "consider_is_non_taxable_item",
 				fieldtype: "Check",
 				label: __("Consider Is Non-Taxable Item"),
-				default: 0,
+				default: 1,
 				description: __(
 					"Classify flagged item rows as non-taxable. A Purchase Invoice is fully non-taxable when it is a PAN/Abbreviated Bill, has no tax rows, or has zero recorded VAT."
 				),
