@@ -1,0 +1,276 @@
+from datetime import timedelta
+
+import frappe
+from frappe import _
+from frappe.utils import add_days, cint, date_diff, flt, get_datetime, getdate, nowdate
+
+from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
+
+BS_MONTHS = [
+    "Baishakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin",
+    "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra",
+]
+INCOME_TAX = ["Income Tax Married", "Income Tax Unmarried", "TDS"]
+SSF = ["Employee's Contribution SSF", "Employer's Contribution SSF"]
+
+
+class Period:
+    def __init__(self, company, start, end):
+        self.company, self.start, self.end = company, getdate(start), getdate(end)
+        self.labels, self._months, self._days = [], {}, {}
+        day = self.start
+        while day <= self.end:
+            bs = ad_to_bs(day)
+            key = (bs["year"], bs["month"])
+            if key not in self._months:
+                self._months[key] = len(self.labels)
+                self.labels.append(f"{BS_MONTHS[bs['month'] - 1]} {bs['year']}")
+            self._days[day] = self._months[key]
+            day += timedelta(days=1)
+
+    def month_of(self, day):
+        return self._days.get(getdate(day))
+
+    def between(self, field="posting_date"):
+        return [field, "between", [self.start, self.end]]
+
+
+def card(label, value, fmt="Currency", indicator=None):
+    return {"type": "card", "label": label, "value": flt(value), "format": fmt, "indicator": indicator}
+
+
+def chart(title, kind, labels, datasets, width=6, fmt="Currency"):
+    return {"type": "chart", "title": title, "kind": kind, "labels": labels, "datasets": datasets, "width": width, "format": fmt}
+
+
+def heatmap(title, points, period, width=12):
+    return {"type": "heatmap", "title": title, "points": points, "start": str(period.start), "end": str(period.end), "width": width}
+
+
+def readable(*doctypes):
+    return all(frappe.has_permission(dt, "read") for dt in doctypes)
+
+
+def total(doctype, expr, filters):
+    rows = frappe.get_list(doctype, filters=filters, fields=[f"{expr} as value"], limit=1)
+    return flt(rows[0].value) if rows else 0
+
+
+def monthly(period, doctype, exprs, filters, date_field="posting_date"):
+    fields = [f"{date_field} as day"] + [f"{expr} as v{i}" for i, expr in enumerate(exprs)]
+    series = [[0.0] * len(period.labels) for _ in exprs]
+    for row in frappe.get_list(doctype, filters=filters, fields=fields, group_by=date_field, limit=0):
+        month = period.month_of(row.day)
+        if month is None:
+            continue
+        for i in range(len(exprs)):
+            series[i][month] += flt(row.get(f"v{i}"))
+    return series
+
+
+def grouped(doctype, field, expr, filters, limit=10):
+    rows = frappe.get_list(
+        doctype, filters=filters, fields=[f"{field} as label", f"{expr} as value"],
+        group_by=field, order_by="value desc", limit=limit,
+    )
+    return [r.label or _("Not Set") for r in rows], [flt(r.value) for r in rows]
+
+
+def daily(doctype, filters, date_field="posting_date"):
+    rows = frappe.get_list(doctype, filters=filters, fields=[f"{date_field} as day", "count(name) as value"], group_by=date_field, limit=0)
+    return {str(r.day): cint(r.value) for r in rows}
+
+
+def sales(p):
+    if not readable("Sales Invoice"):
+        return None
+    base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
+    sales_only = base + [["is_return", "=", 0]]
+    net = total("Sales Invoice", "sum(base_net_total)", base)
+    count = total("Sales Invoice", "count(name)", sales_only)
+    returns = total("Sales Invoice", "sum(base_net_total)", base + [["is_return", "=", 1]])
+    no_pan = total("Sales Invoice", "count(name)", sales_only + [["tax_id", "is", "not set"]])
+    cancelled = total("Sales Invoice", "count(name)", [["company", "=", p.company], ["docstatus", "=", 2], p.between()])
+    net_series, vat_series = monthly(p, "Sales Invoice", ["sum(base_net_total)", "sum(vat_amount)"], base)
+    split = [total("Sales Invoice", f"sum({f})", base) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
+    customers = grouped("Sales Invoice", "customer_name", "sum(base_net_total)", base)
+    countries = grouped("Sales Invoice", "ird_party_country", "sum(base_net_total)", sales_only)
+    return {
+        "title": _("Sales"),
+        "widgets": [
+            card(_("Net Sales"), net),
+            card(_("Output VAT"), total("Sales Invoice", "sum(vat_amount)", base)),
+            card(_("Invoices"), count, "Int"),
+            card(_("Average Invoice"), net / count if count else 0),
+            card(_("Returns"), abs(returns), indicator="orange" if returns else None),
+            card(_("Cancelled Invoices"), cancelled, "Int", "red" if cancelled else None),
+            card(_("Invoices Without Buyer PAN"), no_pan, "Int", "orange" if no_pan else None),
+            chart(_("Sales and Output VAT by Month"), "bar", p.labels,
+                  [{"name": _("Net Sales"), "values": net_series}, {"name": _("Output VAT"), "values": vat_series}], 12),
+            chart(_("Taxable vs Non-Taxable"), "donut", [_("Taxable"), _("Non-Taxable"), _("Excise")],
+                  [{"name": _("Amount"), "values": split}]),
+            chart(_("Top Customers"), "bar", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
+            chart(_("Sales by Country"), "percentage", countries[0], [{"name": _("Net Sales"), "values": countries[1]}]),
+            heatmap(_("Invoices per Day"), daily("Sales Invoice", sales_only), p),
+        ],
+    }
+
+
+def cbms(p):
+    if not readable("Sales Invoice") or not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
+        return None
+    base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
+    synced = total("Sales Invoice", "count(name)", base + [["cbms_status", "=", "Success"]])
+    failed = total("Sales Invoice", "count(name)", base + [["cbms_status", "=", "Failed"]])
+    pending = total("Sales Invoice", "count(name)", base) - synced - failed
+    sent = synced + failed
+    failures = monthly(p, "Sales Invoice", ["count(name)"], base + [["cbms_status", "=", "Failed"]])[0]
+    return {
+        "title": _("IRD CBMS"),
+        "widgets": [
+            card(_("Synced"), synced, "Int", "green"),
+            card(_("Failed"), failed, "Int", "red" if failed else None),
+            card(_("Not Sent"), pending, "Int", "orange" if pending else None),
+            card(_("Success Rate"), synced * 100 / sent if sent else 0, "Percent"),
+            chart(_("Sync Status"), "donut", [_("Synced"), _("Failed"), _("Not Sent")],
+                  [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int"),
+            chart(_("Failures by Month"), "bar", p.labels, [{"name": _("Failed"), "values": failures}], fmt="Int"),
+        ],
+    }
+
+
+def purchases(p):
+    if not readable("Purchase Invoice"):
+        return None
+    base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
+    bills = base + [["is_return", "=", 0]]
+    non_vat = frappe.get_all("Supplier", filters={"is_not_vat_registered": 1}, pluck="name")
+    net_series, vat_series = monthly(p, "Purchase Invoice", ["sum(base_net_total)", "sum(vat_amount)"], base)
+    split = [total("Purchase Invoice", f"sum({f})", base) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
+    suppliers = grouped("Purchase Invoice", "supplier_name", "sum(base_net_total)", base)
+    return {
+        "title": _("Purchases"),
+        "widgets": [
+            card(_("Net Purchases"), total("Purchase Invoice", "sum(base_net_total)", base)),
+            card(_("Input VAT"), total("Purchase Invoice", "sum(vat_amount)", base)),
+            card(_("Imports"), total("Purchase Invoice", "count(name)", bills + [["customs_declaration_number", "is", "set"]]), "Int"),
+            card(_("From Non-VAT Suppliers"),
+                 total("Purchase Invoice", "sum(base_net_total)", base + [["supplier", "in", non_vat]]) if non_vat else 0),
+            card(_("PAN / Abbreviated Bills"), total("Purchase Invoice", "count(name)", bills + [["is_pan_or_abbreviated_bill", "=", 1]]), "Int"),
+            card(_("Excluded from IRD Register"), total("Purchase Invoice", "count(name)", base + [["exclude_from_ird_register", "=", 1]]), "Int"),
+            card(_("Returns"), abs(total("Purchase Invoice", "sum(base_net_total)", base + [["is_return", "=", 1]]))),
+            chart(_("Purchases and Input VAT by Month"), "bar", p.labels,
+                  [{"name": _("Net Purchases"), "values": net_series}, {"name": _("Input VAT"), "values": vat_series}], 12),
+            chart(_("Taxable vs Non-Taxable"), "donut", [_("Taxable"), _("Non-Taxable"), _("Excise")],
+                  [{"name": _("Amount"), "values": split}]),
+            chart(_("Top Suppliers"), "bar", suppliers[0], [{"name": _("Net Purchases"), "values": suppliers[1]}]),
+        ],
+    }
+
+
+def vat_tds(p):
+    if not readable("Sales Invoice", "Purchase Invoice"):
+        return None
+    base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
+    output = monthly(p, "Sales Invoice", ["sum(vat_amount)"], base)[0]
+    inputs = monthly(p, "Purchase Invoice", ["sum(vat_amount)"], base)[0]
+    net = [o - i for o, i in zip(output, inputs)]
+    tds = total(
+        "Purchase Invoice", "sum(`tabPurchase Taxes and Charges`.base_tax_amount)",
+        base + [["Purchase Taxes and Charges", "is_tax_withholding_account", "=", 1]],
+    )
+    widgets = [
+        card(_("Output VAT"), sum(output)),
+        card(_("Input VAT"), sum(inputs)),
+        card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green"),
+        card(_("TDS Withheld on Purchases"), tds),
+    ]
+    if readable("Payment Entry"):
+        widgets.append(card(_("Customer TDS Receivable"), total("Payment Entry", "sum(customer_tds_amount)", base)))
+    widgets.append(chart(_("VAT by Month"), "bar", p.labels, [
+        {"name": _("Output VAT"), "values": output},
+        {"name": _("Input VAT"), "values": inputs},
+        {"name": _("Net Payable"), "values": net, "chartType": "line"},
+    ], 12))
+    return {"title": _("VAT and TDS"), "widgets": widgets}
+
+
+def payroll(p):
+    if not readable("Salary Slip"):
+        return None
+    base = [["company", "=", p.company], ["docstatus", "=", 1], p.between("start_date")]
+
+    def components(names):
+        return [["Salary Detail", "salary_component", "in", names]]
+
+    detail = "sum(`tabSalary Detail`.amount)"
+    gross, net_pay = monthly(p, "Salary Slip", ["sum(base_gross_pay)", "sum(base_net_pay)"], base, "start_date")
+    tax = monthly(p, "Salary Slip", [detail], base + components(INCOME_TAX), "start_date")[0]
+    ssf = monthly(p, "Salary Slip", [detail], base + components(SSF), "start_date")[0]
+    departments = grouped("Salary Slip", "department", "sum(base_gross_pay)", base)
+    widgets = [
+        card(_("Gross Pay"), sum(gross)),
+        card(_("Net Pay"), sum(net_pay)),
+        card(_("Taxable Salary"), total("Salary Slip", "sum(taxable_salary)", base)),
+        card(_("Income Tax Deducted"), sum(tax)),
+        card(_("SSF Contributions"), sum(ssf)),
+    ]
+    if readable("Employee"):
+        widgets.append(card(_("Active Employees"), frappe.db.count("Employee", {"company": p.company, "status": "Active"}), "Int"))
+    widgets += [
+        chart(_("Gross and Net Pay by Month"), "bar", p.labels,
+              [{"name": _("Gross Pay"), "values": gross}, {"name": _("Net Pay"), "values": net_pay}]),
+        chart(_("Income Tax and SSF by Month"), "line", p.labels,
+              [{"name": _("Income Tax"), "values": tax}, {"name": _("SSF"), "values": ssf}]),
+        chart(_("Salary Cost by Department"), "donut", departments[0], [{"name": _("Gross Pay"), "values": departments[1]}]),
+    ]
+    if readable("Leave Application"):
+        leaves = grouped(
+            "Leave Application", "leave_type", "sum(total_leave_days)",
+            [["company", "=", p.company], ["docstatus", "=", 1], ["status", "=", "Approved"], p.between("from_date")],
+        )
+        widgets.append(chart(_("Leave Taken by Type"), "bar", leaves[0], [{"name": _("Days"), "values": leaves[1]}], fmt="Float"))
+    if readable("Attendance"):
+        present = [["company", "=", p.company], ["docstatus", "=", 1], ["status", "=", "Present"], p.between("attendance_date")]
+        widgets.append(heatmap(_("Attendance per Day"), daily("Attendance", present, "attendance_date"), p))
+    return {"title": _("Payroll"), "widgets": widgets}
+
+
+def compliance(p):
+    widgets = []
+    if readable("Customer"):
+        widgets.append(card(_("Customers Without PAN"), frappe.db.count("Customer", {"disabled": 0, "tax_id": ["is", "not set"]}), "Int"))
+    if readable("Supplier"):
+        widgets.append(card(_("Suppliers Without PAN"), frappe.db.count("Supplier", {"disabled": 0, "tax_id": ["is", "not set"]}), "Int"))
+    elapsed = min(max(date_diff(nowdate(), p.start) + 1, 0), date_diff(p.end, p.start) + 1)
+    widgets.append(card(_("Fiscal Year Elapsed"), elapsed * 100 / (date_diff(p.end, p.start) + 1), "Percent"))
+    if readable("Version"):
+        changes = [["creation", "between", [get_datetime(p.start), get_datetime(add_days(p.end, 1))]]]
+        series = monthly(p, "Version", ["count(name)"], changes, "date(creation)")[0]
+        widgets.append(chart(_("Audit Log Changes by Month"), "bar", p.labels, [{"name": _("Changes"), "values": series}], 12, "Int"))
+    return {"title": _("Compliance"), "widgets": widgets}
+
+
+def current_fiscal_year():
+    today = nowdate()
+    return frappe.db.get_value(
+        "Fiscal Year", {"disabled": 0, "year_start_date": ["<=", today], "year_end_date": [">=", today]}, "name"
+    )
+
+
+@frappe.whitelist()
+def get_dashboard(company: str | None = None, fiscal_year: str | None = None):
+    company = company or frappe.defaults.get_user_default("Company")
+    fiscal_year = fiscal_year or current_fiscal_year()
+    if not company or not fiscal_year:
+        return {"company": company, "fiscal_year": fiscal_year, "sections": []}
+    frappe.has_permission("Company", "read", company, throw=True)
+    start, end = frappe.db.get_value("Fiscal Year", fiscal_year, ["year_start_date", "year_end_date"])
+    period = Period(company, start, end)
+    sections = [build(period) for build in (sales, cbms, purchases, vat_tds, payroll, compliance)]
+    return {
+        "company": company,
+        "fiscal_year": fiscal_year,
+        "currency": frappe.get_cached_value("Company", company, "default_currency"),
+        "sections": [s for s in sections if s and s["widgets"]],
+    }
