@@ -3,7 +3,7 @@ from datetime import timedelta
 import frappe
 from frappe import _
 from frappe.core.doctype.user_permission.user_permission import get_user_permissions
-from frappe.utils import add_days, cint, date_diff, flt, get_datetime, getdate, nowdate
+from frappe.utils import add_days, cint, date_diff, flt, fmt_money, get_datetime, getdate, nowdate
 
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
 
@@ -272,7 +272,8 @@ def tax_this_month(doctype, filters=None):
         ["company", "=", company], ["docstatus", "=", 1],
         ["posting_date", "between", [today.replace(day=1), today]],
     ]) if frappe.has_permission(doctype, "read") else 0
-    return {"value": value, "fieldtype": "Currency"}
+    currency = frappe.get_cached_value("Company", company, "default_currency") if company else None
+    return fmt_money(value, precision=0, currency=currency)
 
 
 @frappe.whitelist()
@@ -293,7 +294,8 @@ def current_fiscal_year():
 
 
 def check_company(company):
-    allowed = [p.get("doc") for p in get_user_permissions().get("Company", [])]
+    # Restrictions scoped to one doctype are applied by get_list in each section
+    allowed = [p.get("doc") for p in get_user_permissions().get("Company", []) if not p.get("applicable_for")]
     if allowed and company not in allowed:
         frappe.throw(_("You are not permitted to view analytics for {0}.").format(company), frappe.PermissionError)
 

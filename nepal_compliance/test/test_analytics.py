@@ -43,11 +43,14 @@ class TestAnalytics(unittest.TestCase):
         rows = frappe.get_list("Sales Invoice", fields=[f"{analytics.in_base('vat_amount')} as value"], limit=1)
         self.assertEqual(len(rows), 1)
 
-    def test_vat_cards_accept_list_or_dict_filters(self):
-        for filters in (None, "[]", {"company": "_Test Company"}):
-            result = analytics.output_vat_this_month(filters)
-            self.assertEqual(result["fieldtype"], "Currency")
-        self.assertIn("value", analytics.input_vat_this_month("[]"))
+    def test_vat_cards_show_company_currency(self):
+        company = frappe.get_all("Company", pluck="name", limit=1)[0]
+        currency = frappe.get_cached_value("Company", company, "default_currency")
+        expected = frappe.utils.fmt_money(0, precision=0, currency=currency)
+        for filters in (None, "[]", {"company": company}):
+            with patch.object(analytics.frappe.defaults, "get_user_default", return_value=company):
+                self.assertEqual(analytics.output_vat_this_month(filters), expected)
+                self.assertEqual(analytics.input_vat_this_month(filters), expected)
 
     def test_dashboard_queries_run_on_a_real_site(self):
         company, fiscal_year = company_and_year()
@@ -97,8 +100,17 @@ class TestAnalyticsPermissions(unittest.TestCase):
             analytics.get_dashboard(self.company, self.fiscal_year)
 
     def test_company_restricted_user_cannot_pick_another_company(self):
-        other = next(c for c in frappe.get_all("Company", pluck="name") if c != self.company)
         user = make_user("nc-restricted@example.com", ["Accounts User"], [self.company])
         self.assertIn("Sales", self.titles_for(user))
+        frappe.set_user(user)
         with self.assertRaises(frappe.PermissionError):
-            self.titles_for(user, other)
+            analytics.check_company("Some Other Company")
+
+    def test_company_permission_scoped_to_one_doctype_is_not_global(self):
+        user = make_user("nc-scoped@example.com", ["Accounts User"])
+        frappe.get_doc(
+            doctype="User Permission", user=user, allow="Company", for_value=self.company,
+            apply_to_all_doctypes=0, applicable_for="Purchase Order",
+        ).insert(ignore_permissions=True)
+        frappe.set_user(user)
+        analytics.check_company("Some Other Company")
