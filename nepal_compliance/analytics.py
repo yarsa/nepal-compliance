@@ -293,10 +293,19 @@ def current_fiscal_year():
     )
 
 
+DASHBOARD_DOCTYPES = {
+    "Sales Invoice", "Purchase Invoice", "Payment Entry", "Salary Slip",
+    "Employee", "Leave Application", "Attendance", "Customer", "Supplier",
+}
+
+
 def check_company(company):
-    # Restrictions scoped to one doctype are applied by get_list in each section
-    allowed = [p.get("doc") for p in get_user_permissions().get("Company", []) if not p.get("applicable_for")]
-    if allowed and company not in allowed:
+    # Only global restrictions gate the page; scoped ones are applied by get_list in each section
+    perms = get_user_permissions().get("Company", [])
+    if not any(not p.get("applicable_for") for p in perms):
+        return
+    allowed = {p.get("doc") for p in perms if p.get("applicable_for") in (None, "", *DASHBOARD_DOCTYPES)}
+    if company not in allowed:
         frappe.throw(_("You are not permitted to view analytics for {0}.").format(company), frappe.PermissionError)
 
 

@@ -46,9 +46,12 @@ class TestAnalytics(unittest.TestCase):
     def test_vat_cards_show_company_currency(self):
         company = frappe.get_all("Company", pluck="name", limit=1)[0]
         currency = frappe.get_cached_value("Company", company, "default_currency")
-        expected = frappe.utils.fmt_money(0, precision=0, currency=currency)
+        expected = frappe.utils.fmt_money(1234.5, precision=0, currency=currency)
         for filters in (None, "[]", {"company": company}):
-            with patch.object(analytics.frappe.defaults, "get_user_default", return_value=company):
+            with (
+                patch.object(analytics.frappe.defaults, "get_user_default", return_value=company),
+                patch.object(analytics, "total", return_value=1234.5),
+            ):
                 self.assertEqual(analytics.output_vat_this_month(filters), expected)
                 self.assertEqual(analytics.input_vat_this_month(filters), expected)
 
@@ -105,6 +108,22 @@ class TestAnalyticsPermissions(unittest.TestCase):
         frappe.set_user(user)
         with self.assertRaises(frappe.PermissionError):
             analytics.check_company("Some Other Company")
+
+    def test_company_granted_for_a_dashboard_doctype_is_allowed(self):
+        other = "Scoped Co"
+        user = make_user("nc-mixed@example.com", ["Accounts User"], [self.company])
+        perms = {"Company": [
+            {"doc": self.company, "applicable_for": None},
+            {"doc": other, "applicable_for": "Sales Invoice"},
+            {"doc": "Order Only Co", "applicable_for": "Purchase Order"},
+        ]}
+        frappe.set_user(user)
+        with patch.object(analytics, "get_user_permissions", return_value=perms):
+            analytics.check_company(other)
+            with self.assertRaises(frappe.PermissionError):
+                analytics.check_company("Order Only Co")
+            with self.assertRaises(frappe.PermissionError):
+                analytics.check_company("Some Other Company")
 
     def test_company_permission_scoped_to_one_doctype_is_not_global(self):
         user = make_user("nc-scoped@example.com", ["Accounts User"])
