@@ -155,6 +155,27 @@ nepal_compliance.format_ird_bs_date = function (ad_value) {
 	return NepaliFunctions.AD2BS(ad_value, true) || ad_value;
 };
 
+// follow the BS/AD switch when present, else stay BS
+nepal_compliance._ird_has_switch = function (field) {
+	return Boolean(field && typeof field.nc_refresh_display === "function");
+};
+
+nepal_compliance._ird_display_date = function (field, ad_value) {
+	if (nepal_compliance._ird_has_switch(field)) {
+		return ad_value ? field.format_for_input(ad_value) : "";
+	}
+	return nepal_compliance.format_ird_bs_date(ad_value);
+};
+
+nepal_compliance._ird_parse_date = function (field, text) {
+	if (nepal_compliance._ird_has_switch(field)) {
+		return field.parse(text);
+	}
+	return typeof NepaliFunctions !== "undefined" && NepaliFunctions.BS2AD
+		? NepaliFunctions.BS2AD(text)
+		: "";
+};
+
 nepal_compliance.clear_ird_period_filters = function (report) {
 	nepal_compliance._ird_fiscal_year_request_id =
 		(nepal_compliance._ird_fiscal_year_request_id || 0) + 1;
@@ -205,14 +226,11 @@ nepal_compliance.bind_ird_bs_date_filter = function (report, fieldname) {
 			}
 			const selected_ad = $input.data("ad-value");
 			const converted_ad =
-				selected_ad ||
-				(typeof NepaliFunctions !== "undefined" && NepaliFunctions.BS2AD
-					? NepaliFunctions.BS2AD(visible)
-					: "");
+				selected_ad || nepal_compliance._ird_parse_date(field, visible);
 			if (converted_ad) {
 				$input.attr("data-ird-ad-value", converted_ad);
 				field.value = converted_ad;
-				$input.val(nepal_compliance.format_ird_bs_date(converted_ad));
+				$input.val(nepal_compliance._ird_display_date(field, converted_ad));
 				if (converted_ad !== previous_ad || had_period_filter) {
 					report.refresh(true);
 				}
@@ -234,7 +252,7 @@ nepal_compliance.set_ird_filter_input = function (report, fieldname, value) {
 	}
 	if (fieldname === "from_nepali_date" || fieldname === "to_nepali_date") {
 		field.$input.attr("data-ird-ad-value", normalized);
-		field.$input.val(nepal_compliance.format_ird_bs_date(normalized));
+		field.$input.val(nepal_compliance._ird_display_date(field, normalized));
 		return;
 	}
 	field.$input.val(normalized);

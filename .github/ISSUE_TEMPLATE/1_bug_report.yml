@@ -51,10 +51,23 @@ body:
       placeholder: |
         - Frappe version
         - ERPNext version
+        - HRMS version
         - Nepal Compliance version
     validations:
       required: true
-      
+
+  - type: dropdown
+    attributes:
+      label: Branch
+      description: Which branch of Nepal Compliance are you running? Fixes land on `develop` first, so please check whether the bug still happens there.
+      options:
+        - master (public release)
+        - staging
+        - develop
+        - Not sure
+    validations:
+      required: true
+
   - type: dropdown
     attributes:
       label: Browser

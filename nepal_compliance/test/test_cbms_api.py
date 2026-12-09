@@ -169,6 +169,15 @@ class TestCBMSSend(unittest.TestCase):
 # Whitelist method tests
 class TestCBMSWhitelist(unittest.TestCase):
 
+    @patch("nepal_compliance.cbms_api.frappe.db.set_value")
+    @patch("nepal_compliance.cbms_api.enqueue", side_effect=Exception("queue full"))
+    @patch("nepal_compliance.cbms_api.frappe.get_doc")
+    def test_queue_failure_marks_invoice_failed(self, mock_get_doc, _enqueue, mock_set_value):
+        with patch.object(CBMSIntegration, "is_cbms_configured", return_value={"status": "configured"}):
+            result = post_sales_invoice_or_return_to_cbms("INV-001")
+        mock_set_value.assert_called_once_with("Sales Invoice", "INV-001", "cbms_status", "Failed")
+        self.assertEqual(result["status"], "error")
+
     @patch("nepal_compliance.cbms_api.enqueue")
     @patch("nepal_compliance.cbms_api.frappe.get_doc")
     def test_post_sales_invoice_queued(self, mock_get_doc, mock_enqueue):

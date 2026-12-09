@@ -283,15 +283,20 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
         
         if config.get("status") != "configured":
             return config
-        
-        enqueue(
-            method=cbms_integration.send_to_cbms,  
-            queue="short",
-            timeout=60,
-            is_async=True,
-            enqueue_after_commit=True,
-            doc=doc 
-        )
+
+        try:
+            enqueue(
+                method=cbms_integration.send_to_cbms,
+                queue="short",
+                timeout=60,
+                is_async=True,
+                enqueue_after_commit=True,
+                doc=doc
+            )
+        except Exception:
+            # So Retry Failed Invoices picks it up
+            frappe.db.set_value("Sales Invoice", invoice_name, "cbms_status", "Failed")
+            raise
         frappe.msgprint(_("Invoice/Return has been queued for sending to CBMS."))
         return {"message": _("Request processed successfully"), "status": "queued"}
 
@@ -332,9 +337,9 @@ def sync_failed_cbms_invoices():
     if not frappe.has_permission("CBMS Settings", "write"):
         frappe.throw(_("You are not permitted to sync CBMS invoices."), frappe.PermissionError)
 
-    failed_invoices = frappe.get_all(
+    failed_invoices = frappe.get_list(
         "Sales Invoice",
-        filters={"docstatus": 1, "cbms_status": ["!=", "Success"]},
+        filters={"docstatus": 1, "cbms_status": "Failed"},
         pluck="name"
     )
 

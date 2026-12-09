@@ -1,3 +1,4 @@
+import traceback
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
@@ -198,7 +199,10 @@ class TestRunDailyBSTasks(unittest.TestCase):
         def throw(msg="", exc=Exception, **kwargs):
             raise exc(msg)
 
+        logged_errors = []
         mlb_frappe = SimpleNamespace(
+            # the scheduler runs as Administrator, who passes the permission check
+            has_permission=lambda *a, **kw: True,
             get_doc=mlb_get_doc,
             get_all=mlb_get_all,
             db=SimpleNamespace(
@@ -208,7 +212,8 @@ class TestRunDailyBSTasks(unittest.TestCase):
                 rollback=lambda: None,
             ),
             msgprint=lambda *a, **kw: None,
-            log_error=lambda *a, **kw: None,
+            # record instead of swallowing, so a broken allocator fails with its real error
+            log_error=lambda *a, **kw: logged_errors.append((a, kw)),
             utils=SimpleNamespace(cint=int),
             logger=lambda *a, **kw: SimpleNamespace(info=lambda *a, **kw: None),
             throw=throw,
@@ -238,8 +243,13 @@ class TestRunDailyBSTasks(unittest.TestCase):
                 )
                 st_frappe.get_single.return_value = settings_obj
 
+                st_frappe.get_traceback.side_effect = traceback.format_exc
                 before = alloc_doc.total_leaves_allocated
                 run_daily_bs_tasks()
+                scheduler_errors = [c.kwargs.get("message") for c in st_frappe.log_error.call_args_list]
+
+        self.assertEqual(logged_errors, [], "allocator logged an error")
+        self.assertEqual(scheduler_errors, [], "scheduler logged an error")
 
         self.assertEqual(alloc_doc.total_leaves_allocated, before + 2)
         self.assertEqual(stored["bs_month"], 1)

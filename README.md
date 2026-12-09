@@ -27,6 +27,7 @@ This app aims to customize the HR, Payroll and Accounting modules to make your i
 ## Installation
 * [Manual Install](/docs/manual-install.md)
 * [Install with Docker](/docs/docker-install.md)
+* [Local Development Setup and Tests](/docs/development.md)
 
 ### Basic Setup
 - [x] Nepali Date support for fiscal year
@@ -73,6 +74,8 @@ Nepal Compliance is an open source project that everyone is welcome to contribut
 
 If you're interested in contributing to the project:
 * Start by reading our [Contributing Guide](/CONTRIBUTING.md).
+* Open pull requests against `develop`.
+* Changes move `develop` → `staging` (pre-prod) → `master` (prod).
 
 ### License
 Nepal Compliance is licensed under the [GNU General Public License v3.0 (GPL-3.0)](/LICENSE).

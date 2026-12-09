@@ -5,19 +5,23 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "test_data_created",
-  "column_break_ltaq",
+  "test_data_section",
   "company",
+  "column_break_ltaq",
+  "test_data_created",
+  "test_data_log",
+  "test_data_log_section",
+  "test_data_log_html",
   "computer_billings_documents_section",
-  "column_break_hnpe",
   "list_of_required_documents_for_ird_approval"
  ],
  "fields": [
   {
    "default": "0",
-   "description": "Generate sample data with a button click \u2014 including test Company, Customer, Supplier, Addresses and Invoices.",
+   "description": "Generate sample data with a button click — including test Company, Customer, Supplier, Addresses and Invoices.",
    "fieldname": "test_data_created",
    "fieldtype": "Check",
+   "hidden": 1,
    "label": "Test Data Created",
    "read_only": 1
   },
@@ -26,31 +30,51 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Leave empty to use a company named Test Pvt Ltd (recommended). Test invoices take numbers from a company's invoice series, so using a real company leaves gaps in its numbering.",
    "fieldname": "company",
    "fieldtype": "Link",
    "label": "Company",
    "options": "Company"
   },
   {
+   "description": "Upload one file per document: PDF, JPG or PNG, up to 25 MB. Replacing a file removes the old one.",
    "fieldname": "computer_billings_documents_section",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_hnpe",
-   "fieldtype": "Column Break",
+   "fieldtype": "Section Break",
    "label": "Computer Billing Documents"
   },
   {
    "fieldname": "list_of_required_documents_for_ird_approval",
-   "fieldtype": "HTML",
-   "label": "List of Required Documents for IRD Approval"
+   "fieldtype": "HTML"
+  },
+  {
+   "description": "Sample records for the IRD software demo: a customer, supplier, item and addresses, then draft sales and purchase invoices with their returns. Clear Test Data deletes only records listed as created in the log below.",
+   "fieldname": "test_data_section",
+   "fieldtype": "Section Break",
+   "label": "Test Data"
+  },
+  {
+   "fieldname": "test_data_log",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "Test Data Log",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "test_data_log_section",
+   "fieldtype": "Section Break",
+   "label": "Test Data Log"
+  },
+  {
+   "fieldname": "test_data_log_html",
+   "fieldtype": "HTML"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2025-11-06 11:50:17.671659",
+ "modified": "2026-12-07 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "IRD Certification",

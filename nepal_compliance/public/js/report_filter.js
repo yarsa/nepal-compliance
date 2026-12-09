@@ -26,6 +26,8 @@ const DatePickerConfig = {
             const input = $(`input[data-fieldname="${fieldname}"]`);
             if (!input.length) return;
             if (input.hasClass("nepali-picker-initialized")) return;
+            // Date fields already have the BS/AD picker
+            if (input.hasClass("has-nc-calendar-switch")) return;
 
             input.addClass("nepali-picker-initialized");
             this.setupInput(input);
@@ -101,7 +103,7 @@ const DatePickerConfig = {
                 selectedDateBS: initialBS,
                 onSelect: (dateObj) => {
                     const bs = dateObj.format({ format: "YYYY-MM-DD", calendar: "BS" });
-                    const ad = dateObj.format({ format: "YYYY-MM-DD", calendar: "AD" });
+                    const ad = NepaliCalendarLib.toADString(dateObj);
 
                     // $input.val(bs).trigger("change");
                     const bsDisplay = NepaliFunctions?.AD2BS?.(ad) || bs;

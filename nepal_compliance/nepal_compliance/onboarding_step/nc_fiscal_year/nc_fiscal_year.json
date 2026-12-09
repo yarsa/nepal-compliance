@@ -1,0 +1,23 @@
+{
+ "action": "Go to Page",
+ "action_label": "Open Fiscal Years",
+ "callback_message": "Create a fiscal year from Shrawan 1 to the end of Ashadh that covers today. This step ticks itself once it exists.",
+ "callback_title": "Fiscal Year",
+ "creation": "2026-12-07 15:00:00.000000",
+ "description": "IRD reports and income tax slabs follow the Nepali fiscal year.\n\n- Create a Fiscal Year starting on Shrawan 1\n- Pick the start date in BS; the end date fills in\n- Make sure it covers today\n\n[Read the guide](https://github.com/yarsa/nepal-compliance/wiki/Getting-Started#bs-fiscal-year)",
+ "docstatus": 0,
+ "doctype": "Onboarding Step",
+ "idx": 0,
+ "is_complete": 0,
+ "is_single": 0,
+ "is_skipped": 0,
+ "modified": "2026-12-07 16:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "NC Fiscal Year",
+ "owner": "Administrator",
+ "path": "List/Fiscal Year",
+ "show_form_tour": 0,
+ "show_full_form": 0,
+ "title": "Set Up a BS Fiscal Year",
+ "validate_action": 0
+}
