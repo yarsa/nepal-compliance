@@ -21,7 +21,7 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -99,23 +99,23 @@ jobs:
 
     steps:
       - name: Checkout nepal_compliance
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: src/nepal_compliance
 
       - name: Set up Python
         id: python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "18"
 
       - name: Cache pip
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('src/nepal_compliance/pyproject.toml') }}
@@ -143,7 +143,7 @@ jobs:
 
       - name: Restore bench cache
         id: bench-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: frappe-bench
           key: ${{ steps.upstream.outputs.key }}
@@ -210,7 +210,7 @@ jobs:
 
       - name: Save bench cache
         if: steps.bench-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: frappe-bench
           key: ${{ steps.upstream.outputs.key }}
@@ -249,7 +249,7 @@ jobs:
 
       - name: Upload coverage artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: frappe-bench/sites/coverage.xml
