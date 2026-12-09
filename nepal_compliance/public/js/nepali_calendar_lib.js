@@ -1,1125 +1,458 @@
-(function (global, factory) {
-  typeof exports === "object" && typeof module !== "undefined"
-    ? factory(
-        exports,
-        require("react"),
-        require("nepali-date"),
-        require("react-dom/client"),
-      )
-    : typeof define === "function" && define.amd
-      ? define(["exports", "react", "nepali-date", "react-dom/client"], factory)
-      : ((global =
-          typeof globalThis !== "undefined" ? globalThis : global || self),
-        factory(
-          (global.NepaliCalendarLib = {}),
-          global.React,
-          global.NepaliDateLib,
-          global.ReactDOM,
-        ));
-})(this, function (exports, React, nepaliDate, client) {
-  "use strict";
+// Copyright (c) 2025, Yarsa Labs Pvt. Ltd. and contributors
+// For license information, please see LICENSE at the root of this repository
 
-  function r(e) {
-    var t,
-      f,
-      n = "";
-    if ("string" == typeof e || "number" == typeof e) n += e;
-    else if ("object" == typeof e)
-      if (Array.isArray(e)) {
-        var o = e.length;
-        for (t = 0; t < o; t++)
-          e[t] && (f = r(e[t])) && (n && (n += " "), (n += f));
-      } else for (f in e) e[f] && (n && (n += " "), (n += f));
-    return n;
-  }
-  function clsx() {
-    for (var e, t, f = 0, n = "", o = arguments.length; f < o; f++)
-      (e = arguments[f]) && (t = r(e)) && (n && (n += " "), (n += t));
-    return n;
-  }
+(function () {
+	"use strict";
 
-  const MONTH_START_INDEX = 0;
-  const MONTH_END_INDEX = 11;
+	const lib = window.NepaliDateLib;
+	const NepaliDate = lib.NepaliDate;
+	const NepaliCalendar = lib.NepaliCalendar;
 
-  // BS/AD view toggle; only changes how the calendar is shown
-  const CALENDAR_TYPE_KEY = "nepal_compliance_picker_calendar";
+	const CALENDAR_TYPE_KEY = "nepal_compliance_picker_calendar";
+	let activeCalendarType = null;
 
-  // the active type lives in memory; localStorage only remembers it across page loads
-  let activeCalendarType = null;
+	function getCalendarType() {
+		if (activeCalendarType === null) {
+			try {
+				activeCalendarType =
+					window.localStorage.getItem(CALENDAR_TYPE_KEY) === "AD" ? "AD" : "BS";
+			} catch (e) {
+				activeCalendarType = "BS";
+			}
+		}
+		return activeCalendarType;
+	}
 
-  function getCalendarType() {
-    if (activeCalendarType === null) {
-      try {
-        activeCalendarType =
-          window.localStorage.getItem(CALENDAR_TYPE_KEY) === "AD" ? "AD" : "BS";
-      } catch (e) {
-        activeCalendarType = "BS";
-      }
-    }
-    return activeCalendarType;
-  }
+	function setCalendarType(type) {
+		activeCalendarType = type === "AD" ? "AD" : "BS";
+		try {
+			window.localStorage.setItem(CALENDAR_TYPE_KEY, activeCalendarType);
+		} catch (e) {
+			// storage blocked: the switch still works for this page
+		}
+	}
 
-  function setCalendarType(type) {
-    activeCalendarType = type === "AD" ? "AD" : "BS";
-    try {
-      window.localStorage.setItem(CALENDAR_TYPE_KEY, activeCalendarType);
-    } catch (e) {
-      /* storage unavailable: the switch still works for this page */
-    }
-  }
+	const pad2 = (n) => String(n).padStart(2, "0");
+	const utcDate = (y, m, d) => new Date(Date.UTC(y, m, d));
+	const ne = (n) => lib.formatNumber(n, "ne");
+	const bsKey = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
 
-  const pad2 = (n) => String(n).padStart(2, "0");
-  const utcDate = (y, m, d) => new Date(Date.UTC(y, m, d));
+	// toAD() is UTC midnight, so read it with UTC getters
+	function toADString(nepaliDateValue) {
+		const ad = nepaliDateValue.toAD();
+		return `${ad.getUTCFullYear()}-${pad2(ad.getUTCMonth() + 1)}-${pad2(ad.getUTCDate())}`;
+	}
 
-  // AD "YYYY-MM-DD" of a NepaliDate. toAD() is UTC midnight, so read it with UTC
-  // getters; format({calendar: "AD"}) uses local getters and gives the previous
-  // day in time zones west of UTC.
-  function toADString(nepaliDateValue) {
-    const ad = nepaliDateValue.toAD();
-    return `${ad.getUTCFullYear()}-${pad2(ad.getUTCMonth() + 1)}-${pad2(ad.getUTCDate())}`;
-  }
+	let adRange = null;
+	function getAdRange() {
+		if (!adRange) {
+			const { minYear, maxYear } = NepaliCalendar;
+			adRange = {
+				min: lib.bsToAd(minYear, 0, 1),
+				max: lib.bsToAd(maxYear, 11, lib.getMonthLength(maxYear, 11)),
+			};
+		}
+		return adRange;
+	}
 
-  // AD range covered by the BS data
-  let _adRange = null;
-  function getAdRange() {
-    if (!_adRange) {
-      const { minYear, maxYear } = nepaliDate.NepaliCalendar;
-      _adRange = {
-        min: nepaliDate.bsToAd(minYear, 0, 1),
-        max: nepaliDate.bsToAd(
-          maxYear,
-          11,
-          nepaliDate.getMonthLength(maxYear, 11),
-        ),
-      };
-    }
-    return _adRange;
-  }
+	function clampAd(date) {
+		const { min, max } = getAdRange();
+		if (date < min) return min;
+		if (date > max) return max;
+		return date;
+	}
 
-  function clampAd(date) {
-    const { min, max } = getAdRange();
-    if (date < min) return min;
-    if (date > max) return max;
-    return date;
-  }
+	function parseSelected(props) {
+		try {
+			if (props.selectedDateBS) return NepaliDate.fromBS(props.selectedDateBS);
+			if (props.selectedDateAD) {
+				return NepaliDate.fromAD(NepaliDate.parse(props.selectedDateAD, "AD").toAD());
+			}
+		} catch (e) {
+			// bad input opens the picker on today
+		}
+		return null;
+	}
 
-  // BS parts of an AD date
-  function bsPartsOf(adDate) {
-    const bs = nepaliDate.adToBs(adDate);
-    return { year: bs.year, monthIndex: bs.monthIndex, day: bs.day };
-  }
+	function bsYearLabel(y1, y2) {
+		return y1 === y2 ? ne(y1) : `${ne(y1)}/${ne(y2 % 100)}`;
+	}
 
-  // same NepaliDate object the BS grid returns
-  function nepaliDateFromAd(adDate) {
-    const bs = bsPartsOf(adDate);
-    return nepaliDate.NepaliDate.fromBS(
-      `${bs.year}-${pad2(bs.monthIndex + 1)}-${pad2(bs.day)}`,
-    );
-  }
+	const ICON_PREV = "M15.75 19.5 8.25 12l7.5-7.5";
+	const ICON_NEXT = "m8.25 4.5 7.5 7.5-7.5 7.5";
+	const ICON_UPDOWN = "M8.25 15 12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9";
 
-  function bsYearLabel(y1, y2) {
-    const a = nepaliDate.formatNumber(y1, "ne");
-    if (y1 === y2) return a;
-    return `${a}/${nepaliDate.formatNumber(y2 % 100, "ne")}`;
-  }
+	const svg = (d, width = "1.5") =>
+		`<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="${width}" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
 
-  function NepaliCalendarView({
-    selectedDateAD,
-    selectedDateBS,
-    onSelect,
-    onMonthChange,
-    events,
-    calendarType: calendarTypeProp,
-  }) {
-    const today = React.useMemo(() => new nepaliDate.NepaliDate(), []);
-    const selectedNepaliDate = React.useMemo(() => {
-      if (selectedDateBS) return nepaliDate.NepaliDate.fromBS(selectedDateBS);
-      if (selectedDateAD) {
-        const selectedAD = nepaliDate.NepaliDate.parse(
-          selectedDateAD,
-          "AD",
-        ).toAD();
-        if (selectedAD) return nepaliDate.NepaliDate.fromAD(selectedAD);
-      }
-      return null;
-    }, [selectedDateBS, selectedDateAD]);
-    const navigationDate =
-      selectedNepaliDate !== null && selectedNepaliDate !== void 0
-        ? selectedNepaliDate
-        : today;
-    const [currentYear, setCurrentYear] = React.useState(navigationDate.year);
-    const [currentMonthIndex, setCurrentMonthIndex] = React.useState(
-      navigationDate.monthIndex,
-    );
-    const [mode, setMode] = React.useState("day");
-    // BS unless the caller asks for AD
-    const calendarType = calendarTypeProp === "AD" ? "AD" : "BS";
-    const navigationAD = React.useMemo(
-      () =>
-        nepaliDate.bsToAd(
-          navigationDate.year,
-          navigationDate.monthIndex,
-          navigationDate.day,
-        ),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [],
-    );
-    const [adYear, setAdYear] = React.useState(navigationAD.getUTCFullYear());
-    const [adMonth, setAdMonth] = React.useState(navigationAD.getUTCMonth());
-    // Create calendar for current year (only month requested is computed)
-    const calendar = React.useMemo(
-      () => new nepaliDate.NepaliCalendar(currentYear),
-      [currentYear],
-    );
-    const monthData = React.useMemo(
-      () => calendar.getMonth(currentMonthIndex),
-      [calendar, currentMonthIndex],
-    );
-    const canGoPrev =
-      currentYear > nepaliDate.NepaliCalendar.minYear ||
-      currentMonthIndex > MONTH_START_INDEX;
-    const canGoNext =
-      currentYear < nepaliDate.NepaliCalendar.maxYear ||
-      currentMonthIndex < MONTH_END_INDEX;
-    const handlePrevMonth = React.useCallback(() => {
-      if (!canGoPrev) return;
-      let y = currentYear;
-      let m = currentMonthIndex - 1;
-      if (m < MONTH_START_INDEX) {
-        m = MONTH_END_INDEX;
-        y--;
-      }
-      setCurrentYear(y);
-      setCurrentMonthIndex(m);
-    }, [currentYear, currentMonthIndex, canGoPrev]);
-    const handleNextMonth = React.useCallback(() => {
-      if (!canGoNext) return;
-      let y = currentYear;
-      let m = currentMonthIndex + 1;
-      if (m > MONTH_END_INDEX) {
-        m = MONTH_START_INDEX;
-        y++;
-      }
-      setCurrentYear(y);
-      setCurrentMonthIndex(m);
-    }, [currentYear, currentMonthIndex, canGoNext]);
-    const handleYearSelect = React.useCallback((year) => {
-      setCurrentYear(year);
-      setMode("month");
-    }, []);
-    const handleMonthSelect = React.useCallback((month) => {
-      setCurrentMonthIndex(month);
-      setMode("day");
-    }, []);
-    const handleDateSelect = React.useCallback(
-      (date) =>
-        onSelect === null || onSelect === void 0 ? void 0 : onSelect(date),
-      [onSelect],
-    );
-    const handleTodayClick = React.useCallback(() => {
-      const today = new nepaliDate.NepaliDate();
-      onSelect === null || onSelect === void 0 ? void 0 : onSelect(today);
-      setCurrentYear(today.year);
-      setCurrentMonthIndex(today.monthIndex);
-      setMode("day");
-    }, [today, onSelect]);
-    const currentMonthStartADYear = React.useMemo(
-      () => calendar.getMonthAdYear(currentMonthIndex),
-      [calendar, currentMonthIndex],
-    );
-    React.useEffect(() => {
-      if (!onMonthChange || !monthData || !monthData.days) return;
-      const days = monthData.days.filter((day) => day && day.date);
-      if (!days.length) return;
-      onMonthChange({
-        from_date: toADString(days[0].date),
-        to_date: toADString(days[days.length - 1].date),
-        year: currentYear,
-        monthIndex: currentMonthIndex,
-      });
-    }, [monthData, currentYear, currentMonthIndex, onMonthChange]);
-    if (calendarType === "AD") {
-      return /*#__PURE__*/ React.createElement(NepaliCalendarADView, {
-        year: adYear,
-        month: adMonth,
-        mode: mode,
-        setMode: setMode,
-        setYear: setAdYear,
-        setMonth: setAdMonth,
-        today: today,
-        selectedBSString: selectedNepaliDate
-          ? selectedNepaliDate.format({ format: "YYYY-MM-DD", calendar: "BS" })
-          : undefined,
-        onSelect: handleDateSelect,
-      });
-    }
-    return /*#__PURE__*/ React.createElement(
-      "div",
-      {
-        className: "calendar-wrapper",
-        role: "application",
-        "aria-label": "Nepali Calendar",
-      },
-      mode === "year" &&
-        /*#__PURE__*/ React.createElement(CalendarYears, {
-          currentYear: currentYear,
-          onSelect: handleYearSelect,
-          onBack: () => setMode("day"),
-        }),
-      mode === "month" &&
-        /*#__PURE__*/ React.createElement(CalendarMonths, {
-          currentMonth: currentMonthIndex,
-          currentYear: currentYear,
-          onSelect: handleMonthSelect,
-          onBack: () => setMode("year"),
-        }),
-      mode === "day" &&
-        /*#__PURE__*/ React.createElement(CalendarDays, {
-          selectedADString:
-            selectedNepaliDate === null || selectedNepaliDate === void 0
-              ? void 0
-              : selectedNepaliDate.format({
-                  format: "YYYY-MM-DD",
-                  calendar: "AD",
-                }),
-          weeks: chunkWeeks(monthData.days),
-          today: today,
-          monthAd: monthData.month.ad,
-          monthNp: monthData.month.np,
-          yearNp: nepaliDate.formatNumber(currentYear, "ne"),
-          yearEn: currentYear,
-          yearAd: currentMonthStartADYear,
-          onClickPrev: handlePrevMonth,
-          onClickNext: handleNextMonth,
-          onClickYear: () => setMode("year"),
-          onClickToday: handleTodayClick,
-          onSelectDate: handleDateSelect,
-          nextDisabled: !canGoNext,
-          prevDisabled: !canGoPrev,
-          events: events,
-        }),
-    );
-  }
-  // AD view: English numbers big, BS small
-  function NepaliCalendarADView({
-    year,
-    month,
-    mode,
-    setMode,
-    setYear,
-    setMonth,
-    today,
-    selectedBSString,
-    onSelect,
-  }) {
-    const range = getAdRange();
-    const minY = range.min.getUTCFullYear();
-    const minM = range.min.getUTCMonth();
-    const maxY = range.max.getUTCFullYear();
-    const maxM = range.max.getUTCMonth();
-    const canGoPrev = year > minY || (year === minY && month > minM);
-    const canGoNext = year < maxY || (year === maxY && month < maxM);
+	const wrapper = (label, body) =>
+		`<div class="calendar-wrapper" role="application" aria-label="${label}">${body}</div>`;
 
-    const handlePrev = React.useCallback(() => {
-      if (!canGoPrev) return;
-      if (month === 0) {
-        setYear(year - 1);
-        setMonth(11);
-      } else setMonth(month - 1);
-    }, [year, month, canGoPrev]);
-    const handleNext = React.useCallback(() => {
-      if (!canGoNext) return;
-      if (month === 11) {
-        setYear(year + 1);
-        setMonth(0);
-      } else setMonth(month + 1);
-    }, [year, month, canGoNext]);
+	const actionBar = (title) =>
+		`<div class="picker-action-bar"><button type="button" class="back-button" data-action="back">${svg(
+			ICON_PREV
+		)}<span>${title}</span></button></div>`;
 
-    const handleTodayClick = React.useCallback(() => {
-      const now = new Date();
-      setYear(now.getFullYear());
-      setMonth(now.getMonth());
-      setMode("day");
-      onSelect && onSelect(new nepaliDate.NepaliDate());
-    }, [onSelect]);
+	const navButton = (action, label, disabled, path) =>
+		`<button type="button" class="month-button" data-action="${action}" aria-label="${label}"${
+			disabled ? " disabled" : ""
+		}><span class="button-feedback">${svg(path)}</span></button>`;
 
-    if (mode === "year") {
-      const years = [];
-      for (let y = maxY; y >= minY; y--) years.push(y);
-      return /*#__PURE__*/ React.createElement(
-        "div",
-        { className: "calendar-wrapper", role: "application", "aria-label": "AD Calendar" },
-        /*#__PURE__*/ React.createElement(ActionBar, {
-          title: "Select year",
-          onBack: () => setMode("day"),
-        }),
-        /*#__PURE__*/ React.createElement(
-          "div",
-          { className: "content-scroll" },
-          /*#__PURE__*/ React.createElement(
-            "div",
-            { className: "year-grid" },
-            years.map((y) =>
-              /*#__PURE__*/ React.createElement(
-                "button",
-                {
-                  key: y,
-                  type: "button",
-                  onClick: () => {
-                    setYear(y);
-                    // keep month within supported range
-                    if (y === minY && month < minM) setMonth(minM);
-                    if (y === maxY && month > maxM) setMonth(maxM);
-                    setMode("month");
-                  },
-                  className: clsx("year", y === year && "current"),
-                  "aria-label": `Year ${y}`,
-                  "aria-current": y === year ? "date" : undefined,
-                },
-                y,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+	function daysHeader({ canPrev, canNext, yearMain, yearSub, yearLabel, monthMain, monthSub }) {
+		return `<div class="days-header">
+			<div class="header-actions">
+				${navButton("prev", "Previous month", !canPrev, ICON_PREV)}
+				<div class="year-wrapper">
+					<button type="button" class="year-button" data-action="years" aria-label="Current year ${yearLabel}, click to change">
+						<span class="bs">${yearMain}</span><span class="ad">| ${yearSub}</span>${svg(ICON_UPDOWN, "1.5")}
+					</button>
+				</div>
+				${navButton("next", "Next month", !canNext, ICON_NEXT)}
+			</div>
+			<div class="selected-month"><p class="np">${monthMain}</p><p>${monthSub}</p></div>
+		</div>`;
+	}
 
-    if (mode === "month") {
-      return /*#__PURE__*/ React.createElement(
-        "div",
-        { className: "calendar-wrapper", role: "application", "aria-label": "AD Calendar" },
-        /*#__PURE__*/ React.createElement(ActionBar, {
-          title: `${year} – Select month`,
-          onBack: () => setMode("year"),
-        }),
-        /*#__PURE__*/ React.createElement(
-          "div",
-          { className: "content-scroll" },
-          /*#__PURE__*/ React.createElement(
-            "div",
-            { className: "month-grid" },
-            nepaliDate.MONTH_NAMES_EN_AD.map((name, index) => {
-              const outOfRange =
-                (year === minY && index < minM) || (year === maxY && index > maxM);
-              const first = bsPartsOf(clampAd(utcDate(year, index, 1)));
-              const last = bsPartsOf(clampAd(utcDate(year, index + 1, 0)));
-              const bsLabel =
-                first.monthIndex === last.monthIndex
-                  ? nepaliDate.MONTH_SHORT_NE_BS[first.monthIndex]
-                  : `${nepaliDate.MONTH_SHORT_NE_BS[first.monthIndex]}/${nepaliDate.MONTH_SHORT_NE_BS[last.monthIndex]}`;
-              return /*#__PURE__*/ React.createElement(
-                "button",
-                {
-                  key: index,
-                  type: "button",
-                  disabled: outOfRange,
-                  onClick: () => {
-                    setMonth(index);
-                    setMode("day");
-                  },
-                  className: clsx("month", index === month && "current"),
-                  "aria-label": name,
-                  "aria-current": index === month ? "date" : undefined,
-                },
-                /*#__PURE__*/ React.createElement("p", { className: "np" }, name),
-                /*#__PURE__*/ React.createElement("p", { className: "ad" }, bsLabel),
-              );
-            }),
-          ),
-        ),
-      );
-    }
+	const weekDays = (names) =>
+		`<div class="week-days">${names
+			.map((d, i) => `<span class="day${i === 6 ? " holiday" : ""}" aria-label="${d}">${d}</span>`)
+			.join("")}</div>`;
 
-    // day view
-    const daysInMonth = utcDate(year, month + 1, 0).getUTCDate();
-    const leading = utcDate(year, month, 1).getUTCDay();
-    const cells = [];
-    for (let i = 0; i < leading; i++) cells.push(null);
-    for (let d = 1; d <= daysInMonth; d++) {
-      const ad = utcDate(year, month, d);
-      if (ad < range.min || ad > range.max) {
-        cells.push({ day: d, disabled: true });
-        continue;
-      }
-      const bs = bsPartsOf(ad);
-      cells.push({
-        day: d,
-        ad: ad,
-        bs: bs,
-        bsString: `${bs.year}-${pad2(bs.monthIndex + 1)}-${pad2(bs.day)}`,
-      });
-    }
-    const weeks = chunkWeeks(cells);
+	function daysGrid(cells) {
+		const html = cells.map((cell, i) => {
+			if (!cell || cell.disabled) {
+				return `<div class="day empty" role="gridcell">${cell ? cell.label : ""}</div>`;
+			}
+			const classes = ["day"];
+			if (i % 7 === 6) classes.push("holiday");
+			if (cell.today) classes.push("today");
+			if (cell.selected) classes.push("selected");
+			return `<button type="button" class="${classes.join(" ")}" data-action="day" data-bs="${cell.key}" role="gridcell" aria-label="${cell.ariaLabel}" aria-selected="${!!cell.selected}"${
+				cell.today ? ' aria-current="date"' : ""
+			}>${cell.today ? '<span class="today-indicator" aria-hidden="true"></span>' : ""}${
+				cell.label
+			}<span class="ad" aria-hidden="true">${cell.sub}</span></button>`;
+		});
+		return `<div class="days-grid" role="grid">${html.join("")}</div>`;
+	}
 
-    const valid = cells.filter((c) => c && c.bs);
-    const firstBs = valid.length ? valid[0].bs : null;
-    const lastBs = valid.length ? valid[valid.length - 1].bs : null;
-    const bsMonthLabel = firstBs
-      ? firstBs.monthIndex === lastBs.monthIndex
-        ? nepaliDate.MONTH_NAMES_NE_BS[firstBs.monthIndex]
-        : `${nepaliDate.MONTH_NAMES_NE_BS[firstBs.monthIndex]}/${nepaliDate.MONTH_NAMES_NE_BS[lastBs.monthIndex]}`
-      : "";
-    const bsYear = firstBs ? bsYearLabel(firstBs.year, lastBs.year) : "";
+	const footer = (label) =>
+		`<div class="footer"><button type="button" class="today-button" data-action="today" aria-label="Go to today's date"><span>${label}</span></button></div>`;
 
-    const navButton = (label, onClick, disabled, path) =>
-      /*#__PURE__*/ React.createElement(
-        "button",
-        {
-          type: "button",
-          onClick: onClick,
-          disabled: disabled,
-          className: "month-button",
-          "aria-label": label,
-        },
-        /*#__PURE__*/ React.createElement(
-          "span",
-          { className: "button-feedback" },
-          /*#__PURE__*/ React.createElement(
-            "svg",
-            {
-              xmlns: "http://www.w3.org/2000/svg",
-              fill: "none",
-              viewBox: "0 0 24 24",
-              strokeWidth: "1.5",
-              stroke: "currentColor",
-            },
-            /*#__PURE__*/ React.createElement("path", {
-              strokeLinecap: "round",
-              strokeLinejoin: "round",
-              d: path,
-            }),
-          ),
-        ),
-      );
+	const yearGrid = (years, current, label) =>
+		`<div class="content-scroll"><div class="year-grid">${years
+			.map(
+				(y) =>
+					`<button type="button" class="year${y === current ? " current" : ""}" data-action="year" data-value="${y}" aria-label="Year ${y}"${
+						y === current ? ' aria-current="date"' : ""
+					}>${label(y)}</button>`
+			)
+			.join("")}</div></div>`;
 
-    return /*#__PURE__*/ React.createElement(
-      "div",
-      { className: "calendar-wrapper", role: "application", "aria-label": "AD Calendar" },
-      /*#__PURE__*/ React.createElement(
-        "div",
-        { className: "days-header" },
-        /*#__PURE__*/ React.createElement(
-          "div",
-          { className: "header-actions" },
-          navButton("Previous month", handlePrev, !canGoPrev, "M15.75 19.5 8.25 12l7.5-7.5"),
-          /*#__PURE__*/ React.createElement(
-            "div",
-            { className: "year-wrapper" },
-            /*#__PURE__*/ React.createElement(
-              "button",
-              {
-                type: "button",
-                onClick: () => setMode("year"),
-                className: "year-button",
-                "aria-label": `Current year ${year}, click to change`,
-              },
-              /*#__PURE__*/ React.createElement("span", { className: "bs" }, year),
-              /*#__PURE__*/ React.createElement("span", { className: "ad" }, "| ", bsYear),
-              /*#__PURE__*/ React.createElement(
-                "svg",
-                {
-                  xmlns: "http://www.w3.org/2000/svg",
-                  fill: "none",
-                  viewBox: "0 0 24 24",
-                  strokeWidth: 1.5,
-                  stroke: "currentColor",
-                },
-                /*#__PURE__*/ React.createElement("path", {
-                  strokeLinecap: "round",
-                  strokeLinejoin: "round",
-                  d: "M8.25 15 12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9",
-                }),
-              ),
-            ),
-          ),
-          navButton("Next month", handleNext, !canGoNext, "m8.25 4.5 7.5 7.5-7.5 7.5"),
-        ),
-        /*#__PURE__*/ React.createElement(
-          "div",
-          { className: "selected-month" },
-          /*#__PURE__*/ React.createElement(
-            "p",
-            { className: "np" },
-            nepaliDate.MONTH_NAMES_EN_AD[month],
-          ),
-          /*#__PURE__*/ React.createElement("p", null, bsMonthLabel),
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        { className: "week-days" },
-        nepaliDate.WEEKDAY_SHORT_EN.map((day, index) =>
-          /*#__PURE__*/ React.createElement(
-            "span",
-            {
-              key: day,
-              className: clsx("day", index === 6 && "holiday"),
-              "aria-label": day,
-            },
-            day,
-          ),
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        { className: "days-grid", role: "grid" },
-        weeks.map((week, weekIndex) =>
-          /*#__PURE__*/ React.createElement(
-            React.Fragment,
-            { key: `week-${weekIndex}` },
-            week.map((cell, dayIndex) => {
-              if (!cell || cell.disabled) {
-                return /*#__PURE__*/ React.createElement(
-                  "div",
-                  {
-                    key: `day-${weekIndex}-${dayIndex}`,
-                    className: "day empty",
-                    role: "gridcell",
-                  },
-                  cell ? cell.day : null,
-                );
-              }
-              const isToday =
-                cell.bs.year === today.year &&
-                cell.bs.monthIndex === today.monthIndex &&
-                cell.bs.day === today.day;
-              const isSelected = selectedBSString === cell.bsString;
-              return /*#__PURE__*/ React.createElement(
-                "button",
-                {
-                  key: `day-${weekIndex}-${dayIndex}`,
-                  type: "button",
-                  onClick: () => onSelect && onSelect(nepaliDateFromAd(cell.ad)),
-                  className: clsx(
-                    "day",
-                    (dayIndex + 1) % 7 === 0 && "holiday",
-                    isToday && "today",
-                    isSelected && "selected",
-                  ),
-                  role: "gridcell",
-                  "aria-label": `${year}-${pad2(month + 1)}-${pad2(cell.day)}`,
-                  "aria-current": isToday ? "date" : undefined,
-                  "aria-selected": isSelected,
-                },
-                isToday &&
-                  /*#__PURE__*/ React.createElement("span", {
-                    className: "today-indicator",
-                    "aria-hidden": "true",
-                  }),
-                cell.day,
-                /*#__PURE__*/ React.createElement(
-                  "span",
-                  { className: "ad", "aria-hidden": "true" },
-                  nepaliDate.formatNumber(cell.bs.day, "ne"),
-                ),
-              );
-            }),
-          ),
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        { className: "footer" },
-        /*#__PURE__*/ React.createElement(
-          "button",
-          {
-            onClick: handleTodayClick,
-            type: "button",
-            className: "today-button",
-            "aria-label": "Go to today's date",
-          },
-          /*#__PURE__*/ React.createElement("span", null, "Today"),
-        ),
-      ),
-    );
-  }
-  function chunkWeeks(days) {
-    const weeks = [];
-    for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
-    return weeks;
-  }
-  function CalendarYears({ currentYear, onSelect, onBack }) {
-    const years = React.useMemo(() => {
-      return [...nepaliDate.NepaliCalendar.years].reverse();
-    }, []);
-    return /*#__PURE__*/ React.createElement(
-      "div",
-      null,
-      /*#__PURE__*/ React.createElement(ActionBar, {
-        title:
-          "\u0935\u0930\u094D\u0937 \u0930\u094B\u091C\u094D\u0928\u0941\u0939\u094B\u0938\u094D",
-        onBack: onBack,
-      }),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "content-scroll",
-        },
-        /*#__PURE__*/ React.createElement(
-          "div",
-          {
-            className: "year-grid",
-          },
-          years.map((year) => {
-            const isCurrent = year === currentYear;
-            return /*#__PURE__*/ React.createElement(
-              "button",
-              {
-                key: year,
-                onClick: () => onSelect(year),
-                type: "button",
-                className: clsx("year", isCurrent && "current"),
-                "aria-label": `Year ${year}`,
-                "aria-current": isCurrent ? "date" : undefined,
-              },
-              nepaliDate.formatNumber(year, "ne"),
-            );
-          }),
-        ),
-      ),
-    );
-  }
-  function CalendarMonths({ currentMonth, currentYear, onSelect, onBack }) {
-    return /*#__PURE__*/ React.createElement(
-      "div",
-      null,
-      /*#__PURE__*/ React.createElement(ActionBar, {
-        title: `${nepaliDate.formatNumber(currentYear, "ne")} – महिना रोज्नुहोस्`,
-        onBack: onBack,
-      }),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "content-scroll",
-        },
-        /*#__PURE__*/ React.createElement(
-          "div",
-          {
-            className: "month-grid",
-          },
-          nepaliDate.BS_MONTHS_WITH_AD.map((entry, index) => {
-            const isCurrent = index === currentMonth;
-            return /*#__PURE__*/ React.createElement(
-              "button",
-              {
-                key: index,
-                onClick: () => onSelect(index),
-                type: "button",
-                className: clsx("month", isCurrent && "current"),
-                "aria-label": `${entry.np} (${entry.ad})`,
-                "aria-current": isCurrent ? "date" : undefined,
-              },
-              /*#__PURE__*/ React.createElement(
-                "p",
-                {
-                  className: "np",
-                },
-                entry.np,
-              ),
-              /*#__PURE__*/ React.createElement(
-                "p",
-                {
-                  className: "ad",
-                },
-                entry.ad,
-              ),
-            );
-          }),
-        ),
-      ),
-    );
-  }
-  function CalendarDays({
-    onClickYear,
-    nextDisabled,
-    prevDisabled,
-    onClickNext,
-    onClickPrev,
-    onSelectDate,
-    monthAd,
-    monthNp,
-    yearNp,
-    yearEn,
-    yearAd,
-    weeks,
-    today,
-    selectedADString,
-    onClickToday,
-    events,
-  }) {
-    return /*#__PURE__*/ React.createElement(
-      "div",
-      null,
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "days-header",
-        },
-        /*#__PURE__*/ React.createElement(
-          "div",
-          {
-            className: "header-actions",
-          },
-          /*#__PURE__*/ React.createElement(
-            "button",
-            {
-              type: "button",
-              onClick: onClickPrev,
-              disabled: prevDisabled,
-              className: "month-button",
-              "aria-label": "Previous month",
-            },
-            /*#__PURE__*/ React.createElement(
-              "span",
-              {
-                className: "button-feedback",
-              },
-              /*#__PURE__*/ React.createElement(
-                "svg",
-                {
-                  xmlns: "http://www.w3.org/2000/svg",
-                  fill: "none",
-                  viewBox: "0 0 24 24",
-                  "strokeWidth": "1.5",
-                  stroke: "currentColor",
-                },
-                /*#__PURE__*/ React.createElement("path", {
-                  "stroke-linecap": "round",
-                  "stroke-linejoin": "round",
-                  d: "M15.75 19.5 8.25 12l7.5-7.5",
-                }),
-              ),
-            ),
-          ),
-          /*#__PURE__*/ React.createElement(
-            "div",
-            {
-              className: "year-wrapper",
-            },
-            /*#__PURE__*/ React.createElement(
-              "button",
-              {
-                type: "button",
-                onClick: onClickYear,
-                className: "year-button",
-                "aria-label": `Current year ${yearEn}, click to change`,
-              },
-              /*#__PURE__*/ React.createElement(
-                "span",
-                {
-                  className: "bs",
-                },
-                yearNp,
-              ),
-              /*#__PURE__*/ React.createElement(
-                "span",
-                {
-                  className: "ad",
-                },
-                "| ",
-                yearAd,
-              ),
-              /*#__PURE__*/ React.createElement(
-                "svg",
-                {
-                  xmlns: "http://www.w3.org/2000/svg",
-                  fill: "none",
-                  viewBox: "0 0 24 24",
-                  strokeWidth: 1.5,
-                  stroke: "currentColor",
-                },
-                /*#__PURE__*/ React.createElement("path", {
-                  strokeLinecap: "round",
-                  strokeLinejoin: "round",
-                  d: "M8.25 15 12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9",
-                }),
-              ),
-            ),
-          ),
-          /*#__PURE__*/ React.createElement(
-            "button",
-            {
-              type: "button",
-              onClick: onClickNext,
-              disabled: nextDisabled,
-              className: "month-button",
-              "aria-label": "Next month",
-            },
-            /*#__PURE__*/ React.createElement(
-              "span",
-              {
-                className: "button-feedback",
-              },
-              /*#__PURE__*/ React.createElement(
-                "svg",
-                {
-                  xmlns: "http://www.w3.org/2000/svg",
-                  fill: "none",
-                  viewBox: "0 0 24 24",
-                  "strokeWidth": "1.5",
-                  stroke: "currentColor",
-                },
-                /*#__PURE__*/ React.createElement("path", {
-                  "stroke-linecap": "round",
-                  "stroke-linejoin": "round",
-                  d: "m8.25 4.5 7.5 7.5-7.5 7.5",
-                }),
-              ),
-            ),
-          ),
-        ),
-        /*#__PURE__*/ React.createElement(
-          "div",
-          {
-            className: "selected-month",
-          },
-          /*#__PURE__*/ React.createElement(
-            "p",
-            {
-              className: "np",
-            },
-            monthNp,
-          ),
-          /*#__PURE__*/ React.createElement("p", null, monthAd),
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "week-days",
-        },
-        nepaliDate.WEEKDAY_SHORT_NE.map((day, index) =>
-          /*#__PURE__*/ React.createElement(
-            "span",
-            {
-              key: day,
-              className: clsx("day", index === 6 && "holiday"),
-              "aria-label": day,
-            },
-            day,
-          ),
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "days-grid",
-          role: "grid",
-        },
-        weeks.map((week, weekIndex) =>
-          /*#__PURE__*/ React.createElement(
-            React.Fragment,
-            {
-              key: `week-${weekIndex}`,
-            },
-            week.map((day, dayIndex) => {
-              if (!day) {
-                return /*#__PURE__*/ React.createElement("div", {
-                  key: `day-${weekIndex}-${dayIndex}`,
-                  className: "day empty",
-                  role: "gridcell",
-                });
-              }
-              const isToday =
-                day.date.year === today.year &&
-                day.date.monthIndex === today.monthIndex &&
-                day.date.day === today.day;
-              const isSelected =
-                selectedADString ===
-                day.date.format({
-                  format: "YYYY-MM-DD",
-                  calendar: "AD",
-                });
-              const adDate = day.date.toAD();
-              const adKey = [
-                adDate.getUTCFullYear(),
-                String(adDate.getUTCMonth() + 1).padStart(2, "0"),
-                String(adDate.getUTCDate()).padStart(2, "0"),
-              ].join("-");
-              const rawEvent = events && events[adKey];
-              const eventStatus =
-                typeof rawEvent === "string"
-                  ? rawEvent
-                  : rawEvent && typeof rawEvent === "object"
-                    ? rawEvent.status || null
-                    : null;
-              const leaveStatus =
-                rawEvent && typeof rawEvent === "object"
-                  ? rawEvent.leave_app_status || null
-                  : null;
-              const markers = {
-                leave:
-                  eventStatus === "On Leave" ||
-                  eventStatus === "Leave Pending" ||
-                  !!(rawEvent && rawEvent.leave),
-                late: !!(rawEvent && rawEvent.late),
-                early: !!(rawEvent && rawEvent.early),
-                ooo: !!(rawEvent && rawEvent.ooo_required),
-              };
-              const statusClass = eventStatus
-                ? `status-${String(eventStatus).toLowerCase().replace(/ /g, "-")}`
-                : "";
-              const hasMarkers =
-                markers.leave || markers.late || markers.early || markers.ooo;
-              return /*#__PURE__*/ React.createElement(
-                "button",
-                {
-                  key: `day-${weekIndex}-${dayIndex}`,
-                  type: "button",
-                  onClick: () =>
-                    onSelectDate === null || onSelectDate === void 0
-                      ? void 0
-                      : onSelectDate(day.date),
-                  className: clsx(
-                    "day",
-                    (dayIndex + 1) % 7 === 0 && "holiday",
-                    isToday && "today",
-                    isSelected && "selected",
-                    statusClass,
-                    hasMarkers && "has-markers",
-                  ),
-                  "data-ad": adKey,
-                  "data-status": eventStatus || "",
-                  role: "gridcell",
-                  "aria-label": `Nepali date ${day.date.format({
-                    format: "YYYY-MM-DD",
-                    calendar: "BS",
-                  })}${eventStatus ? `, ${eventStatus}` : ""}`,
-                  "aria-current": isToday ? "date" : undefined,
-                  "aria-selected": isSelected,
-                },
-                isToday &&
-                  /*#__PURE__*/ React.createElement("span", {
-                    className: "today-indicator",
-                    "aria-hidden": "true",
-                  }),
-                day.np,
-                /*#__PURE__*/ React.createElement(
-                  "span",
-                  {
-                    className: "ad",
-                    "aria-hidden": "true",
-                  },
-                  day.ad,
-                ),
-                hasMarkers &&
-                  /*#__PURE__*/ React.createElement(
-                    "span",
-                    {
-                      className: "day-markers",
-                      "aria-hidden": "true",
-                    },
-                    markers.leave &&
-                      /*#__PURE__*/ React.createElement("i", {
-                        className: clsx(
-                          "marker",
-                          "leave",
-                          leaveStatus === "Pending" && "pending",
-                          leaveStatus === "Rejected" && "rejected",
-                        ),
-                        title: `Leave${leaveStatus ? ` ${leaveStatus.toLowerCase()}` : ""}`,
-                      }),
-                    markers.late &&
-                      /*#__PURE__*/ React.createElement("i", {
-                        className: "marker late",
-                        title: "Late",
-                      }),
-                    markers.early &&
-                      /*#__PURE__*/ React.createElement("i", {
-                        className: "marker early",
-                        title: "Early exit",
-                      }),
-                    markers.ooo &&
-                      /*#__PURE__*/ React.createElement("i", {
-                        className: "marker ooo",
-                        title: "Out of office form required",
-                      }),
-                  ),
-              );
-            }),
-          ),
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "footer",
-        },
-        /*#__PURE__*/ React.createElement(
-          "button",
-          {
-            onClick: onClickToday,
-            type: "button",
-            className: "today-button",
-            "aria-label": "Go to today's date",
-          },
-          /*#__PURE__*/ React.createElement("span", null, "\u0906\u091C"),
-        ),
-      ),
-    );
-  }
-  function ActionBar({ title, onBack }) {
-    return /*#__PURE__*/ React.createElement(
-      "div",
-      {
-        className: "picker-action-bar",
-      },
-      /*#__PURE__*/ React.createElement(
-        "button",
-        {
-          onClick: onBack,
-          type: "button",
-          className: "back-button",
-        },
-        /*#__PURE__*/ React.createElement(
-          "svg",
-          {
-            xmlns: "http://www.w3.org/2000/svg",
-            fill: "none",
-            viewBox: "0 0 24 24",
-            "strokeWidth": "1.5",
-            stroke: "currentColor",
-          },
-          /*#__PURE__*/ React.createElement("path", {
-            "stroke-linecap": "round",
-            "stroke-linejoin": "round",
-            d: "M15.75 19.5 8.25 12l7.5-7.5",
-          }),
-        ),
-        /*#__PURE__*/ React.createElement("span", null, title),
-      ),
-    );
-  }
+	const monthGrid = (months, current) =>
+		`<div class="content-scroll"><div class="month-grid">${months
+			.map(
+				(m, i) =>
+					`<button type="button" class="month${i === current ? " current" : ""}" data-action="month" data-value="${i}" aria-label="${m.label}"${
+						i === current ? ' aria-current="date"' : ""
+					}${m.disabled ? " disabled" : ""}><p class="np">${m.main}</p><p class="ad">${m.sub}</p></button>`
+			)
+			.join("")}</div></div>`;
 
-  const roots = new WeakMap();
-  function render(el, props) {
-    if (!el) return;
-    let root = roots.get(el);
-    if (!root) {
-      root = client.createRoot(el);
-      roots.set(el, root);
-    }
-    root.render(
-      /*#__PURE__*/ React.createElement(
-        NepaliCalendarView,
-        Object.assign({}, props),
-      ),
-    );
-  }
+	class Picker {
+		constructor(el, props) {
+			this.el = el;
+			this.props = props;
+			this.mode = "day";
+			this.today = new NepaliDate();
+			this.calendars = {};
 
-  function unmount(el) {
-    if (!el) return;
-    const root = roots.get(el);
-    if (root) {
-      root.unmount();
-      roots.delete(el);
-    }
-  }
+			const start = parseSelected(props) || this.today;
+			this.bsYear = start.year;
+			this.bsMonth = start.monthIndex;
+			const ad = lib.bsToAd(start.year, start.monthIndex, start.day);
+			this.adYear = ad.getUTCFullYear();
+			this.adMonth = ad.getUTCMonth();
 
-  exports.NepaliCalendarView = NepaliCalendarView;
-  exports.render = render;
-  exports.getCalendarType = getCalendarType;
-  exports.setCalendarType = setCalendarType;
-  exports.toADString = toADString;
-  exports.unmount = unmount;
-});
+			this.onClick = (e) => this.handle(e);
+			el.addEventListener("click", this.onClick);
+		}
+
+		update(props) {
+			this.props = props;
+			this.paint();
+		}
+
+		destroy() {
+			this.el.removeEventListener("click", this.onClick);
+			this.el.innerHTML = "";
+			this.el = null;
+		}
+
+		get isAD() {
+			return this.props.calendarType === "AD";
+		}
+
+		calendar(year) {
+			if (!this.calendars[year]) this.calendars[year] = new NepaliCalendar(year);
+			return this.calendars[year];
+		}
+
+		select(nepaliDateValue) {
+			if (this.props.onSelect) this.props.onSelect(nepaliDateValue);
+		}
+
+		handle(e) {
+			const target = e.target.closest("[data-action]");
+			if (!target || target.disabled || !this.el.contains(target)) return;
+			const action = target.dataset.action;
+			const value = Number(target.dataset.value);
+			if (this.isAD) this.handleAD(action, value, target);
+			else this.handleBS(action, value, target);
+			if (this.el) this.paint();
+		}
+
+		handleBS(action, value, target) {
+			const { minYear, maxYear } = NepaliCalendar;
+			if (action === "prev" && (this.bsYear > minYear || this.bsMonth > 0)) {
+				if (this.bsMonth === 0) {
+					this.bsMonth = 11;
+					this.bsYear--;
+				} else this.bsMonth--;
+			} else if (action === "next" && (this.bsYear < maxYear || this.bsMonth < 11)) {
+				if (this.bsMonth === 11) {
+					this.bsMonth = 0;
+					this.bsYear++;
+				} else this.bsMonth++;
+			} else if (action === "years") this.mode = "year";
+			else if (action === "year") {
+				this.bsYear = value;
+				this.mode = "month";
+			} else if (action === "month") {
+				this.bsMonth = value;
+				this.mode = "day";
+			} else if (action === "back") this.mode = this.mode === "month" ? "year" : "day";
+			else if (action === "day") this.select(NepaliDate.fromBS(target.dataset.bs));
+			else if (action === "today") {
+				const today = new NepaliDate();
+				this.bsYear = today.year;
+				this.bsMonth = today.monthIndex;
+				this.mode = "day";
+				this.select(today);
+			}
+		}
+
+		handleAD(action, value, target) {
+			const { min, max } = getAdRange();
+			const minY = min.getUTCFullYear();
+			const minM = min.getUTCMonth();
+			const maxY = max.getUTCFullYear();
+			const maxM = max.getUTCMonth();
+			const y = this.adYear;
+			const m = this.adMonth;
+			if (action === "prev" && (y > minY || (y === minY && m > minM))) {
+				if (m === 0) {
+					this.adYear--;
+					this.adMonth = 11;
+				} else this.adMonth--;
+			} else if (action === "next" && (y < maxY || (y === maxY && m < maxM))) {
+				if (m === 11) {
+					this.adYear++;
+					this.adMonth = 0;
+				} else this.adMonth++;
+			} else if (action === "years") this.mode = "year";
+			else if (action === "year") {
+				this.adYear = value;
+				if (value === minY && m < minM) this.adMonth = minM;
+				if (value === maxY && m > maxM) this.adMonth = maxM;
+				this.mode = "month";
+			} else if (action === "month") {
+				this.adMonth = value;
+				this.mode = "day";
+			} else if (action === "back") this.mode = this.mode === "month" ? "year" : "day";
+			else if (action === "day") this.select(NepaliDate.fromBS(target.dataset.bs));
+			else if (action === "today") {
+				const now = new Date();
+				this.adYear = now.getFullYear();
+				this.adMonth = now.getMonth();
+				this.mode = "day";
+				this.select(new NepaliDate());
+			}
+		}
+
+		paint() {
+			const selected = parseSelected(this.props);
+			const selectedKey = selected ? bsKey(selected.year, selected.monthIndex, selected.day) : null;
+			this.el.innerHTML = this.isAD ? this.renderAD(selectedKey) : this.renderBS(selectedKey);
+		}
+
+		isToday(y, m, d) {
+			return y === this.today.year && m === this.today.monthIndex && d === this.today.day;
+		}
+
+		renderBS(selectedKey) {
+			const label = "Nepali Calendar";
+			const year = this.bsYear;
+
+			if (this.mode === "year") {
+				const years = [...NepaliCalendar.years].reverse();
+				return wrapper(label, actionBar("वर्ष रोज्नुहोस्") + yearGrid(years, year, ne));
+			}
+			if (this.mode === "month") {
+				const months = lib.BS_MONTHS_WITH_AD.map((entry) => ({
+					main: entry.np,
+					sub: entry.ad,
+					label: `${entry.np} (${entry.ad})`,
+				}));
+				return wrapper(
+					label,
+					actionBar(`${ne(year)} – महिना रोज्नुहोस्`) + monthGrid(months, this.bsMonth)
+				);
+			}
+
+			const calendar = this.calendar(year);
+			const monthData = calendar.getMonth(this.bsMonth);
+			const cells = monthData.days.map((day) => {
+				if (!day) return null;
+				const d = day.date;
+				const key = bsKey(d.year, d.monthIndex, d.day);
+				return {
+					key,
+					label: day.np,
+					sub: day.ad,
+					ariaLabel: `Nepali date ${key}`,
+					today: this.isToday(d.year, d.monthIndex, d.day),
+					selected: key === selectedKey,
+				};
+			});
+
+			return wrapper(
+				label,
+				daysHeader({
+					canPrev: year > NepaliCalendar.minYear || this.bsMonth > 0,
+					canNext: year < NepaliCalendar.maxYear || this.bsMonth < 11,
+					yearMain: ne(year),
+					yearSub: calendar.getMonthAdYear(this.bsMonth),
+					yearLabel: year,
+					monthMain: monthData.month.np,
+					monthSub: monthData.month.ad,
+				}) +
+					weekDays(lib.WEEKDAY_SHORT_NE) +
+					daysGrid(cells) +
+					footer("आज")
+			);
+		}
+
+		renderAD(selectedKey) {
+			const label = "AD Calendar";
+			const { min, max } = getAdRange();
+			const minY = min.getUTCFullYear();
+			const minM = min.getUTCMonth();
+			const maxY = max.getUTCFullYear();
+			const maxM = max.getUTCMonth();
+			const year = this.adYear;
+			const month = this.adMonth;
+
+			if (this.mode === "year") {
+				const years = [];
+				for (let y = maxY; y >= minY; y--) years.push(y);
+				return wrapper(label, actionBar("Select year") + yearGrid(years, year, String));
+			}
+			if (this.mode === "month") {
+				const months = lib.MONTH_NAMES_EN_AD.map((name, index) => {
+					const first = lib.adToBs(clampAd(utcDate(year, index, 1)));
+					const last = lib.adToBs(clampAd(utcDate(year, index + 1, 0)));
+					const short = lib.MONTH_SHORT_NE_BS;
+					return {
+						main: name,
+						sub:
+							first.monthIndex === last.monthIndex
+								? short[first.monthIndex]
+								: `${short[first.monthIndex]}/${short[last.monthIndex]}`,
+						label: name,
+						disabled: (year === minY && index < minM) || (year === maxY && index > maxM),
+					};
+				});
+				return wrapper(label, actionBar(`${year} – Select month`) + monthGrid(months, month));
+			}
+
+			const cells = [];
+			const leading = utcDate(year, month, 1).getUTCDay();
+			const daysInMonth = utcDate(year, month + 1, 0).getUTCDate();
+			for (let i = 0; i < leading; i++) cells.push(null);
+			const inRange = [];
+			for (let d = 1; d <= daysInMonth; d++) {
+				const ad = utcDate(year, month, d);
+				if (ad < min || ad > max) {
+					cells.push({ disabled: true, label: d });
+					continue;
+				}
+				const bs = lib.adToBs(ad);
+				inRange.push(bs);
+				const key = bsKey(bs.year, bs.monthIndex, bs.day);
+				cells.push({
+					key,
+					label: d,
+					sub: ne(bs.day),
+					ariaLabel: `${year}-${pad2(month + 1)}-${pad2(d)}`,
+					today: this.isToday(bs.year, bs.monthIndex, bs.day),
+					selected: key === selectedKey,
+				});
+			}
+
+			const first = inRange[0];
+			const last = inRange[inRange.length - 1];
+			const names = lib.MONTH_NAMES_NE_BS;
+			const bsMonth = !first
+				? ""
+				: first.monthIndex === last.monthIndex
+				? names[first.monthIndex]
+				: `${names[first.monthIndex]}/${names[last.monthIndex]}`;
+
+			return wrapper(
+				label,
+				daysHeader({
+					canPrev: year > minY || (year === minY && month > minM),
+					canNext: year < maxY || (year === maxY && month < maxM),
+					yearMain: year,
+					yearSub: first ? bsYearLabel(first.year, last.year) : "",
+					yearLabel: year,
+					monthMain: lib.MONTH_NAMES_EN_AD[month],
+					monthSub: bsMonth,
+				}) +
+					weekDays(lib.WEEKDAY_SHORT_EN) +
+					daysGrid(cells) +
+					footer("Today")
+			);
+		}
+	}
+
+	const pickers = new WeakMap();
+
+	function render(el, props) {
+		if (!el) return;
+		let picker = pickers.get(el);
+		if (!picker) {
+			picker = new Picker(el, props || {});
+			pickers.set(el, picker);
+		}
+		picker.update(props || {});
+	}
+
+	function unmount(el) {
+		if (!el) return;
+		const picker = pickers.get(el);
+		if (picker) {
+			picker.destroy();
+			pickers.delete(el);
+		}
+	}
+
+	window.NepaliCalendarLib = {
+		render,
+		unmount,
+		toADString,
+		getCalendarType,
+		setCalendarType,
+	};
+})();

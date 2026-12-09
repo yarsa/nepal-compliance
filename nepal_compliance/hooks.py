@@ -25,14 +25,12 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 app_include_css = [
-    "/assets/nepal_compliance/css/nepali_calendar.css?v=bs-ad-toggle-1",
+    "/assets/nepal_compliance/css/nepali_calendar.css?v=plain-js-1",
     "/assets/nepal_compliance/css/date.css?v=ird-checks-1"]
 
 app_include_js = [
-    "https://unpkg.com/react@18.3.1/umd/react.production.min.js",
-    "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js",
     "/assets/nepal_compliance/js/nepali_date_lib.js",
-    "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=bs-ad-switch-2",
+    "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=plain-js-1",
     "/assets/nepal_compliance/js/nepali_date_override.js?v=bs-ad-toggle-3",
     "/assets/nepal_compliance/js/filter_patch.js",
     "/assets/nepal_compliance/js/formatter.js",
