@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 import frappe
@@ -37,6 +38,14 @@ class Period:
     def between(self, field="posting_date"):
         return [field, "between", [self.start, self.end]]
 
+    def month_ranges(self):
+        """(first day, last day) of each BS month in labels order."""
+        ranges = [None] * len(self.labels)
+        for day in sorted(self._days):
+            i = self._days[day]
+            ranges[i] = (ranges[i][0] if ranges[i] else day, day)
+        return ranges
+
 
 def card(label, value, fmt="Currency", indicator=None):
     return {"type": "card", "label": label, "value": flt(value), "format": fmt, "indicator": indicator}
@@ -59,19 +68,54 @@ def in_base(field):
     return f"sum({field} * conversion_rate)"
 
 
+_IN_BASE = re.compile(r"sum\((\w+) \* conversion_rate\)", re.I)
+_AGGREGATE = re.compile(r"(sum|count)\((`tab[\w ]+`\.\w+|\w+)\)", re.I)
+
+
+def aggregate(doctype, exprs, filters, keys=(), **kwargs):
+    """get_list rows with each expr as v0, v1, ..., grouped by keys [(field, alias)].
+
+    Frappe 16 refuses SQL strings in fields, so each "sum(x)" / "count(x)" goes
+    as a function dict. An in_base() sum is grouped by conversion_rate and
+    converted here, and a child-table sum selects name, which Frappe needs.
+    """
+    fields = [f"{field} as {alias}" for field, alias in keys]
+    group_by = [field for field, _alias in keys]
+    scaled, child = [], False
+    for i, expr in enumerate(exprs):
+        alias = f"v{i}"
+        if match := _IN_BASE.fullmatch(expr):
+            fields.append({"SUM": match.group(1), "as": alias})
+            scaled.append(alias)
+        elif match := _AGGREGATE.fullmatch(expr):
+            fields.append({match.group(1).upper(): match.group(2), "as": alias})
+            child = child or match.group(2).startswith("`tab")
+        else:
+            raise ValueError(f"Unsupported analytics expression: {expr}")
+    if scaled:
+        fields.append("conversion_rate")
+        group_by.append("conversion_rate")
+    if child:
+        fields.append("name")
+    kwargs.setdefault("limit", 0)
+    rows = frappe.get_list(doctype, filters=filters, fields=fields, group_by=", ".join(group_by) or None, **kwargs)
+    for row in rows:
+        for alias in scaled:
+            row[alias] = flt(row.get(alias)) * (flt(row.get("conversion_rate")) or 1)
+    return rows
+
+
 def count(doctype, filters):
     return total(doctype, "count(name)", filters)
 
 
 def total(doctype, expr, filters):
-    rows = frappe.get_list(doctype, filters=filters, fields=[f"{expr} as value"], limit=1)
-    return flt(rows[0].value) if rows else 0
+    return sum(flt(row.get("v0")) for row in aggregate(doctype, [expr], filters))
 
 
 def monthly(period, doctype, exprs, filters, date_field="posting_date"):
-    fields = [f"{date_field} as day"] + [f"{expr} as v{i}" for i, expr in enumerate(exprs)]
     series = [[0.0] * len(period.labels) for _ in exprs]
-    for row in frappe.get_list(doctype, filters=filters, fields=fields, group_by=date_field, limit=0):
+    for row in aggregate(doctype, exprs, filters, keys=[(date_field, "day")]):
         month = period.month_of(row.day)
         if month is None:
             continue
@@ -81,16 +125,45 @@ def monthly(period, doctype, exprs, filters, date_field="posting_date"):
 
 
 def grouped(doctype, field, expr, filters, limit=10):
-    rows = frappe.get_list(
-        doctype, filters=filters, fields=[f"{field} as label", f"{expr} as value"],
-        group_by=field, order_by="value desc", limit=limit,
-    )
-    return [r.label or _("Not Set") for r in rows], [flt(r.value) for r in rows]
+    rows = aggregate(doctype, [expr], filters, keys=[(field, "label")], order_by="v0 desc", limit=limit)
+    return [r.label or _("Not Set") for r in rows], [flt(r.v0) for r in rows]
 
 
 def daily(doctype, filters, date_field="posting_date"):
-    rows = frappe.get_list(doctype, filters=filters, fields=[f"{date_field} as day", "count(name) as value"], group_by=date_field, limit=0)
-    return {str(r.day): cint(r.value) for r in rows}
+    rows = aggregate(doctype, ["count(name)"], filters, keys=[(date_field, "day")])
+    return {str(r.day): cint(r.v0) for r in rows}
+
+
+def monthly_count(period, doctype, filters, field="creation"):
+    """Count per BS month of a datetime field, one query per month (no SQL date() in fields)."""
+    series = []
+    for first, last in period.month_ranges():
+        month = [[field, ">=", get_datetime(first)], [field, "<", get_datetime(add_days(last, 1))]]
+        series.append(total(doctype, "count(name)", filters + month))
+    return series
+
+
+def component_monthly(period, filters, components):
+    """Salary Detail amounts per BS month for the given components.
+
+    Summed from Salary Detail directly: Frappe 16's get_list joins only the
+    earnings table, which would drop deductions such as income tax and SSF.
+    """
+    series = [0.0] * len(period.labels)
+    slips = {r.name: r.start_date for r in frappe.get_list("Salary Slip", filters=filters, fields=["name", "start_date"], limit=0)}
+    if not slips:
+        return series
+    for row in frappe.get_all(
+        "Salary Detail",
+        filters={"parenttype": "Salary Slip", "parent": ["in", list(slips)], "salary_component": ["in", components]},
+        fields=["parent", {"SUM": "amount", "as": "amount"}],
+        group_by="parent",
+        limit=0,
+    ):
+        month = period.month_of(slips[row.parent])
+        if month is not None:
+            series[month] += flt(row.amount)
+    return series
 
 
 def sales(p):
@@ -213,13 +286,9 @@ def payroll(p):
         return None
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between("start_date")]
 
-    def components(names):
-        return [["Salary Detail", "salary_component", "in", names]]
-
-    detail = "sum(`tabSalary Detail`.amount)"
     gross, net_pay = monthly(p, "Salary Slip", ["sum(base_gross_pay)", "sum(base_net_pay)"], base, "start_date")
-    tax = monthly(p, "Salary Slip", [detail], base + components(INCOME_TAX), "start_date")[0]
-    ssf = monthly(p, "Salary Slip", [detail], base + components(SSF), "start_date")[0]
+    tax = component_monthly(p, base, INCOME_TAX)
+    ssf = component_monthly(p, base, SSF)
     departments = grouped("Salary Slip", "department", "sum(base_gross_pay)", base)
     widgets = [
         card(_("Gross Pay"), sum(gross)),
@@ -258,8 +327,7 @@ def compliance(p):
     elapsed = min(max(date_diff(nowdate(), p.start) + 1, 0), date_diff(p.end, p.start) + 1)
     widgets.append(card(_("Fiscal Year Elapsed"), elapsed * 100 / (date_diff(p.end, p.start) + 1), "Percent"))
     if readable("Version"):
-        changes = [["creation", "between", [get_datetime(p.start), get_datetime(add_days(p.end, 1))]]]
-        series = monthly(p, "Version", ["count(name)"], changes, "date(creation)")[0]
+        series = monthly_count(p, "Version", [])
         widgets.append(chart(_("Audit Log Changes by Month"), "bar", p.labels, [{"name": _("Changes"), "values": series}], 12, "Int"))
     return {"title": _("Compliance"), "widgets": widgets}
 
