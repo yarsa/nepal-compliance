@@ -346,7 +346,7 @@ function extend_with_bs_date_picker() {
         }
 
         open_popover() {
-            if (this._popover || !this.$input) return;
+            if (this._popover || !this.$input || this.$input[0]._ncSkipOpen) return;
 
             const rect = this.$input[0].getBoundingClientRect();
             const pop = document.createElement("div");
@@ -384,6 +384,8 @@ function extend_with_bs_date_picker() {
             NepaliCalendarLib.render(pop, {
                 selectedDateBS: bs,
                 calendarType: NCCalendar.type,
+                inputEl: this.$input[0],
+                onClose,
                 onSelect: (selected) => {
                     const adDate = NepaliCalendarLib.toADString(selected);
 
@@ -475,7 +477,7 @@ function extend_with_bs_date_range_picker() {
         }
 
         open_nepali_range_popover() {
-            if (this._nepali_range_popover || !this.$input) return;
+            if (this._nepali_range_popover || !this.$input || this.$input[0]._ncSkipOpen) return;
 
             const rect = this.$input[0].getBoundingClientRect();
             const popover = document.createElement("div");
@@ -535,6 +537,8 @@ function extend_with_bs_date_range_picker() {
                 NepaliCalendarLib.render(calendar, {
                     selectedDateAD: selectedAD,
                     calendarType: NCCalendar.type,
+                    inputEl: this.$input[0],
+                    onClose: close,
                     onSelect: (date) => {
                         selected.push(NepaliCalendarLib.toADString(date));
                         if (selected.length === 1) {

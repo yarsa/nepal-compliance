@@ -74,6 +74,24 @@
 		return null;
 	}
 
+	const DAY_MS = 864e5;
+	const addDays = (date, n) => new Date(date.getTime() + n * DAY_MS);
+	const adText = (ad) =>
+		`${ad.getUTCDate()} ${lib.MONTH_SHORT_EN_AD[ad.getUTCMonth()]} ${ad.getUTCFullYear()}`;
+	const bsText = (bs) => `${lib.MONTH_NAMES_NE_BS[bs.monthIndex]} ${ne(bs.day)}, ${ne(bs.year)}`;
+
+	function keyToAd(key) {
+		const [y, m, d] = key.split("-").map(Number);
+		return lib.bsToAd(y, m - 1, d);
+	}
+
+	function markActive(cells, keys) {
+		const days = cells.filter((cell) => cell && !cell.disabled);
+		const active =
+			keys.map((key) => days.find((cell) => cell.key === key)).find(Boolean) || days[0];
+		if (active) active.active = true;
+	}
+
 	function bsYearLabel(y1, y2) {
 		return y1 === y2 ? ne(y1) : `${ne(y1)}/${ne(y2 % 100)}`;
 	}
@@ -118,7 +136,8 @@
 			.map((d, i) => `<span class="day${i === 6 ? " holiday" : ""}" aria-label="${d}">${d}</span>`)
 			.join("")}</div>`;
 
-	function daysGrid(cells) {
+	function daysGrid(cells, activeKeys) {
+		markActive(cells, activeKeys);
 		const html = cells.map((cell, i) => {
 			if (!cell || cell.disabled) {
 				return `<div class="day empty" role="gridcell">${cell ? cell.label : ""}</div>`;
@@ -127,7 +146,7 @@
 			if (i % 7 === 6) classes.push("holiday");
 			if (cell.today) classes.push("today");
 			if (cell.selected) classes.push("selected");
-			return `<button type="button" class="${classes.join(" ")}" data-action="day" data-bs="${cell.key}" role="gridcell" aria-label="${cell.ariaLabel}" aria-selected="${!!cell.selected}"${
+			return `<button type="button" class="${classes.join(" ")}" data-action="day" data-bs="${cell.key}" role="gridcell" tabindex="${cell.active ? 0 : -1}" aria-label="${cell.ariaLabel}" title="${cell.ariaLabel}" aria-selected="${!!cell.selected}"${
 				cell.today ? ' aria-current="date"' : ""
 			}>${cell.today ? '<span class="today-indicator" aria-hidden="true"></span>' : ""}${
 				cell.label
@@ -174,19 +193,128 @@
 			this.adYear = ad.getUTCFullYear();
 			this.adMonth = ad.getUTCMonth();
 
+			this.cursor = null;
+			this.inputEl = null;
+
 			this.onClick = (e) => this.handle(e);
+			this.onKeyDown = (e) => this.handleKey(e);
+			this.onInputKeyDown = (e) => this.handleInputKey(e);
 			el.addEventListener("click", this.onClick);
+			el.addEventListener("keydown", this.onKeyDown);
+			el.addEventListener("focusin", this.onFocusIn);
+		}
+
+		// keeps Bootstrap modals from pulling focus back out of the picker
+		onFocusIn(e) {
+			e.stopPropagation();
 		}
 
 		update(props) {
 			this.props = props;
+			if (props.inputEl && !this.inputEl) {
+				this.inputEl = props.inputEl;
+				this.inputEl.addEventListener("keydown", this.onInputKeyDown);
+			}
 			this.paint();
 		}
 
 		destroy() {
 			this.el.removeEventListener("click", this.onClick);
+			this.el.removeEventListener("keydown", this.onKeyDown);
+			this.el.removeEventListener("focusin", this.onFocusIn);
+			if (this.inputEl) this.inputEl.removeEventListener("keydown", this.onInputKeyDown);
 			this.el.innerHTML = "";
 			this.el = null;
+		}
+
+		close() {
+			const hadFocus = this.el.contains(document.activeElement);
+			this.props.onClose();
+			if (hadFocus) this.focusInput();
+		}
+
+		// focus the field without the caller's focus handler reopening the picker
+		focusInput() {
+			const input = this.inputEl;
+			if (!input || !document.body.contains(input)) return;
+			input._ncSkipOpen = true;
+			input.focus();
+			input._ncSkipOpen = false;
+		}
+
+		focusFirst(selectors) {
+			for (const selector of selectors) {
+				const target = selector && this.el.querySelector(selector);
+				if (target) return target.focus();
+			}
+		}
+
+		focusActive() {
+			this.focusFirst(['.days-grid [tabindex="0"]']);
+		}
+
+		handleInputKey(e) {
+			if (!this.el) return;
+			if (e.key === "Escape" && this.props.onClose) {
+				e.preventDefault();
+				e.stopPropagation();
+				this.props.onClose();
+			} else if (e.key === "ArrowDown" && this.mode === "day") {
+				e.preventDefault();
+				this.focusActive();
+			}
+		}
+
+		handleKey(e) {
+			if (e.key === "Escape") {
+				if (!this.props.onClose) return;
+				e.preventDefault();
+				e.stopPropagation();
+				this.close();
+				return;
+			}
+			const target = e.target.closest && e.target.closest('[data-action="day"]');
+			if (!target || this.mode !== "day") return;
+
+			const from = keyToAd(target.dataset.bs);
+			const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+			let next;
+			if (step) next = addDays(from, step);
+			else if (e.key === "Home") next = addDays(from, -from.getUTCDay());
+			else if (e.key === "End") next = addDays(from, 6 - from.getUTCDay());
+			else if (e.key === "PageUp" || e.key === "PageDown") {
+				const months = (e.key === "PageUp" ? -1 : 1) * (e.shiftKey ? 12 : 1);
+				next = this.shiftMonths(from, months);
+			} else return;
+
+			e.preventDefault();
+			this.moveCursor(clampAd(next));
+		}
+
+		shiftMonths(from, months) {
+			if (this.isAD) {
+				const total = from.getUTCMonth() + months;
+				const days = utcDate(from.getUTCFullYear(), total + 1, 0).getUTCDate();
+				return utcDate(from.getUTCFullYear(), total, Math.min(from.getUTCDate(), days));
+			}
+			const bs = lib.adToBs(from);
+			const total = bs.monthIndex + months;
+			const year = bs.year + Math.floor(total / 12);
+			const month = ((total % 12) + 12) % 12;
+			if (year < NepaliCalendar.minYear) return getAdRange().min;
+			if (year > NepaliCalendar.maxYear) return getAdRange().max;
+			return lib.bsToAd(year, month, Math.min(bs.day, lib.getMonthLength(year, month)));
+		}
+
+		moveCursor(ad) {
+			const bs = lib.adToBs(ad);
+			this.cursor = ad;
+			this.bsYear = bs.year;
+			this.bsMonth = bs.monthIndex;
+			this.adYear = ad.getUTCFullYear();
+			this.adMonth = ad.getUTCMonth();
+			this.paint();
+			this.focusActive();
 		}
 
 		get isAD() {
@@ -207,9 +335,23 @@
 			if (!target || target.disabled || !this.el.contains(target)) return;
 			const action = target.dataset.action;
 			const value = Number(target.dataset.value);
+			const hadFocus = this.el.contains(document.activeElement);
+			if (action === "day") this.cursor = keyToAd(target.dataset.bs);
 			if (this.isAD) this.handleAD(action, value, target);
 			else this.handleBS(action, value, target);
-			if (this.el) this.paint();
+			if (!this.el) {
+				if (hadFocus) this.focusInput();
+				return;
+			}
+			this.paint();
+			if (hadFocus) {
+				this.focusFirst([
+					action !== "day" && `[data-action="${action}"]:not([disabled])`,
+					'.days-grid [tabindex="0"]',
+					".current",
+					"button:not([disabled])",
+				]);
+			}
 		}
 
 		handleBS(action, value, target) {
@@ -283,6 +425,12 @@
 		paint() {
 			const selected = parseSelected(this.props);
 			const selectedKey = selected ? bsKey(selected.year, selected.monthIndex, selected.day) : null;
+			const cursor = this.cursor && lib.adToBs(this.cursor);
+			this.activeKeys = [
+				cursor && bsKey(cursor.year, cursor.monthIndex, cursor.day),
+				selectedKey,
+				bsKey(this.today.year, this.today.monthIndex, this.today.day),
+			];
 			this.el.innerHTML = this.isAD ? this.renderAD(selectedKey) : this.renderBS(selectedKey);
 		}
 
@@ -320,7 +468,7 @@
 					key,
 					label: day.np,
 					sub: day.ad,
-					ariaLabel: `Nepali date ${key}`,
+					ariaLabel: `${bsText(d)} (${adText(d.toAD())})`,
 					today: this.isToday(d.year, d.monthIndex, d.day),
 					selected: key === selectedKey,
 				};
@@ -338,7 +486,7 @@
 					monthSub: monthData.month.ad,
 				}) +
 					weekDays(lib.WEEKDAY_SHORT_NE) +
-					daysGrid(cells) +
+					daysGrid(cells, this.activeKeys) +
 					footer("आज")
 			);
 		}
@@ -394,7 +542,7 @@
 					key,
 					label: d,
 					sub: ne(bs.day),
-					ariaLabel: `${year}-${pad2(month + 1)}-${pad2(d)}`,
+					ariaLabel: `${adText(ad)} (${bsText(bs)})`,
 					today: this.isToday(bs.year, bs.monthIndex, bs.day),
 					selected: key === selectedKey,
 				});
@@ -421,7 +569,7 @@
 					monthSub: bsMonth,
 				}) +
 					weekDays(lib.WEEKDAY_SHORT_EN) +
-					daysGrid(cells) +
+					daysGrid(cells, this.activeKeys) +
 					footer("Today")
 			);
 		}

@@ -46,7 +46,7 @@ function attach_bs_picker(frm, ad_field) {
 }
 
 function open_bs_popover(frm, field, ad_field) {
-    if (field._popover || !field.$input) return;
+    if (field._popover || !field.$input || field.$input[0]._ncSkipOpen) return;
 
     const rect = field.$input[0].getBoundingClientRect();
     const pop = document.createElement("div");
@@ -81,6 +81,8 @@ function open_bs_popover(frm, field, ad_field) {
 
     NepaliCalendarLib.render(pop, {
         selectedDateBS: selectedBS,
+        inputEl: field.$input[0],
+        onClose: close,
         onSelect: (selected) => {
             const adDate = NepaliCalendarLib.toADString(selected);
             frm.set_value(ad_field, adDate);

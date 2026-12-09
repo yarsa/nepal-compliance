@@ -57,7 +57,7 @@ const DatePickerConfig = {
 
     setupCalendarPopover($input) {
         $input.on("focus", () => {
-            if ($input.data("nepali-popover")) return;
+            if ($input.data("nepali-popover") || $input[0]._ncSkipOpen) return;
 
             const rect = $input[0].getBoundingClientRect();
             const pop = document.createElement("div");
@@ -101,6 +101,8 @@ const DatePickerConfig = {
 
             NepaliCalendarLib.render(pop, {
                 selectedDateBS: initialBS,
+                inputEl: $input[0],
+                onClose: close,
                 onSelect: (dateObj) => {
                     const bs = dateObj.format({ format: "YYYY-MM-DD", calendar: "BS" });
                     const ad = NepaliCalendarLib.toADString(dateObj);
