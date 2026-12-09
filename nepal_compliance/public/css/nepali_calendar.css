@@ -1,5 +1,6 @@
 .nepali-calendar-popover {
 	animation: fadeIn 0.12s ease-out;
+	background-color: var(--fg-color, #fff);
 	border-radius: 0.5rem;
 	box-shadow: 0 4px 10px 2px hsla(226, 5%, 51%, 0.18);
 	overflow: hidden;
@@ -10,6 +11,11 @@
 :root[data-theme="dark"] .nepali-calendar-popover {
 	border: 1px solid hsla(0, 0%, 97%, 0.1);
 	box-shadow: none;
+}
+.nepali-calendar-popover .nc-popover-title {
+	color: var(--text-muted, #6b7280);
+	font-size: 0.75rem;
+	padding: 0.5rem 0.75rem 0;
 }
 @keyframes fadeIn {
 	0% {

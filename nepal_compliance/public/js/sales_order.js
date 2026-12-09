@@ -39,38 +39,11 @@ function attach_bs_picker(frm, ad_field) {
     if (typeof NepaliCalendarLib === "undefined" || typeof NepaliFunctions === "undefined") return;
 
     const field = frm.get_field("nepali_date");
-    if (!field || !field.$input || field._bs_picker_attached) return;
-    field._bs_picker_attached = true;
-
-    field.$input.on("focus", () => open_bs_popover(frm, field, ad_field));
+    if (!field || !field.$input) return;
+    NepaliCalendarLib.bind(field.$input[0], () => open_bs_popover(frm, field, ad_field));
 }
 
 function open_bs_popover(frm, field, ad_field) {
-    if (field._popover || !field.$input || field.$input[0]._ncSkipOpen) return;
-
-    const rect = field.$input[0].getBoundingClientRect();
-    const pop = document.createElement("div");
-    pop.classList.add("nepali-calendar-popover");
-    Object.assign(pop.style, {
-        position: "absolute",
-        top: rect.bottom + window.scrollY + "px",
-        left: rect.left + window.scrollX + "px",
-        zIndex: 99999,
-    });
-    document.body.appendChild(pop);
-    field._popover = pop;
-
-    const close = () => {
-        NepaliCalendarLib.unmount?.(pop);
-        pop.remove();
-        field._popover = null;
-        document.removeEventListener("mousedown", outside);
-    };
-    const outside = (e) => {
-        if (!pop.contains(e.target) && e.target !== field.$input[0]) close();
-    };
-    document.addEventListener("mousedown", outside);
-
     let selectedBS;
     if (frm.doc.nepali_date) {
         const ad = NepaliFunctions.BS2AD(frm.doc.nepali_date);
@@ -79,15 +52,13 @@ function open_bs_popover(frm, field, ad_field) {
         selectedBS = NepaliFunctions.AD2BS(frm.doc[ad_field], false);
     }
 
-    NepaliCalendarLib.render(pop, {
+    const popover = NepaliCalendarLib.open(field.$input[0], {
         selectedDateBS: selectedBS,
-        inputEl: field.$input[0],
-        onClose: close,
         onSelect: (selected) => {
             const adDate = NepaliCalendarLib.toADString(selected);
             frm.set_value(ad_field, adDate);
             frm.set_value("nepali_date", NepaliFunctions.AD2BS(adDate, true));
-            close();
+            popover.close();
         }
     });
 }

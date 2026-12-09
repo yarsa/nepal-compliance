@@ -237,18 +237,6 @@ const NCCalendarSwitch = {
     },
 };
 
-function attach_filter_popover_guard(el) {
-    // List filters live in a Bootstrap popover. Frappe closes that popover on
-    // any body click that is not `.datepicker`. The BS calendar is mounted on
-    // document.body, so the first Between click was treated as "outside" and
-    // the filter closed before an end date could be picked.
-    if (!el || el._nepaliFilterGuard) return;
-    el._nepaliFilterGuard = true;
-    ["pointerdown", "mousedown", "click"].forEach((type) => {
-        el.addEventListener(type, (event) => event.stopPropagation());
-    });
-}
-
 function extend_with_bs_date_picker() {
     const originalRefresh = frappe.ui.form.ControlDate.prototype.refresh;
 
@@ -266,18 +254,18 @@ function extend_with_bs_date_picker() {
 
             if (this.$input) {
                 this.$input.attr("type", "text");
-                this.$input.on("focus", () => this.open_popover());
+                NepaliCalendarLib.bind(this.$input[0], () => this.open_popover());
                 this.make_calendar_switch();
             }
             NCCalendar.controls.add(this);
         }
 
         nc_popover_is_open() {
-            return !!this._popover;
+            return !!this._nc_popover?.isOpen;
         }
 
         nc_reopen_popover() {
-            this.close_popover?.();
+            this._nc_popover?.close();
             this.open_popover();
         }
 
@@ -346,57 +334,19 @@ function extend_with_bs_date_picker() {
         }
 
         open_popover() {
-            if (this._popover || !this.$input || this.$input[0]._ncSkipOpen) return;
-
-            const rect = this.$input[0].getBoundingClientRect();
-            const pop = document.createElement("div");
-            pop.classList.add("nepali-calendar-popover");
-
-            Object.assign(pop.style, {
-                position: "absolute",
-                top: rect.bottom + window.scrollY + "px",
-                left: rect.left + window.scrollX + "px",
-                zIndex: 99999,
-            });
-
-            document.body.appendChild(pop);
-            this._popover = pop;
-            attach_filter_popover_guard(pop);
-
-            const onClose = () => {
-                NepaliCalendarLib.unmount?.(pop);
-                pop.remove();
-                this._popover = null;
-                this.close_popover = null;
-                document.removeEventListener("mousedown", outsideClick);
-            };
-            this.close_popover = onClose;
-
-            const outsideClick = (e) => {
-                if (!pop.contains(e.target) && e.target !== this.$input[0]) onClose();
-            };
-
-            document.addEventListener("mousedown", outsideClick);
-
+            if (!this.$input) return;
             const ad = this.nc_model_value();
-            const bs = ad ? NepaliFunctions.AD2BS(ad, false) : undefined;
 
-            NepaliCalendarLib.render(pop, {
-                selectedDateBS: bs,
+            this._nc_popover = NepaliCalendarLib.open(this.$input[0], {
+                selectedDateBS: ad ? NepaliFunctions.AD2BS(ad, false) : undefined,
                 calendarType: NCCalendar.type,
-                inputEl: this.$input[0],
-                onClose,
                 onSelect: (selected) => {
                     const adDate = NepaliCalendarLib.toADString(selected);
-
                     this.safe_set_input(NCCalendar.toDisplay(adDate));
                     this.set_model_value(adDate);
-
                     this.$input?.trigger("change");
-
                     this.show_equivalent_date(NCCalendar.equivalentText(adDate));
-
-                    onClose();
+                    this._nc_popover?.close();
                 }
             });
         }
@@ -448,20 +398,20 @@ function extend_with_bs_date_range_picker() {
             this.$input
                 .attr("type", "text")
                 .off(".nepaliDateRange")
-                .on("focus.nepaliDateRange", () => this.open_nepali_range_popover())
                 .on("focusout.nepaliDateRange", (event) => {
-                    if (this._nepali_range_popover) event.stopImmediatePropagation();
+                    if (this.nc_popover_is_open()) event.stopImmediatePropagation();
                 });
+            NepaliCalendarLib.bind(this.$input[0], () => this.open_nepali_range_popover());
             this.make_calendar_switch();
             NCCalendar.controls.add(this);
         }
 
         nc_popover_is_open() {
-            return !!this._nepali_range_popover;
+            return !!this._nc_popover?.isOpen;
         }
 
         nc_reopen_popover() {
-            this._nepali_range_close?.();
+            this._nc_popover?.close();
             this.open_nepali_range_popover();
         }
 
@@ -477,85 +427,30 @@ function extend_with_bs_date_range_picker() {
         }
 
         open_nepali_range_popover() {
-            if (this._nepali_range_popover || !this.$input || this.$input[0]._ncSkipOpen) return;
-
-            const rect = this.$input[0].getBoundingClientRect();
-            const popover = document.createElement("div");
-            popover.classList.add("nepali-calendar-popover");
-            Object.assign(popover.style, {
-                position: "absolute",
-                top: rect.bottom + window.scrollY + "px",
-                left: rect.left + window.scrollX + "px",
-                zIndex: 99999,
-                background: "white",
-            });
-
-            const instruction = document.createElement("div");
-            instruction.className = "text-muted small px-3 pt-2";
-            instruction.textContent = __("Select start date");
-            const calendar = document.createElement("div");
-            popover.append(instruction, calendar);
-            document.body.appendChild(popover);
-            this._nepali_range_popover = popover;
-            attach_filter_popover_guard(popover);
-
+            if (!this.$input) return;
             const selected = [];
-            const close = () => {
-                NepaliCalendarLib.unmount?.(calendar);
-                popover.remove();
-                this._nepali_range_popover = null;
-                this._nepali_range_close = null;
-                document.removeEventListener("mousedown", outsideClick);
-                document.removeEventListener("keydown", closeOnEscape);
-                removalObserver.disconnect();
-            };
-            this._nepali_range_close = close;
-            const outsideClick = (event) => {
-                if (
-                    !popover.contains(event.target) &&
-                    event.target !== this.$input[0]
-                ) {
-                    close();
-                }
-            };
-            const closeOnEscape = (event) => {
-                if (event.key === "Escape") close();
-            };
-            const removalObserver = new MutationObserver(() => {
-                if (!document.body.contains(this.$input[0])) close();
-            });
-            document.addEventListener("mousedown", outsideClick);
-            document.addEventListener("keydown", closeOnEscape);
-            removalObserver.observe(document.body, {
-                childList: true,
-                subtree: true,
-            });
-
             // stored [from, to], not the screen text
             const current = this.value;
-            const paint = (selectedAD) => {
-                NepaliCalendarLib.render(calendar, {
-                    selectedDateAD: selectedAD,
-                    calendarType: NCCalendar.type,
-                    inputEl: this.$input[0],
-                    onClose: close,
-                    onSelect: (date) => {
-                        selected.push(NepaliCalendarLib.toADString(date));
-                        if (selected.length === 1) {
-                            instruction.textContent = __("Select end date");
-                            paint(selected[0]);
-                            return;
-                        }
 
-                        const range = selected.sort();
-                        Promise.resolve(this.set_value(range)).then(() => {
-                            this.$input.trigger("change");
-                        });
-                        close();
-                    },
-                });
-            };
-            paint(Array.isArray(current) ? current[0] : undefined);
+            const popover = NepaliCalendarLib.open(this.$input[0], {
+                title: __("Select start date"),
+                selectedDateAD: Array.isArray(current) ? current[0] : undefined,
+                calendarType: NCCalendar.type,
+                onSelect: (date) => {
+                    selected.push(NepaliCalendarLib.toADString(date));
+                    if (selected.length === 1) {
+                        popover.setTitle(__("Select end date"));
+                        popover.render({ selectedDateAD: selected[0] });
+                        return;
+                    }
+                    const range = selected.sort();
+                    Promise.resolve(this.set_value(range)).then(() => {
+                        this.$input.trigger("change");
+                    });
+                    popover.close();
+                },
+            });
+            if (popover) this._nc_popover = popover;
         }
 
         format_for_input(value1, value2) {

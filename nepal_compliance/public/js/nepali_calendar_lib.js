@@ -596,7 +596,122 @@
 		}
 	}
 
+	const popovers = new WeakMap();
+
+	function placePopover(pop, input) {
+		const gap = 4;
+		const margin = 8;
+		const rect = input.getBoundingClientRect();
+		const height = pop.offsetHeight;
+		const width = pop.offsetWidth;
+		const fitsBelow = rect.bottom + gap + height <= window.innerHeight;
+		const fitsAbove = rect.top - gap - height >= 0;
+		const top = fitsBelow || !fitsAbove ? rect.bottom + gap : rect.top - gap - height;
+		const left = Math.max(margin, Math.min(rect.left, window.innerWidth - margin - width));
+		pop.style.top = `${top + window.scrollY}px`;
+		pop.style.left = `${left + window.scrollX}px`;
+	}
+
+	// one picker popover per input: placement, outside click, Escape and cleanup
+	function open(input, options = {}) {
+		if (!input || input._ncSkipOpen) return null;
+		if (popovers.has(input)) return popovers.get(input);
+
+		const pop = document.createElement("div");
+		pop.className = "nepali-calendar-popover";
+		Object.assign(pop.style, { position: "absolute", top: "0", left: "0", zIndex: 99999 });
+
+		const title = document.createElement("div");
+		title.className = "nc-popover-title";
+		title.hidden = !options.title;
+		title.textContent = options.title || "";
+		const body = document.createElement("div");
+		pop.append(title, body);
+
+		// Frappe closes list filter popovers and grid rows on outside clicks
+		["pointerdown", "mousedown", "click"].forEach((type) => {
+			pop.addEventListener(type, (e) => e.stopPropagation());
+		});
+
+		const onOutside = (e) => {
+			if (!pop.contains(e.target) && e.target !== input) handle.close();
+		};
+		const onEscape = (e) => {
+			if (e.key === "Escape") handle.close();
+		};
+		// follows the input through dialog animations and scrolling, closes once it is gone
+		let frame = 0;
+		let lastPlacement = "";
+		const follow = () => {
+			if (!input.isConnected || !input.getClientRects().length) return handle.close();
+			const rect = input.getBoundingClientRect();
+			const placement = [rect.top, rect.left, window.scrollX, window.scrollY, pop.offsetHeight].join();
+			if (placement !== lastPlacement) {
+				lastPlacement = placement;
+				placePopover(pop, input);
+			}
+			frame = requestAnimationFrame(follow);
+		};
+
+		let props = options;
+		const handle = {
+			input,
+			get isOpen() {
+				return popovers.get(input) === handle;
+			},
+			render(next) {
+				if (!handle.isOpen) return;
+				props = Object.assign({}, props, next);
+				render(body, Object.assign({}, props, { inputEl: input, onClose: handle.close }));
+			},
+			setTitle(text) {
+				title.hidden = !text;
+				title.textContent = text || "";
+			},
+			focusGrid() {
+				const day = body.querySelector('.days-grid [tabindex="0"]');
+				if (day) day.focus();
+			},
+			close() {
+				if (!handle.isOpen) return;
+				popovers.delete(input);
+				document.removeEventListener("mousedown", onOutside);
+				document.removeEventListener("keydown", onEscape);
+				cancelAnimationFrame(frame);
+				unmount(body);
+				pop.remove();
+				if (options.onClose) options.onClose();
+			},
+		};
+
+		popovers.set(input, handle);
+		document.body.appendChild(pop);
+		handle.render();
+		document.addEventListener("mousedown", onOutside);
+		document.addEventListener("keydown", onEscape);
+		follow();
+		return handle;
+	}
+
+	// opens on focus, and on ArrowDown once closed
+	function bind(input, opener) {
+		if (!input) return;
+		input._ncOpener = opener;
+		if (input._ncBound) return;
+		input._ncBound = true;
+		input.addEventListener("focus", () => input._ncOpener());
+		input.addEventListener("keydown", (e) => {
+			if (e.key !== "ArrowDown" || popovers.has(input)) return;
+			e.preventDefault();
+			input._ncOpener();
+			const handle = popovers.get(input);
+			if (handle) handle.focusGrid();
+		});
+	}
+
 	window.NepaliCalendarLib = {
+		open,
+		bind,
 		render,
 		unmount,
 		toADString,
