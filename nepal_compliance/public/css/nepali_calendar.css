@@ -268,15 +268,14 @@
 	display: grid;
 	grid-template-columns: repeat(7, minmax(0, 1fr));
 	margin-bottom: -1px;
-	padding: 0 0.25rem;
 	text-align: center;
 }
 .calendar-wrapper .days-grid > :not(:last-child) {
 	border-bottom: 1px solid var(--color-grid);
 	border-inline-end: 1px solid var(--color-grid);
 }
-.calendar-wrapper .days-grid > :nth-child(7n + 1) {
-	box-shadow: -1px 0 0 var(--color-grid);
+.calendar-wrapper .days-grid > :nth-child(7n) {
+	border-inline-end: 0;
 }
 .calendar-wrapper .days-grid > :last-child {
 	box-shadow: 1px 1px 0 var(--color-grid);
@@ -407,4 +406,119 @@ input.has-nc-calendar-switch {
 }
 .days-grid .day.empty {
 	color: var(--color-text-secondary);
+}
+/* bottom sheet on phones */
+.nc-sheet-backdrop {
+	animation: ncFadeIn 0.15s ease-out;
+	background-color: rgba(0, 0, 0, 0.4);
+	inset: 0;
+	position: fixed;
+	z-index: 99998;
+}
+.nepali-calendar-popover.nc-sheet {
+	animation: ncSlideUp 0.2s ease-out;
+	border-radius: 1rem 1rem 0 0;
+	bottom: 0;
+	left: 0;
+	margin: 0 auto;
+	max-height: 90vh;
+	max-width: 420px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding-bottom: env(safe-area-inset-bottom);
+	position: fixed;
+	right: 0;
+	width: 100%;
+	z-index: 99999;
+}
+.nc-sheet .nc-sheet-header {
+	align-items: center;
+	border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+	display: flex;
+	gap: 0.5rem;
+	padding: 0.5rem 0.5rem 0.5rem 1rem;
+}
+.nc-sheet .nc-sheet-heading {
+	flex: 1;
+	min-width: 0;
+}
+.nc-sheet .nc-sheet-label {
+	color: var(--text-color, #040609);
+	font-size: 0.9375rem;
+	font-weight: 600;
+}
+.nc-sheet .nc-sheet-summary {
+	color: var(--text-muted, #6b7280);
+	font-size: 0.8125rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.nc-sheet .nc-sheet-summary:empty {
+	display: none;
+}
+.nc-sheet .nc-sheet-close {
+	align-items: center;
+	background: transparent;
+	border: 0;
+	border-radius: 0.5rem;
+	color: var(--text-muted, #6b7280);
+	display: flex;
+	height: 2.75rem;
+	justify-content: center;
+	width: 2.75rem;
+}
+.nc-sheet .nc-sheet-close svg {
+	height: 1.25rem;
+	width: 1.25rem;
+}
+.nc-sheet .nc-popover-title {
+	font-size: 0.8125rem;
+	padding: 0.5rem 1rem 0;
+}
+.nc-sheet .calendar-wrapper {
+	width: 100%;
+}
+.nc-sheet .calendar-wrapper .days-grid {
+	touch-action: pan-y;
+}
+.nc-sheet .calendar-wrapper .days-grid .day {
+	font-size: 1.0625rem;
+}
+.nc-sheet .calendar-wrapper .days-grid .day .ad {
+	font-size: 0.75rem;
+}
+.nc-sheet .calendar-wrapper .week-days {
+	font-size: 0.8125rem;
+}
+.nc-sheet .calendar-wrapper .days-header .month-button .button-feedback {
+	height: 2.75rem;
+	width: 2.75rem;
+}
+.nc-sheet .calendar-wrapper .days-header .year-wrapper .year-button,
+.nc-sheet .calendar-wrapper .footer .today-button,
+.nc-sheet .calendar-wrapper .year-grid .year,
+.nc-sheet .calendar-wrapper .month-grid .month,
+.nc-sheet .calendar-wrapper .picker-action-bar .back-button {
+	min-height: 2.75rem;
+}
+.nc-sheet .calendar-wrapper .footer .today-button {
+	font-size: 0.9375rem;
+	height: 2.75rem;
+}
+.nc-sheet .calendar-wrapper .content-scroll {
+	max-height: 50vh;
+}
+.nc-sheet .nc-sheet-close:active {
+	background-color: var(--subtle-fg, rgba(0, 0, 0, 0.06));
+}
+@keyframes ncFadeIn {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes ncSlideUp {
+	from {
+		transform: translateY(100%);
+	}
 }

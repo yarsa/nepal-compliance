@@ -99,6 +99,8 @@
 	const ICON_PREV = "M15.75 19.5 8.25 12l7.5-7.5";
 	const ICON_NEXT = "m8.25 4.5 7.5 7.5-7.5 7.5";
 	const ICON_UPDOWN = "M8.25 15 12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9";
+	const ICON_CLOSE = "M6 18 18 6M6 6l12 12";
+	const t = (text) => (typeof window.__ === "function" ? window.__(text) : text);
 
 	const svg = (d, width = "1.5") =>
 		`<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="${width}" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
@@ -432,6 +434,12 @@
 				bsKey(this.today.year, this.today.monthIndex, this.today.day),
 			];
 			this.el.innerHTML = this.isAD ? this.renderAD(selectedKey) : this.renderBS(selectedKey);
+			const current = this.el.querySelector(".year-grid .current");
+			if (current) {
+				const box = current.closest(".content-scroll");
+				const offset = current.getBoundingClientRect().top - box.getBoundingClientRect().top;
+				box.scrollTop += offset - (box.clientHeight - current.offsetHeight) / 2;
+			}
 		}
 
 		isToday(y, m, d) {
@@ -612,14 +620,70 @@
 		pop.style.left = `${left + window.scrollX}px`;
 	}
 
-	// one picker popover per input: placement, outside click, Escape and cleanup
+	const SHEET_QUERY = "(max-width: 576px), (pointer: coarse) and (max-height: 500px)";
+	const mediaMatches = (query) => !!(window.matchMedia && window.matchMedia(query).matches);
+
+	function labelFor(input) {
+		const control = input.closest(".frappe-control");
+		const label = control && control.querySelector(".control-label");
+		return (label && label.textContent.trim()) || input.getAttribute("aria-label") || input.placeholder || "";
+	}
+
+	function summaryFor(props) {
+		const selected = parseSelected(props);
+		if (!selected) return "";
+		const bs = bsText(selected);
+		const ad = adText(selected.toAD());
+		return props.calendarType === "AD" ? `${ad} (${bs})` : `${bs} (${ad})`;
+	}
+
+	const stopEvents = (el, types) => {
+		types.forEach((type) => el.addEventListener(type, (e) => e.stopPropagation()));
+	};
+
+	// horizontal swipe on the days grid changes the month
+	function addSwipe(body) {
+		let start = null;
+		let swiped = false;
+		body.addEventListener("pointerdown", (e) => {
+			start = e.target.closest(".days-grid") ? { x: e.clientX, y: e.clientY } : null;
+		});
+		body.addEventListener("pointercancel", () => (start = null));
+		body.addEventListener("pointerup", (e) => {
+			if (!start) return;
+			const dx = e.clientX - start.x;
+			const dy = e.clientY - start.y;
+			start = null;
+			if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+			const nav = body.querySelector(`[data-action="${dx < 0 ? "next" : "prev"}"]:not([disabled])`);
+			if (nav) nav.click();
+			swiped = true;
+			setTimeout(() => (swiped = false), 400);
+		});
+		// the swipe must not also pick the day it ended on
+		body.addEventListener(
+			"click",
+			(e) => {
+				if (!swiped) return;
+				swiped = false;
+				e.preventDefault();
+				e.stopPropagation();
+			},
+			true
+		);
+	}
+
+	// one picker per input: a popover, or a bottom sheet on phones
 	function open(input, options = {}) {
 		if (!input || input._ncSkipOpen) return null;
 		if (popovers.has(input)) return popovers.get(input);
 
+		const sheet = mediaMatches(SHEET_QUERY);
 		const pop = document.createElement("div");
-		pop.className = "nepali-calendar-popover";
-		Object.assign(pop.style, { position: "absolute", top: "0", left: "0", zIndex: 99999 });
+		pop.className = sheet ? "nepali-calendar-popover nc-sheet" : "nepali-calendar-popover";
+		if (!sheet) {
+			Object.assign(pop.style, { position: "absolute", top: "0", left: "0", zIndex: 99999 });
+		}
 
 		const title = document.createElement("div");
 		title.className = "nc-popover-title";
@@ -628,13 +692,43 @@
 		const body = document.createElement("div");
 		pop.append(title, body);
 
-		// Frappe closes list filter popovers and grid rows on outside clicks
-		["pointerdown", "mousedown", "click"].forEach((type) => {
-			pop.addEventListener(type, (e) => e.stopPropagation());
-		});
+		// Frappe closes list filter popovers and grid rows on outside clicks,
+		// and Bootstrap modals pull focus back out of anything outside them
+		stopEvents(pop, ["pointerdown", "mousedown", "click", "focusin"]);
+
+		let backdrop = null;
+		let summary = null;
+		let bodyOverflow = "";
+		if (sheet) {
+			const label = labelFor(input);
+			pop.setAttribute("role", "dialog");
+			pop.setAttribute("aria-modal", "true");
+			if (label) pop.setAttribute("aria-label", label);
+
+			const header = document.createElement("div");
+			header.className = "nc-sheet-header";
+			header.innerHTML = `<div class="nc-sheet-heading"><div class="nc-sheet-label"></div><div class="nc-sheet-summary"></div></div><button type="button" class="nc-sheet-close" aria-label="${t(
+				"Close"
+			)}">${svg(ICON_CLOSE, "2")}</button>`;
+			header.querySelector(".nc-sheet-label").textContent = label;
+			summary = header.querySelector(".nc-sheet-summary");
+			header.querySelector(".nc-sheet-close").addEventListener("click", () => handle.close());
+
+			pop.prepend(header);
+			addSwipe(body);
+
+			backdrop = document.createElement("div");
+			backdrop.className = "nc-sheet-backdrop";
+			stopEvents(backdrop, ["pointerdown", "mousedown", "focusin"]);
+			// close on click, not mousedown, so the tap does not land on the page underneath
+			backdrop.addEventListener("click", (e) => {
+				e.stopPropagation();
+				handle.close();
+			});
+		}
 
 		const onOutside = (e) => {
-			if (!pop.contains(e.target) && e.target !== input) handle.close();
+			if (!pop.contains(e.target) && e.target !== input && e.target !== backdrop) handle.close();
 		};
 		const onEscape = (e) => {
 			if (e.key === "Escape") handle.close();
@@ -646,7 +740,7 @@
 			if (!input.isConnected || !input.getClientRects().length) return handle.close();
 			const rect = input.getBoundingClientRect();
 			const placement = [rect.top, rect.left, window.scrollX, window.scrollY, pop.offsetHeight].join();
-			if (placement !== lastPlacement) {
+			if (!sheet && placement !== lastPlacement) {
 				lastPlacement = placement;
 				placePopover(pop, input);
 			}
@@ -663,6 +757,7 @@
 				if (!handle.isOpen) return;
 				props = Object.assign({}, props, next);
 				render(body, Object.assign({}, props, { inputEl: input, onClose: handle.close }));
+				if (summary) summary.textContent = summaryFor(props);
 			},
 			setTitle(text) {
 				title.hidden = !text;
@@ -680,11 +775,20 @@
 				cancelAnimationFrame(frame);
 				unmount(body);
 				pop.remove();
+				if (backdrop) {
+					backdrop.remove();
+					document.body.style.overflow = bodyOverflow;
+				}
 				if (options.onClose) options.onClose();
 			},
 		};
 
 		popovers.set(input, handle);
+		if (backdrop) {
+			bodyOverflow = document.body.style.overflow;
+			document.body.style.overflow = "hidden";
+			document.body.appendChild(backdrop);
+		}
 		document.body.appendChild(pop);
 		handle.render();
 		document.addEventListener("mousedown", onOutside);
@@ -693,13 +797,20 @@
 		return handle;
 	}
 
-	// opens on focus, and on ArrowDown once closed
+	// opens on focus, click and ArrowDown; touch devices get no on-screen keyboard
 	function bind(input, opener) {
 		if (!input) return;
 		input._ncOpener = opener;
 		if (input._ncBound) return;
 		input._ncBound = true;
-		input.addEventListener("focus", () => input._ncOpener());
+
+		if (mediaMatches("(pointer: coarse)")) input.setAttribute("inputmode", "none");
+
+		const openIfClosed = () => {
+			if (!popovers.has(input)) input._ncOpener();
+		};
+		input.addEventListener("focus", openIfClosed);
+		input.addEventListener("click", openIfClosed);
 		input.addEventListener("keydown", (e) => {
 			if (e.key !== "ArrowDown" || popovers.has(input)) return;
 			e.preventDefault();
