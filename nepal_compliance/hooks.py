@@ -111,6 +111,7 @@ jinja = {
     "methods": ["nepal_compliance.nepali_date_utils.nepali_date.format_bs",
                 "nepal_compliance.nepali_date_utils.nepali_date.format_bs_datetime",
                 "nepal_compliance.nepali_date_utils.utils.bs_date",
+                "nepal_compliance.amount_in_words.nepali_money_in_words",
                 "nepal_compliance.print_seal.get_print_seal",
                 "nepal_compliance.utils.vat_free_item_keys",
                 ]
@@ -354,3 +355,17 @@ purchase_sales = ["Purchase Invoice", "Sales Invoice"]
 doctype_lists = ["Asset","Asset Capitalization","Asset Repair","Dunning","Invoice Discounting","Journal Entry",
                  "Landed Cost Voucher","Payment Entry","Period Closing Voucher","Process Deferred Accounting","Purchase Invoice",
                  "Purchase Receipt","POS Invoice","Sales Invoice","Stock Entry","Stock Reconciliation"]
+
+# amount in words with lakh, crore, arba and kharba, after ERPNext sets it
+AMOUNT_IN_WORDS_DOCTYPES = (
+    "Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
+    "Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Subcontracting Receipt",
+    "Payment Entry", "Journal Entry", "Salary Slip",
+)
+for _doctype in AMOUNT_IN_WORDS_DOCTYPES:
+    _events = doc_events.setdefault(_doctype, {})
+    for _event in ("validate", "before_update_after_submit"):
+        _existing = _events.get(_event) or []
+        _events[_event] = ([_existing] if isinstance(_existing, str) else list(_existing)) + [
+            "nepal_compliance.amount_in_words.set_amount_in_words"
+        ]

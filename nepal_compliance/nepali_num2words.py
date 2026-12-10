@@ -79,31 +79,3 @@ def _nepali_in_words(integer: int) -> str:
 		result.append(words_below_hundred(integer))
 	
 	return " ".join(result)
-
-
-# Override function that replaces Frappe's core in_words function
-def in_words(integer: int, in_million=True) -> str:
-	"""
-	Returns string in words for the given integer.
-	"""
-	from num2words import num2words
-
-	if not in_million:
-		# Check if currency is NPR (Nepalese Rupee)
-		try:
-			sys_settings = frappe.get_cached_doc("System Settings")
-			if sys_settings.currency == "NPR" or sys_settings.country == "Nepal":
-				return _nepali_in_words(int(integer))
-		except Exception as exc:
-			frappe.log_error(exc, "Error determining currency/country in nepali_num2words.in_words")
-		
-		locale = "en_IN"
-	else:
-		locale = getattr(frappe.local, "lang", None) or "en"
-
-	integer = int(integer)
-	try:
-		ret = num2words(integer, lang=locale)
-	except (NotImplementedError, OverflowError):
-		ret = num2words(integer, lang="en")
-	return ret.replace("-", " ")
