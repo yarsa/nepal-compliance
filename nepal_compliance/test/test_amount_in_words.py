@@ -51,9 +51,11 @@ class TestNepaliMoneyInWords(unittest.TestCase):
         with patch.object(aiw, "uses_nepali_numbering", return_value=True):
             self.assertTrue(aiw.nepali_money_in_words(100000, "INR", "Nepali").startswith("INR One Lakh"))
 
+    @patch("frappe.utils.money_in_words", return_value="erpnext words")
     @patch.object(aiw, "uses_nepali_numbering", return_value=False)
-    def test_other_currencies_get_erpnext_words(self, _numbering):
-        self.assertEqual(aiw.nepali_money_in_words(1000000, "USD", "Nepali"), "USD One Million only.")
+    def test_other_currencies_get_erpnext_words(self, _numbering, money_in_words):
+        self.assertEqual(aiw.nepali_money_in_words(1000000, "USD", "Nepali"), "erpnext words")
+        money_in_words.assert_called_once_with(1000000.0, "USD")
 
     def test_npr_uses_nepali_numbering_whatever_the_number_format(self):
         self.assertTrue(aiw.uses_nepali_numbering("NPR"))
