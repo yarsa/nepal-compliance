@@ -8,7 +8,7 @@ from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
 
 
 @frappe.whitelist()
-def get_end_date(start_date, frequency):
+def get_end_date(start_date: str | None = None, frequency: str | None = None):
     if (frequency or "Monthly").lower() != "monthly" or not start_date or uses_ad_date():
         return hrms_get_end_date(start_date, frequency)
 
