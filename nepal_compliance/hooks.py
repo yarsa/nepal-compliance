@@ -7,6 +7,7 @@ app_license = "GNU General Public License (v3)"
 source_link = "https://github.com/yarsa/nepal-compliance"
 app_logo_url = "/assets/nepal_compliance/icon/app-icon.svg"
 app_home = "/desk/nepal-compliance"
+required_apps = ["frappe/erpnext", "frappe/hrms"]
 
 
 # Each item in the list will be shown as an app in the apps page
