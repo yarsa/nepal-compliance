@@ -25,8 +25,11 @@
 	}
 
 	function bs_month_name(month) {
-		return __(nepal_compliance.IRD_BS_MONTHS_EN[month - 1]);
+		return NepaliDateLib.MONTH_NAMES_NE_BS[month - 1];
 	}
+
+	const ne = (n) => NepaliDateLib.formatNumber(n, "ne");
+	const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 	// whole weeks around the BS month
 	function visible_range(current) {
@@ -63,24 +66,32 @@
 			// Frappe wraps day numbers only on the first render, so keep one layout of our own
 			const $number = $(this).find(".fc-day-number").wrap('<div class="nc-cal-day"></div>');
 			if (bs_view) {
-				$number.text(bs.day);
+				$number.text(ne(bs.day));
 				$number.after(secondary(ad.date() === 1 ? ad.format("MMM D") : ad.date()));
 				if (ad.isBefore(shown.start) || !ad.isBefore(shown.end)) {
 					$cal.find(`[data-date="${this.dataset.date}"]`).addClass("fc-other-month");
 				}
 			} else {
-				$number.after(secondary(bs.day === 1 ? `${bs_month_name(bs.month)} 1` : bs.day));
+				$number.after(secondary(bs.day === 1 ? `${bs_month_name(bs.month)} ${ne(1)}` : ne(bs.day)));
 			}
 		});
 
 		element.find("th.fc-day-header[data-date]").each(function () {
 			const bs = to_bs(moment.utc(this.dataset.date));
-			$(this).append(secondary(`${bs_month_name(bs.month)} ${bs.day}`));
+			$(this).append(secondary(`${bs_month_name(bs.month)} ${ne(bs.day)}`));
 		});
 
 		if (bs_view) {
-			$cal.find(".fc-toolbar h2").text(`${bs_month_name(shown.month)} ${shown.year}`);
+			$cal.find(".fc-toolbar h2").text(`${bs_month_name(shown.month)} ${ne(shown.year)}`);
+			element.find("th.fc-day-header").each(function () {
+				const day = WEEKDAYS.findIndex((name) => this.classList.contains(`fc-${name}`));
+				if (day >= 0) $(this).text(NepaliDateLib.WEEKDAY_SHORT_NE[day]);
+			});
 		}
+		// keep Frappe's icon, swap only the label
+		const $today = $cal.find(".fc-today-button");
+		$today.contents().filter((i, node) => node.nodeType === Node.TEXT_NODE).remove();
+		$today.append(document.createTextNode(bs_view ? "आज" : __("Today")));
 		$cal.find(".fc-ncPrev-button:not(:has(svg))").html(frappe.utils.icon("left"));
 		$cal.find(".fc-ncNext-button:not(:has(svg))").html(frappe.utils.icon("right"));
 	}
