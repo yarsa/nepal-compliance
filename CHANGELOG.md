@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Report view exports (Excel and CSV) get a "(BS)" column after every date column, for every doctype. The AD column is unchanged, so the file can still be re-imported. Users with **AD Only** get no BS columns.
 - **Date Display** preference (BS Primary, AD Primary or AD Only), with a site default in Nepal Compliance Settings and a per-user override on User. The date picker's BS/AD toggle saves it.
 - Lists, reports and grids show the other calendar on hover. Read-only fields show it next to the date. Datetime fields follow the same rules.
 - BS date columns next to each date in the IRD registers, VAT registers, VAT Return and Sales Cancellation Register, so exports carry both calendars.
