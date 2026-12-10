@@ -105,8 +105,29 @@ function restoreComponents(frm) {
     });
 }
  
+function bsMonthEndDate(args) {
+    if (frappe.boot.use_ad_date || cur_frm?.doctype !== 'Salary Slip') return null;
+    if ((args.frequency || 'Monthly') !== 'Monthly' || !args.start_date) return null;
+    const bs = NepaliDateLib.adToBs(new Date(`${args.start_date}T00:00:00Z`));
+    const days = NepaliDateLib.getDaysInMonth(bs.year, bs.monthIndex);
+    return NepaliDateLib.bsToAd(bs.year, bs.monthIndex, days).toISOString().slice(0, 10);
+}
+
+function useBsMonthEnd(opts) {
+    const endDate = bsMonthEndDate(opts.args || {});
+    if (!endDate) return;
+    const callback = opts.callback;
+    opts.callback = function(r) {
+        if (r.message) r.message.end_date = endDate;
+        if (callback) callback(r);
+    };
+}
+
 const originalEndDateMethod = frappe.call;
 frappe.call = function(opts) {
+    if (opts.method === 'hrms.payroll.doctype.payroll_entry.payroll_entry.get_end_date') {
+        useBsMonthEnd(opts);
+    }
     if (opts.method === 'hrms.payroll.doctype.payroll_entry.payroll_entry.get_end_date' && !isProcessing) {
         isProcessing = true;
         isEndDateChange = true;
@@ -164,8 +185,23 @@ frappe.call = function(opts) {
     return originalEndDateMethod.apply(this, arguments);
 };
  
+function setDefaultBsMonthStart(frm) {
+    if (!frm.is_new() || frm.doc.start_date || frm.doc.payroll_entry || frappe.boot.use_ad_date) return;
+    if (frm.doc.payroll_frequency && frm.doc.payroll_frequency !== 'Monthly') return;
+    const today = NepaliDateLib.adToBs(new Date(`${frappe.datetime.get_today()}T00:00:00Z`));
+    frm.set_value('start_date', NepaliDateLib.bsToAd(today.year, today.monthIndex, 1).toISOString().slice(0, 10));
+}
+
 let manualDateChange = false;
 frappe.ui.form.on('Salary Slip', {
+    onload: function(frm) {
+        frappe.after_ajax(() => setDefaultBsMonthStart(frm));
+    },
+
+    payroll_frequency: function(frm) {
+        if (frm.doc.docstatus === 0 && frm.doc.start_date) frm.trigger('set_end_date');
+    },
+
     refresh: function(frm) {
         frm.set_df_property('nepali_start_date', 'hidden', 1);
         frm.set_df_property('nepali_end_date', 'hidden', 1);
