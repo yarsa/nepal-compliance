@@ -14,7 +14,7 @@ class TestDropBSCopyFields(unittest.TestCase):
         return frappe.get_doc({
             "doctype": "Custom Field", "dt": "ToDo", "fieldname": fieldname, "label": fieldname,
             "fieldtype": fieldtype, "insert_after": insert_after, "module": module,
-        }).insert(ignore_permissions=True)
+        }).db_insert()  # no table change, so the rollback removes it
 
     def _exists(self, fieldname):
         return bool(frappe.db.exists("Custom Field", {"dt": "ToDo", "fieldname": fieldname}))
