@@ -70,6 +70,10 @@ def nepali_money_in_words(amount, currency="NPR", language=None):
     if amount is None or amount == "":
         return ""
     currency = currency or "NPR"
+    if not uses_nepali_numbering(currency):
+        from frappe.utils import money_in_words
+
+        return money_in_words(abs(flt(amount)), currency)
     language = language or amount_in_words_language()
     main, fraction = _split(amount, currency)
 
@@ -119,6 +123,12 @@ def _journal_entry_amounts(doc):
     return {"total_amount_in_words": (doc.total_amount, doc.total_amount_currency)}
 
 
+def _subcontracting_receipt_amounts(doc):
+    # ERPNext leaves in_words blank here; total is in company currency
+    company_currency = frappe.get_cached_value("Company", doc.company, "default_currency")
+    return {"in_words": (doc.total, company_currency)}
+
+
 def _salary_slip_amounts(doc):
     rounding_off = doc.is_rounding_total_disabled() if hasattr(doc, "is_rounding_total_disabled") else False
     company_currency = frappe.get_cached_value("Company", doc.company, "default_currency")
@@ -132,11 +142,15 @@ AMOUNTS = {
     "Payment Entry": _payment_entry_amounts,
     "Journal Entry": _journal_entry_amounts,
     "Salary Slip": _salary_slip_amounts,
+    "Subcontracting Receipt": _subcontracting_receipt_amounts,
 }
 
 
 def set_amount_in_words(doc, method=None):
     """Rewrite ERPNext's amount in words with Nepali numbering, after ERPNext has set it."""
+    # words are locked after submit; only ERPNext's Update Items lifts that lock
+    if method == "before_update_after_submit" and not doc.flags.ignore_validate_update_after_submit:
+        return
     amounts = AMOUNTS.get(doc.doctype, _transaction_amounts)(doc)
     language = amount_in_words_language()
     for fieldname, (amount, currency) in amounts.items():

@@ -51,6 +51,10 @@ class TestNepaliMoneyInWords(unittest.TestCase):
         with patch.object(aiw, "uses_nepali_numbering", return_value=True):
             self.assertTrue(aiw.nepali_money_in_words(100000, "INR", "Nepali").startswith("INR One Lakh"))
 
+    @patch.object(aiw, "uses_nepali_numbering", return_value=False)
+    def test_other_currencies_get_erpnext_words(self, _numbering):
+        self.assertEqual(aiw.nepali_money_in_words(1000000, "USD", "Nepali"), "USD One Million only.")
+
     def test_npr_uses_nepali_numbering_whatever_the_number_format(self):
         self.assertTrue(aiw.uses_nepali_numbering("NPR"))
 
@@ -85,6 +89,27 @@ class TestSetAmountInWords(unittest.TestCase):
         doc.update({"total_amount": 250000, "total_amount_currency": "NPR"})
         aiw.set_amount_in_words(doc)
         self.assertEqual(doc.total_amount_in_words, "NPR Two Lakh Fifty Thousand only.")
+
+    @patch.object(aiw, "amount_in_words_language", return_value="Nepali")
+    def test_submitted_documents_keep_their_words(self, _language):
+        doc = self._invoice(in_words="NPR One Arba only.")
+        aiw.set_amount_in_words(doc, "before_update_after_submit")
+        self.assertEqual(doc.in_words, "NPR One Arba only.")
+
+    @patch.object(aiw, "amount_in_words_language", return_value="Nepali")
+    def test_update_items_rewrites_words(self, _language):
+        doc = self._invoice(in_words="NPR One Hundred Crore only.")
+        doc.flags.ignore_validate_update_after_submit = True
+        aiw.set_amount_in_words(doc, "before_update_after_submit")
+        self.assertEqual(doc.in_words, "रुपैयाँ एक अर्ब मात्र")
+
+    @patch.object(aiw.frappe, "get_cached_value", return_value="NPR")
+    @patch.object(aiw, "amount_in_words_language", return_value="English")
+    def test_subcontracting_receipt(self, _language, _currency):
+        doc = frappe.new_doc("Subcontracting Receipt")
+        doc.update({"company": "Any", "total": 150000})
+        aiw.set_amount_in_words(doc)
+        self.assertEqual(doc.in_words, "NPR One Lakh Fifty Thousand only.")
 
     def test_hooked_after_erpnext_on_all_doctypes(self):
         events = frappe.get_hooks("doc_events")
