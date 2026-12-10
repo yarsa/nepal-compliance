@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- BS dates in drag-and-drop print formats, with no code to write:
+  - Classic Print Format Builder: **BS Dates → Add BS Dates** on the Print Format form puts a "(BS)" line under every date. **Remove BS Dates** takes them out.
+  - New (Beta) builder: drag a "(BS)" field, e.g. "Posting Date (BS) - Sales Invoice", from the field list. These are created on migrate for the main selling, buying, accounting and payroll documents.
 - Report view exports (Excel and CSV) get a "(BS)" column after every date column, for every doctype. The AD column is unchanged, so the file can still be re-imported. Users with **AD Only** get no BS columns.
 - **Date Display** preference (BS Primary, AD Primary or AD Only), with a site default in Nepal Compliance Settings and a per-user override on User. The date picker's BS/AD toggle saves it.
 - Lists, reports and grids show the other calendar on hover. Read-only fields show it next to the date. Datetime fields follow the same rules.

@@ -61,6 +61,7 @@ boot_session = "nepal_compliance.boot.get_boot_info"
 
 # include js in doctype views
 doctype_js = {
+    "Print Format": "public/js/print_format_bs_dates.js",
     "Company": "public/js/validate.js",
     "Purchase Invoice": ["public/js/purchase_invoice.js", "public/js/bill_summary.js", "public/js/field_help.js"],
     "Purchase Order": "public/js/field_help.js",
@@ -123,6 +124,7 @@ after_install = "nepal_compliance.install.install"
 after_migrate = [
     "nepal_compliance.form_layout.apply_form_layout",
     "nepal_compliance.onboarding.sync_all",
+    "nepal_compliance.print_bs_dates.sync_field_templates",
 ]
 after_sync = ["nepal_compliance.custom_code.payroll.salary_structure.create_salary_structures",
               "nepal_compliance.custom_code.leave_type.leave_type.setup_default_leave_types"]

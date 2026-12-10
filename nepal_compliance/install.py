@@ -2,6 +2,7 @@ import frappe
 
 from nepal_compliance.custom_code.payroll.income_tax_slab import create_income_tax_slabs_for_all_companies
 from nepal_compliance.custom_field import create_custom_fields
+from nepal_compliance.print_bs_dates import sync_field_templates
 from nepal_compliance.property_setter import create_property_setters
 from nepal_compliance.custom_code.payroll.payroll_settings import modify_email_salary_slip_default
 from nepal_compliance.custom_code.leave_type.leave_type import setup_default_leave_types
@@ -19,6 +20,7 @@ def install():
     modify_email_salary_slip_default()
     setup_default_leave_types()
     print_cancelled_invoice()
+    sync_field_templates()
 
 def before_tests():
     """Clear cache and run ERPNext's before_tests hook for this app's test site."""
