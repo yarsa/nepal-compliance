@@ -185,11 +185,15 @@ frappe.call = function(opts) {
     return originalEndDateMethod.apply(this, arguments);
 };
  
+function bsMonthStart(adIso) {
+    const bs = NepaliDateLib.adToBs(new Date(`${adIso}T00:00:00Z`));
+    return NepaliDateLib.bsToAd(bs.year, bs.monthIndex, 1).toISOString().slice(0, 10);
+}
+
 function setDefaultBsMonthStart(frm) {
     if (!frm.is_new() || frm.doc.start_date || frm.doc.payroll_entry || frappe.boot.use_ad_date) return;
     if (frm.doc.payroll_frequency && frm.doc.payroll_frequency !== 'Monthly') return;
-    const today = NepaliDateLib.adToBs(new Date(`${frappe.datetime.get_today()}T00:00:00Z`));
-    frm.set_value('start_date', NepaliDateLib.bsToAd(today.year, today.monthIndex, 1).toISOString().slice(0, 10));
+    frm.set_value('start_date', bsMonthStart(frappe.datetime.get_today()));
 }
 
 let manualDateChange = false;
@@ -199,7 +203,15 @@ frappe.ui.form.on('Salary Slip', {
     },
 
     payroll_frequency: function(frm) {
-        if (frm.doc.docstatus === 0 && frm.doc.start_date) frm.trigger('set_end_date');
+        if (frm.doc.docstatus !== 0) return;
+        if (frm.doc.payroll_frequency === 'Monthly' && !frappe.boot.use_ad_date) {
+            const start = bsMonthStart(frm.doc.start_date || frappe.datetime.get_today());
+            if (start !== frm.doc.start_date) {
+                frm.set_value('start_date', start);
+                return;
+            }
+        }
+        if (frm.doc.start_date) frm.trigger('set_end_date');
     },
 
     refresh: function(frm) {
