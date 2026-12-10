@@ -16,7 +16,7 @@ def get_date_display(user=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def set_date_display(value):
+def set_date_display(value: str):
     if value not in DATE_DISPLAY_OPTIONS:
         frappe.throw(_("Date Display must be one of {0}.").format(", ".join(DATE_DISPLAY_OPTIONS)))
 

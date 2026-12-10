@@ -103,7 +103,7 @@ def _editable_classic_format(name):
 
 
 @frappe.whitelist(methods=["POST"])
-def add_bs_dates(print_format):
+def add_bs_dates(print_format: str):
     doc = _editable_classic_format(print_format)
     format_data, added = with_bs_dates(json.loads(doc.format_data), frappe.get_meta(doc.doc_type))
     doc.format_data = json.dumps(format_data)
@@ -112,7 +112,7 @@ def add_bs_dates(print_format):
 
 
 @frappe.whitelist(methods=["POST"])
-def remove_bs_dates(print_format):
+def remove_bs_dates(print_format: str):
     doc = _editable_classic_format(print_format)
     format_data = json.loads(doc.format_data)
     kept = without_bs_dates(format_data)

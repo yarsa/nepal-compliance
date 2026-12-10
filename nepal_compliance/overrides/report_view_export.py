@@ -20,7 +20,7 @@ STANDARD_DATETIME_FIELDS = ("creation", "modified")
 
 
 # copy of frappe.desk.reportview.export_query; test_report_view_export flags Frappe changes
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @frappe.read_only()
 def export_query():
     from frappe.desk.utils import pop_csv_params

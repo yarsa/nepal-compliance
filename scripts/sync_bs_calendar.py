@@ -13,7 +13,7 @@ TABLE = re.compile(r"var c = \{[^}]*\}, E = ")
 
 
 def js_table(years):
-    rows = ", ".join(f"{year}: [{', '.join(map(str, months))}]" for year, months in years.items())
+    rows = ", ".join(f"{year}: [{', '.join(str(days) for days in months)}]" for year, months in years.items())
     return f"var c = {{ {rows} }}, E = "
 
 
