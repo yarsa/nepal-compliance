@@ -78,10 +78,11 @@
   },
   {
    "default": "1",
-   "description": "Enable or disable Nepali date functionality for exporting reports",
+   "description": "Deprecated and no longer used. BS dates are always available; set Default Date Display to AD Only to show AD on screen.",
    "fieldname": "enable_nepali_date",
    "fieldtype": "Check",
-   "label": "Enable Nepali Date"
+   "label": "Enable Nepali Date",
+   "hidden": 1
   },
   {
    "default": "BS Primary",
@@ -433,7 +434,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-10 12:00:00.000000",
+ "modified": "2026-12-10 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance Settings",

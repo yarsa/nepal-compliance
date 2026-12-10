@@ -269,10 +269,7 @@ def load_nepali_date(doc, method):
         doc.nepali_date = None
         return
 
-    from nepal_compliance.nepali_date_utils.utils import bs_date, nepal_compliance_enabled
-
-    if not nepal_compliance_enabled():
-        return
+    from nepal_compliance.nepali_date_utils.utils import bs_date
 
     bs = bs_date(ad_value)
     # bs_date() returns the input unchanged when conversion is skipped or fails;

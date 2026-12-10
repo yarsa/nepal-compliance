@@ -3,14 +3,6 @@ import re
 from nepal_compliance.nepali_date_utils.nepali_date import bs_calendar_range, format_bs, format_bs_datetime
 from datetime import date, datetime, time
 
-def nepal_compliance_enabled() -> bool:
-    try:
-        settings = frappe.get_single("Nepal Compliance Settings")
-        return bool(settings.enable_nepali_date)
-    except Exception as e:
-        frappe.log_error(f"Error checking Nepal Compliance settings: {e}", "Nepal Compliance Settings Check")
-        return False
-
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}$")
@@ -39,12 +31,9 @@ def bs_date(value, numeric=False):
         return value
 
     try:
-        settings = frappe.get_cached_doc("Nepal Compliance Settings")
-        if not settings.enable_nepali_date:
-            return value
-        fmt = settings.date_format or "YYYY-MM-DD"
+        fmt = frappe.get_cached_doc("Nepal Compliance Settings").date_format or "YYYY-MM-DD"
     except Exception:
-        return value
+        fmt = "YYYY-MM-DD"
     if numeric and "MMMM" in fmt:
         fmt = "YYYY-MM-DD"
 
@@ -71,7 +60,7 @@ def bs_date(value, numeric=False):
 
 
 def bs_date_text(value):
-    """BS text for a date, or "" when it cannot be shown in BS (Nepali dates off, outside the calendar)."""
+    """BS text for a date, or "" when it is outside the BS calendar."""
     if not value or not isinstance(value, (date, str)):
         return ""
     converted = bs_date(value)
@@ -92,9 +81,6 @@ def _date_column(column):
 
 def add_bs_date_columns(columns, data):
     """Add a BS text column after each Date column, so exports carry both calendars."""
-    if not nepal_compliance_enabled():
-        return columns, data
-
     new_columns, added = [], []
     for index, column in enumerate(columns):
         new_columns.append(column)

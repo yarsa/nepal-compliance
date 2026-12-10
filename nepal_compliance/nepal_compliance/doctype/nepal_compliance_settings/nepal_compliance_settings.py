@@ -152,7 +152,7 @@ class NepalComplianceSettings(Document):
 
     def on_update(self):
         """Refresh cached Date Display and sync VAT accounts into company tax templates."""
-        if any(self.has_value_changed(f) for f in ("default_date_display", "date_format", "enable_nepali_date")):
+        if any(self.has_value_changed(f) for f in ("default_date_display", "date_format")):
             # every user's cached boot info carries these
             frappe.cache.delete_key("bootinfo")
         self.sync_vat_accounts_to_templates()

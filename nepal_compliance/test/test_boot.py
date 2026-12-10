@@ -9,7 +9,7 @@ VAT_ACCOUNTS = {"ACME": {"sales": "VAT Payable - A", "purchase": "VAT Receivable
 
 
 def cached_doc(doctype, name=None):
-    return frappe._dict(enable_nepali_date=1, date_format="YYYY-MM-DD")
+    return frappe._dict(date_format="YYYY-MM-DD")
 
 
 @patch("frappe.session", frappe._dict(user="accounts@example.com"))

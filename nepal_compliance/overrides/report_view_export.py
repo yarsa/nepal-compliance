@@ -14,7 +14,7 @@ from frappe.desk.reportview import (
 from frappe.model.db_query import DatabaseQuery
 
 from nepal_compliance.nepali_date_utils.date_display import get_date_display
-from nepal_compliance.nepali_date_utils.utils import bs_date_text, nepal_compliance_enabled
+from nepal_compliance.nepali_date_utils.utils import bs_date_text
 
 STANDARD_DATETIME_FIELDS = ("creation", "modified")
 
@@ -154,7 +154,7 @@ def date_column_indexes(doctype, fields):
 
 def add_bs_columns(doctype, data, fields):
     """Add a BS text column after each date column; the AD column stays as it is for re-import."""
-    if not data or not nepal_compliance_enabled() or get_date_display() == "AD Only":
+    if not data or get_date_display() == "AD Only":
         return data
     try:
         indexes = set(date_column_indexes(doctype, fields))

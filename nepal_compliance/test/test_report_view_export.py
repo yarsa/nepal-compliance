@@ -48,8 +48,7 @@ class TestReportViewExport(unittest.TestCase):
         return list(csv.reader(io.StringIO(frappe.response["filecontent"].decode())))
 
     @patch.object(export, "get_date_display", return_value="BS Primary")
-    @patch.object(export, "nepal_compliance_enabled", return_value=True)
-    def test_bs_column_after_each_date_column(self, _enabled, _display):
+    def test_bs_column_after_each_date_column(self, _display):
         header, row = self._export_csv(["name", "`tabToDo`.`date`", "creation"])
         date_at = header.index("Due Date")
         self.assertEqual(header[date_at + 1], "Due Date (BS)")
@@ -59,22 +58,19 @@ class TestReportViewExport(unittest.TestCase):
         self.assertEqual(len(header), len(row))
 
     @patch.object(export, "get_date_display", return_value="AD Only")
-    @patch.object(export, "nepal_compliance_enabled", return_value=True)
-    def test_no_bs_columns_for_ad_only(self, _enabled, _display):
+    def test_no_bs_columns_for_ad_only(self, _display):
         header, _row = self._export_csv(["name", "`tabToDo`.`date`"])
         self.assertFalse(any(label.endswith("(BS)") for label in header))
 
     @patch.object(export, "get_date_display", return_value="BS Primary")
-    @patch.object(export, "nepal_compliance_enabled", return_value=True)
-    def test_export_survives_a_bs_failure(self, _enabled, _display):
+    def test_export_survives_a_bs_failure(self, _display):
         data = [["Sr", "Due Date"], [1, "2026-12-10"]]
         with patch.object(export, "bs_date_text", side_effect=RuntimeError), \
                 patch.object(export.frappe, "log_error"):
             self.assertEqual(export.add_bs_columns("ToDo", data, ["`tabToDo`.`date`"]), data)
 
     @patch.object(export, "get_date_display", return_value="BS Primary")
-    @patch.object(export, "nepal_compliance_enabled", return_value=True)
-    def test_totals_row_gets_blank_bs_cell(self, _enabled, _display):
+    def test_totals_row_gets_blank_bs_cell(self, _display):
         data = [["Sr", "Due Date", "Amount"], [1, "2026-12-10", 5], ["", "", 5]]
         result = export.add_bs_columns("ToDo", data, ["`tabToDo`.`date`", "count(*) as amount"])
         self.assertEqual(result[0], ["Sr", "Due Date", "Due Date (BS)", "Amount"])

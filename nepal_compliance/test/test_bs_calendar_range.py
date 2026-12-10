@@ -31,13 +31,15 @@ class TestBSCalendarRange(unittest.TestCase):
         throw.assert_not_called()
 
 
-    def test_bs_date_text_is_blank_when_bs_cannot_be_shown(self):
+    def test_bs_date_text_is_blank_outside_the_calendar(self):
         self.assertEqual(utils.bs_date_text("2099-12-31"), "")
-        with patch.object(utils.frappe, "get_cached_doc", return_value=frappe._dict(enable_nepali_date=0)):
-            self.assertEqual(utils.bs_date_text("2026-12-10"), "")
+
+    def test_retired_switch_no_longer_turns_bs_off(self):
+        with patch.object(utils.frappe, "get_cached_doc", return_value=frappe._dict(enable_nepali_date=0, date_format="YYYY-MM-DD")):
+            self.assertEqual(utils.bs_date_text("2026-12-10"), "2083-08-24")
 
     def test_numeric_keeps_month_names_out_of_ird_files(self):
-        settings = frappe._dict(enable_nepali_date=1, date_format="MMMM D, YYYY")
+        settings = frappe._dict(date_format="MMMM D, YYYY")
         with patch.object(utils.frappe, "get_cached_doc", return_value=settings):
             self.assertEqual(utils.bs_date("2026-12-10"), "Mangsir 24, 2083")
             self.assertEqual(utils.bs_date("2026-12-10", numeric=True), "2083-08-24")

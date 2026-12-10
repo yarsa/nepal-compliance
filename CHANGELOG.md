@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Deprecated
 
+- **Enable Nepali Date** in Nepal Compliance Settings. It is hidden and no longer read: BS dates on prints, reports, exports and IRD files are always produced. Sites that had it off are moved to Default Date Display **AD Only**, so their screens stay in AD. A later release removes the field.
 - The `nepali_*` and `*_bs` Data fields that store a BS copy of a date (97 fields on about 70 doctypes, e.g. Sales Invoice `nepali_date`). The app no longer reads them, and they are now hidden and read-only. Sales Invoice and Sales Order still fill `nepali_date` on save, and Payroll Entry and Salary Slip still fill their start and end copies. A later release removes them all. Read the AD field and convert it with `bs_date` or `format_bs` instead.
 
 ### Added

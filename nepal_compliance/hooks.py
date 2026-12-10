@@ -33,7 +33,6 @@ app_include_js = [
     "/assets/nepal_compliance/js/nepali_date_lib.js?v=calendar-1",
     "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=display-1",
     "/assets/nepal_compliance/js/nepali_date_override.js?v=display-6",
-    "/assets/nepal_compliance/js/filter_patch.js",
     "/assets/nepal_compliance/js/formatter.js?v=display-4",
     "/assets/nepal_compliance/js/report_filter.js?v=popover-3",
     "/assets/nepal_compliance/js/ird_bs_dates.js?v=bs-ad-switch-1",
