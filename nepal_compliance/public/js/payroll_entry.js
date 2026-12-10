@@ -113,8 +113,6 @@ function applyBsMonth(frm) {
             frm.set_value({
                 start_date: range.start,
                 end_date: range.end,
-                nepali_start_date: NepaliFunctions.AD2BS(range.start),
-                nepali_end_date: NepaliFunctions.AD2BS(range.end),
             }).then(() => {
                 frm._nc_month_applying = false;
             });
@@ -146,11 +144,6 @@ frappe.ui.form.on("Payroll Entry", {
         }
     },
 
-    refresh(frm) {
-        frm.set_df_property("nepali_start_date", "hidden", 1);
-        frm.set_df_property("nepali_end_date", "hidden", 1);
-    },
-
     payroll_frequency(frm) {
         if (getPayrollFrequency(frm) !== "monthly") {
             frm.set_value("nepali_payroll_month", "");
@@ -171,9 +164,6 @@ frappe.ui.form.on("Payroll Entry", {
             const adIso = computeMonthlyEndDate(frm);
             if (adIso) {
                 frm.set_value("end_date", adIso);
-                frm.set_value("nepali_end_date", NepaliFunctions.AD2BS(adIso));
-                frm.refresh_field("end_date");
-                frm.refresh_field("nepali_end_date");
                 return;
             }
         }
@@ -194,22 +184,11 @@ frappe.ui.form.on("Payroll Entry", {
 
     start_date(frm) {
         clearBsMonthIfChanged(frm, "start_date");
-        if (frm.doc.start_date) {
-            const nepaliStartDate = NepaliFunctions.AD2BS(frm.doc.start_date);
-            frappe.model.set_value(frm.doctype, frm.docname, "nepali_start_date", nepaliStartDate);
-            frm.refresh_field("nepali_start_date");
-        }
-
         frm.trigger("set_end_date");
     },
 
     end_date(frm) {
         clearBsMonthIfChanged(frm, "end_date");
-        if (frm.doc.end_date) {
-            const nepaliEndDate = NepaliFunctions.AD2BS(frm.doc.end_date);
-            frappe.model.set_value(frm.doctype, frm.docname, "nepali_end_date", nepaliEndDate);
-            frm.refresh_field("nepali_end_date");
-        }
     },
 
 });

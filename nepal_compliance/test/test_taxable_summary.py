@@ -615,7 +615,6 @@ class TestLegacyIrdReportCalculation(unittest.TestCase):
                 stored_taxable_amount=0,
                 stored_item_vat_detail=None,
                 customs_declaration_number=None,
-                customs_declaration_date_bs=None,
                 posting_date="2026-07-23",
             )
         ]

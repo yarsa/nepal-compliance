@@ -9,7 +9,6 @@ NO_COPY_FIELDS = {
         "cbms_response",
         "customs_declaration_number",
         "customs_declaration_date",
-        "customs_declaration_date_bs",
         "attach_sales_invoice",
     ),
     "Purchase Invoice": (

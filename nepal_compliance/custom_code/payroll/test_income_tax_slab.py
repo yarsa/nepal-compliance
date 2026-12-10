@@ -45,7 +45,6 @@ class TestIncomeTaxSlab(FrappeTestCase):
                 "year_start_date": today(),
                 "year_end_date": add_days(add_years(today(), 1), -1),
                 "companies": [{"company": cls.company}],
-                "nepali_year_start_date": today(),
             }).insert(ignore_permissions=True)
             cls._created_fiscal_year = True
 
@@ -74,7 +73,6 @@ class TestIncomeTaxSlab(FrappeTestCase):
             self.company,
             self.fiscal_year.year_start_date,
             self.currency,
-            self.fiscal_year.nepali_year_start_date
         )
 
         slab_name = f"{self.company} - Income Tax Slab"
@@ -91,7 +89,6 @@ class TestIncomeTaxSlab(FrappeTestCase):
             self.company,
             self.fiscal_year.year_start_date,
             self.currency,
-            self.fiscal_year.nepali_year_start_date
         )
 
         # Run again
@@ -99,7 +96,6 @@ class TestIncomeTaxSlab(FrappeTestCase):
             self.company,
             self.fiscal_year.year_start_date,
             self.currency,
-            self.fiscal_year.nepali_year_start_date
         )
 
         slab_name = f"{self.company} - Income Tax Slab"

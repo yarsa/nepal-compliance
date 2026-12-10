@@ -23,7 +23,7 @@ class TestQRCodeNepaliDate(unittest.TestCase):
         # the stored copy is empty on Purchase Invoices; the QR must not depend on it
         doc = frappe._dict(
             doctype="Purchase Invoice", supplier="SUP-1", posting_date=date(2026, 12, 10),
-            nepali_date=None, due_date=None, total_taxes_and_charges=0, discount_amount=0,
+            due_date=None, total_taxes_and_charges=0, discount_amount=0,
             grand_total=100, qr_code=None,
         )
 

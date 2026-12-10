@@ -12,11 +12,8 @@ All notable changes to this project are documented here. The format follows [Kee
   - Print formats and emails show whatever their template asks for. Use the `format_bs` or `bs_date` Jinja helpers for BS. The print formats shipped with this app already do.
   - Custom print formats that relied on `doc.get_formatted` showing BS now show AD.
 - The **Use AD Date** checkbox on User is replaced by **Date Display**. Users who had it ticked are moved to **AD Only**. AD Only now shows no BS date anywhere, including the BS hint under date fields.
-
-### Deprecated
-
-- **Enable Nepali Date** in Nepal Compliance Settings. It is hidden and no longer read: BS dates on prints, reports, exports and IRD files are always produced. Sites that had it off are moved to Default Date Display **AD Only**, so their screens stay in AD. A later release removes the field.
-- The `nepali_*` and `*_bs` Data fields that store a BS copy of a date (97 fields on about 70 doctypes, e.g. Sales Invoice `nepali_date`). The app no longer reads them, and they are now hidden and read-only. Sales Invoice and Sales Order still fill `nepali_date` on save, and Payroll Entry and Salary Slip still fill their start and end copies. A later release removes them all. Read the AD field and convert it with `bs_date` or `format_bs` instead.
+- **Enable Nepali Date** is removed from Nepal Compliance Settings. BS dates on prints, reports, exports and IRD files are always produced. Sites that want AD on screen set Default Date Display to **AD Only**.
+- The `nepali_*` and `*_bs` Data fields that stored a BS copy of a date (97 fields on about 70 doctypes, e.g. Sales Invoice `nepali_date`) are deleted. Read the AD field and convert it with `bs_date` or `format_bs` instead. Custom print formats, reports or scripts that read these fields need the same change.
 
 ### Added
 

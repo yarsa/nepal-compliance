@@ -28,9 +28,6 @@ frappe.ui.form.on('Salary Slip', {
     },
 
     refresh: function(frm) {
-        frm.set_df_property('nepali_start_date', 'hidden', 1);
-        frm.set_df_property('nepali_end_date', 'hidden', 1);
- 
         calculate_selected_earnings(frm);
     },
     employee: function(frm) {
@@ -135,22 +132,6 @@ frappe.ui.form.on('Salary Slip', {
     
         } catch (error) {
             frappe.msgprint(__('Error adding tax components'));
-        }
-    },
- 
-    start_date(frm) {
-        if (frm.doc.start_date) {
-            const nepaliStartDate = NepaliFunctions.AD2BS(frm.doc.start_date);
-            frappe.model.set_value(frm.doctype, frm.docname, "nepali_start_date", nepaliStartDate);
-            frm.refresh_field('nepali_start_date');
-        }
-    },
- 
-    end_date(frm) {
-        if (frm.doc.end_date) {
-            const nepaliEndDate = NepaliFunctions.AD2BS(frm.doc.end_date);
-            frappe.model.set_value(frm.doctype, frm.docname, "nepali_end_date", nepaliEndDate);
-            frm.refresh_field('nepali_end_date');
         }
     }
 });

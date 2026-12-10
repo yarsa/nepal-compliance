@@ -254,29 +254,6 @@ def set_vat_numbers(doc, method):
                 if company_vat:
                     doc.supplier_vat_number = company_vat
 
-def load_nepali_date(doc, method):
-    if not hasattr(doc, "nepali_date"):
-        return
-
-    ad_field = "posting_date" if hasattr(doc, "posting_date") else (
-        "transaction_date" if hasattr(doc, "transaction_date") else None
-    )
-    if not ad_field:
-        return
-
-    ad_value = doc.get(ad_field)
-    if not ad_value:
-        doc.nepali_date = None
-        return
-
-    from nepal_compliance.nepali_date_utils.utils import bs_date
-
-    bs = bs_date(ad_value)
-    # bs_date() returns the input unchanged when conversion is skipped or fails;
-    # only store the result when it actually differs from the AD value.
-    if bs and str(bs).strip() != str(ad_value).strip():
-        doc.nepali_date = str(bs).strip()
-
 def bill_no_required(doc, method):
     if doc.doctype != "Purchase Invoice":
         return

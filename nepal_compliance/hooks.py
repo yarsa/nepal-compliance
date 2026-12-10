@@ -242,14 +242,12 @@ doc_events = {
         "validate": [
             "nepal_compliance.ird_country.set_invoice_party_country",
             "nepal_compliance.qr_code.create_qr_code",
-            "nepal_compliance.utils.load_nepali_date",
             "nepal_compliance.utils.set_taxable_amounts",
             "nepal_compliance.utils.validate_manual_sales_invoice_name",
         ]
     },
     "Sales Order" : {
         "validate": [
-            "nepal_compliance.utils.load_nepali_date",
             "nepal_compliance.utils.set_taxable_amounts",
         ]
     },

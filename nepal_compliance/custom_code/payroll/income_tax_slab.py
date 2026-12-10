@@ -1,6 +1,5 @@
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
-from nepal_compliance.nepali_date_utils.utils import bs_date_text
 
 def create_income_tax_slabs_for_all_companies():
     
@@ -12,8 +11,7 @@ def create_income_tax_slabs_for_all_companies():
         if fiscal_year:
             year_start_date = fiscal_year.year_start_date
             company_currency = company["default_currency"]
-            nepali_date = bs_date_text(year_start_date)
-            create_income_tax_slab_for_company(company["name"], year_start_date, company_currency, nepali_date)
+            create_income_tax_slab_for_company(company["name"], year_start_date, company_currency)
         else:
             frappe.msgprint(f"No fiscal year found for company: {company['name']}")
 
@@ -24,7 +22,7 @@ def get_fiscal_year_for_company(company_name):
     except frappe.exceptions.ValidationError:
         return None
 
-def create_income_tax_slab_for_company(company_name, year_start_date, company_currency, nepali_date):
+def create_income_tax_slab_for_company(company_name, year_start_date, company_currency):
 
     income_tax_slab_name = f"{company_name} - Income Tax Slab"
     existing_slab = frappe.get_all("Income Tax Slab", filters={"name": income_tax_slab_name}, fields=["name"])
@@ -37,7 +35,6 @@ def create_income_tax_slab_for_company(company_name, year_start_date, company_cu
         income_tax_slab.company = company_name
         income_tax_slab.currency = company_currency
         income_tax_slab.effective_from = year_start_date
-        income_tax_slab.nepali_date = nepali_date
 
     # Nepal income tax slabs (single set, identical for married and unmarried).
     # condition is None on every slab so the brackets apply regardless of marital status.
