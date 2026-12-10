@@ -106,7 +106,7 @@ function restoreComponents(frm) {
 }
  
 function bsMonthEndDate(args) {
-    if (frappe.boot.use_ad_date || cur_frm?.doctype !== 'Salary Slip') return null;
+    if (frappe.boot.use_ad_date || frappe.get_route()[1] !== 'Salary Slip') return null;
     if ((args.frequency || 'Monthly') !== 'Monthly' || !args.start_date) return null;
     const bs = NepaliDateLib.adToBs(new Date(`${args.start_date}T00:00:00Z`));
     const days = NepaliDateLib.getDaysInMonth(bs.year, bs.monthIndex);
