@@ -1,23 +1,8 @@
-frappe.provide('frappe.listview_settings');
-
 const DatePickerConfig = {
+    // report filters that hold AD dates; Date controls already get the BS/AD picker
+    FIELDS: ['from_nepali_date', 'to_nepali_date'],
 
-    _eventsAttached: false,
-
-    FIELDS: [
-        'nepali_date', 'from_nepali_date', 'to_nepali_date',
-        'nepali_start_date', 'nepali_end_date',
-        'valid_from_bs', 'valid_to_bs',
-        'from_date_bs', 'to_date_bs',
-        'start_date_bs', 'end_date_bs',
-        'att_fr_date_bs', 'att_to_date_bs',
-        'effective_from_bs', 'effective_to_bs',
-        'manufacturing_date_bs', 'expiry_date_bs',
-        'encashment_date_bs'
-    ],
-
-    initializePickers(listview) {
-        this.listview = listview;
+    initializePickers() {
         this._initializePickerInputs();
     },
 
@@ -57,8 +42,9 @@ const DatePickerConfig = {
 
     setupCalendarPopover($input) {
         NepaliCalendarLib.bind($input[0], () => {
-            let initialBS = $input.val() || (NepaliFunctions?.getToday?.() ?? "");
-            if (typeof initialBS === "string") initialBS = initialBS.replace(/\./g, "-");
+            // the picker wants ISO BS; the input shows the display format, which may use month names
+            const ad = $input.data("ad-value") || NepaliFunctions?.BS2AD?.($input.val());
+            const initialBS = ad ? NepaliFunctions.AD2BS(ad, false) : undefined;
 
             const popover = NepaliCalendarLib.open($input[0], {
                 selectedDateBS: initialBS,
@@ -73,45 +59,5 @@ const DatePickerConfig = {
                 }
             });
         });
-    },
-
-    attachEvents(listview) {
-        if (this._eventsAttached) return;
-        this._eventsAttached = true;
-        
-        $(document).on("change", "input.nepali-picker-initialized", (e) => {
-            // const fieldName = $inp.attr("data-fieldname");
-            const $inp = $(e.target);
-            const fieldName = $inp.attr("data-fieldname");
-            const adValue = $inp.data("ad-value");
-            if (!adValue) return;
-            const adFieldName = fieldName.endsWith("_bs") 
-                ? fieldName.slice(0, -3) 
-                : fieldName;
-
-            listview.filter_area?.add([
-                [listview.doctype, adFieldName, "=", adValue]
-            ]);
-
-            listview.refresh();
-        });
     }
 };
-
-function enableNepaliDateFilters(doctype) {
-    const existing = frappe.listview_settings[doctype] || {};
-    const existingOnload = existing.onload;
-    
-    frappe.listview_settings[doctype] = {
-        ...existing,
-        onload(listview) {
-            if (existingOnload) existingOnload.call(this, listview);
-            DatePickerConfig.initializePickers(listview);
-            DatePickerConfig.attachEvents(listview);
-        }
-    };
-}
-
-[   "Purchase Invoice", "GL Entry", "Sales Invoice",
-    "Journal Entry", "POS Invoice", "Employee Attendance Tool"
-].forEach(enableNepaliDateFilters);

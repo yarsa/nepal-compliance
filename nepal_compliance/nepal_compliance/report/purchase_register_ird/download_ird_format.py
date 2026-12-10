@@ -171,7 +171,7 @@ def _build_purchase_register_workbook(rows, filters, *, title, subtitle, file_na
 
     for row_idx, inv in enumerate(rows, start=7):
         posting_date = inv.get("posting_date")
-        posting_bs = bs_date(posting_date) if posting_date else ""
+        posting_bs = bs_date(posting_date, numeric=True) if posting_date else ""
         row_data = [
             posting_bs,
             inv.get("invoice"),

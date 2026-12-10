@@ -3,6 +3,7 @@ from frappe import _
 from typing import Optional
 
 from nepal_compliance.print_seal import get_sales_invoice_print_format
+from nepal_compliance.nepali_date_utils.utils import bs_date_text
 
 @frappe.whitelist(methods=["POST"])
 def send_invoice_email(docname: str, doctype: str, auto_send: bool = False) -> None:
@@ -26,7 +27,7 @@ def send_invoice_email(docname: str, doctype: str, auto_send: bool = False) -> N
             <ul>
             <li><strong>Invoice Number:</strong> {doc.name}</li>
             <li><strong>Invoice Date:</strong> {doc.posting_date}</li>
-            <li><strong>Nepali Date:</strong> {doc.nepali_date}</li>
+            <li><strong>Nepali Date:</strong> {bs_date_text(doc.posting_date)}</li>
             <li><strong>Due Date:</strong> {doc.due_date}</li>
             <li><strong>Discount Amount:</strong> {doc.discount_amount}</li>
             <li><strong>Total Tax and Charges:</strong> {doc.total_taxes_and_charges}</li>
@@ -53,7 +54,7 @@ def send_invoice_email(docname: str, doctype: str, auto_send: bool = False) -> N
             <ul>
             <li><strong>Invoice Number:</strong> {doc.name}</li>
             <li><strong>Invoice Date:</strong> {doc.posting_date}</li>
-            <li><strong>Nepali Date:</strong> {doc.nepali_date}</li>
+            <li><strong>Nepali Date:</strong> {bs_date_text(doc.posting_date)}</li>
             <li><strong>Due Date:</strong> {doc.due_date}</li>
             <li><strong>Discount Amount:</strong> {doc.discount_amount}</li>
             <li><strong>Total Tax and Charges:</strong> {doc.total_taxes_and_charges}</li>

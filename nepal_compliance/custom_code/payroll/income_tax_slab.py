@@ -1,5 +1,6 @@
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
+from nepal_compliance.nepali_date_utils.utils import bs_date_text
 
 def create_income_tax_slabs_for_all_companies():
     
@@ -11,7 +12,7 @@ def create_income_tax_slabs_for_all_companies():
         if fiscal_year:
             year_start_date = fiscal_year.year_start_date
             company_currency = company["default_currency"]
-            nepali_date = fiscal_year.nepali_year_start_date
+            nepali_date = bs_date_text(year_start_date)
             create_income_tax_slab_for_company(company["name"], year_start_date, company_currency, nepali_date)
         else:
             frappe.msgprint(f"No fiscal year found for company: {company['name']}")

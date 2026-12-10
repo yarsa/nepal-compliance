@@ -3,6 +3,14 @@ from frappe import _
 from frappe.utils import cint
 
 
+# Data fields that store a BS copy of a date; read by nothing in this app, dropped in a later release
+BS_COPY_FIELD_PROPERTIES = {"hidden": 1, "read_only": 1, "no_copy": 1}
+
+
+def is_bs_copy_field(fieldname, fieldtype):
+    return fieldtype == "Data" and ("nepali" in fieldname or "_bs" in fieldname)
+
+
 def create_custom_fields(quiet=False):
     """Create Nepal Compliance custom fields on standard doctypes (idempotent)."""
     custom_fields = {
@@ -38,9 +46,12 @@ def create_custom_fields(quiet=False):
             {"fieldname": "hs_code", "label": "H.S. Code", "fieldtype": "Data", "insert_after": "uom", "fetch_from": "item_code.hs_code"}
         ],
         "User": [
-            {"fieldname": "use_ad_date", "label": "Use Ad Date", "fieldtype": "Check", "insert_after": "username",
-            "description": "<b>Disclaimer:</b> Checking this means you prefer using the default date picker (AD format) as your preferred format."},
-            {"fieldname": "signature_image", "label": "Signature", "fieldtype": "Attach Image", "insert_after": "use_ad_date",
+            {"fieldname": "use_ad_date", "label": "Use Ad Date", "fieldtype": "Check", "insert_after": "username", "hidden": 1,
+            "description": "Replaced by Date Display."},
+            {"fieldname": "date_display", "label": "Date Display", "fieldtype": "Select", "insert_after": "use_ad_date",
+            "options": "\nBS Primary\nAD Primary\nAD Only",
+            "description": "How dates show for you. Leave blank to use the default in Nepal Compliance Settings."},
+            {"fieldname": "signature_image", "label": "Signature", "fieldtype": "Attach Image", "insert_after": "date_display",
             "description": "Printed on Sales Invoices you submit, when enabled for the print format in Nepal Compliance Settings. Kept as a private file that only you and System Managers can download. A transparent PNG works best."},
         ],
         "Employee": [
@@ -427,7 +438,8 @@ def create_custom_fields(quiet=False):
                     "doctype": "Custom Field",
                     "dt": doctype_name,
                     "module": "Nepal Compliance",
-                    **field
+                    **field,
+                    **(BS_COPY_FIELD_PROPERTIES if is_bs_copy_field(field["fieldname"], field.get("fieldtype")) else {}),
                 })
                 custom_field.save()
                 if not quiet:

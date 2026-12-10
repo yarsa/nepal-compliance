@@ -1,9 +1,11 @@
 import frappe
 from frappe import _
+from nepal_compliance.nepali_date_utils.utils import add_bs_date_columns
 
 def execute(filters=None):
     columns = get_columns()
     data = get_data(filters)
+    columns, data = add_bs_date_columns(columns, data)
     return columns, data
 
 def get_columns():

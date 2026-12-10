@@ -33,6 +33,7 @@ from nepal_compliance.utils import (
     resolve_report_vat_source,
     use_legacy_ird_report_calculation,
 )
+from nepal_compliance.nepali_date_utils.utils import add_bs_date_columns
 
 ITEM_QUERY_BATCH_SIZE = 500
 
@@ -140,6 +141,7 @@ def execute(filters=None):
     prior_fy_count = sum(1 for r in data if r.get("is_prior_fy"))
     summary = get_purchase_register_summary(data, prior_fy_count=prior_fy_count)
     summary.append(check_summary(data))
+    columns, data = add_bs_date_columns(columns, data)
     return columns, filter_summary_rows(data, filters), pragyapan_import_message(data), None, summary
 
 

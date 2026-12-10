@@ -137,7 +137,7 @@ def generate_ird_purchase_register_excel():
         row_idx = data_start_row + i
         row_posting_date = inv.get("posting_date")
         try:
-            posting_bs = bs_date(row_posting_date) if row_posting_date else ""
+            posting_bs = bs_date(row_posting_date, numeric=True) if row_posting_date else ""
         except Exception:
             posting_bs = ""
         row_data = [

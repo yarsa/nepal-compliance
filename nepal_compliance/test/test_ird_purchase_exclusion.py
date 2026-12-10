@@ -36,9 +36,10 @@ class TestIrdPurchaseExclusionCondition(unittest.TestCase):
         self.assertIn("pi.exclude_from_ird_register = 0", condition)
         self.assertIn("ird_excluded.name = pi.return_against", condition)
 
+    @patch.object(purchase_vat_register, "add_bs_date_columns", side_effect=lambda columns, data: (columns, data))
     @patch.object(purchase_vat_register, "ird_purchase_exclusion_condition", return_value="EXCLUDED")
     @patch.object(purchase_vat_register.frappe.db, "sql", return_value=[])
-    def test_purchase_vat_register_applies_the_condition(self, sql, _condition):
+    def test_purchase_vat_register_applies_the_condition(self, sql, _condition, _bs_columns):
         purchase_vat_register.execute(frappe._dict())
         self.assertIn("AND EXCLUDED", sql.call_args.args[0])
 

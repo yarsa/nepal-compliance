@@ -4,6 +4,7 @@
 from __future__ import unicode_literals
 import frappe
 from frappe import _
+from nepal_compliance.nepali_date_utils.utils import add_bs_date_columns
 
 
 def execute(filters=None):
@@ -183,4 +184,5 @@ def execute(filters=None):
 			elif tax.rate in [1.5, 15]:
 				tds = tax.tax_amount_after_discount_amount if tax.tax_amount_after_discount_amount is not None else tax.tax_amount
 		data.append([sale.posting_date, sale.name, sale.customer, sale.customer_group, sale.project, sale.cost_center, sale.vat_number if sale.vat_number else sale.tax_id, sale.owner, total_qty, sale.total, sale.discount_amount, gross_total, net_total, vat, tds, sale.total_taxes_and_charges, sale.total_advance, sale.grand_total, sale.rounded_total, sale.outstanding_amount])
+	columns, data = add_bs_date_columns(columns, data)
 	return columns, data

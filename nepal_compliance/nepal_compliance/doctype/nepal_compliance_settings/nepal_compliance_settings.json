@@ -8,6 +8,7 @@
   "general_tab",
   "nepali_date_section",
   "enable_nepali_date",
+  "default_date_display",
   "nepali_date_column",
   "date_format",
   "settings_section",
@@ -83,15 +84,24 @@
    "label": "Enable Nepali Date"
   },
   {
+   "default": "BS Primary",
+   "description": "How dates show for users who have not picked their own Date Display on their user profile.",
+   "fieldname": "default_date_display",
+   "fieldtype": "Select",
+   "label": "Default Date Display",
+   "options": "BS Primary\nAD Primary\nAD Only"
+  },
+  {
    "fieldname": "nepali_date_column",
    "fieldtype": "Column Break"
   },
   {
    "default": "YYYY-MM-DD",
+   "description": "How BS dates are written. MMMM D, YYYY gives Mangsir 24, 2083.",
    "fieldname": "date_format",
    "fieldtype": "Select",
    "label": "Date Format",
-   "options": "YYYY-MM-DD\nYYYY-M-D\nYYYY.MM.DD\nYYYY.M.D\nYYYY/MM/DD\nYYYY/M/D"
+   "options": "YYYY-MM-DD\nYYYY-M-D\nYYYY.MM.DD\nYYYY.M.D\nYYYY/MM/DD\nYYYY/M/D\nMMMM D, YYYY\nD MMMM YYYY"
   },
   {
    "description": "Applies only to the DocTypes listed in Restricted DocTypes. Users with an Allowed Role are not restricted.",
@@ -423,7 +433,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 14:15:10.422968",
+ "modified": "2026-12-10 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance Settings",

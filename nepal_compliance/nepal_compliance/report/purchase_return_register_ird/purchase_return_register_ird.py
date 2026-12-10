@@ -30,6 +30,7 @@ from nepal_compliance.utils import (
     resolve_report_vat_source,
     use_legacy_ird_report_calculation,
 )
+from nepal_compliance.nepali_date_utils.utils import add_bs_date_columns
 
 ITEM_QUERY_BATCH_SIZE = 500
 
@@ -39,6 +40,7 @@ def execute(filters=None):
     columns = check_columns(get_columns())
     data = decorate_rows(get_data(filters), "Purchase Invoice", filters)
     summary = [check_summary(data)]
+    columns, data = add_bs_date_columns(columns, data)
     return columns, filter_summary_rows(data, filters), pragyapan_import_message(data), None, summary
 
 def get_columns():

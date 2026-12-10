@@ -2,24 +2,13 @@ function getPayrollFrequency(frm) {
     return (frm.doc.payroll_frequency || "").toLowerCase();
 }
 
+// matches the server get_end_date override
 function shouldUseBsEndDate(frm) {
-    const use_ad_date =
-        (frappe.boot?.use_ad_date !== undefined)
-            ? frappe.boot.use_ad_date
-            : frappe.boot?.user?.use_ad_date ?? true;
     const frequency = getPayrollFrequency(frm);
-
-    return (frequency === "monthly" || frequency === "") && (!!frm.doc.nepali_start_date || !use_ad_date);
+    return (frequency === "monthly" || frequency === "") && frappe.boot?.date_display !== "AD Only";
 }
 
 function getBsStartIso(frm) {
-    if (frm.doc.nepali_start_date) {
-        const parsed = NepaliDateLib?.parse?.(frm.doc.nepali_start_date, "BS");
-        if (parsed?.year !== undefined) {
-            return `${parsed.year}-${String(parsed.monthIndex + 1).padStart(2, "0")}-${String(parsed.day).padStart(2, "0")}`;
-        }
-    }
-
     if (frm.doc.start_date) {
         return NepaliFunctions.AD2BS(frm.doc.start_date, false);
     }
@@ -223,20 +212,4 @@ frappe.ui.form.on("Payroll Entry", {
         }
     },
 
-    nepali_start_date(frm) {
-        if (frm.doc.nepali_start_date) {
-            const startDate = NepaliFunctions.BS2AD(frm.doc.nepali_start_date);
-            frappe.model.set_value(frm.doctype, frm.docname, "start_date", startDate);
-            frm.refresh_field("start_date");
-            frm.trigger("set_end_date");
-        }
-    },
-
-    nepali_end_date(frm) {
-        if (frm.doc.nepali_end_date) {
-            const endDate = NepaliFunctions.BS2AD(frm.doc.nepali_end_date);
-            frappe.model.set_value(frm.doctype, frm.docname, "end_date", endDate);
-            frm.refresh_field("end_date");
-        }
-    },
 });

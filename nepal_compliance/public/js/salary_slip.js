@@ -152,20 +152,6 @@ frappe.ui.form.on('Salary Slip', {
             frappe.model.set_value(frm.doctype, frm.docname, "nepali_end_date", nepaliEndDate);
             frm.refresh_field('nepali_end_date');
         }
-    },
-    nepali_start_date(frm) {
-        if (frm.doc.nepali_start_date) {
-            const startDate = NepaliFunctions.BS2AD(frm.doc.nepali_start_date);
-            frappe.model.set_value(frm.doctype, frm.docname, "start_date", startDate);
-            frm.refresh_field('start_date');
-        }
-    },
-    nepali_end_date(frm) {
-        if (frm.doc.nepali_end_date) {
-            const endDate = NepaliFunctions.BS2AD(frm.doc.nepali_end_date);
-            frappe.model.set_value(frm.doctype, frm.docname, "end_date", endDate);
-            frm.refresh_field('end_date');
-        }
     }
 });
  

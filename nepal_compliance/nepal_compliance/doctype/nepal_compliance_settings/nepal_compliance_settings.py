@@ -7,7 +7,6 @@ from frappe.core.doctype.user_permission.user_permission import get_user_permiss
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter, make_property_setter
 from frappe.model.document import Document
 from frappe.utils import cint, flt
-import redis
 
 from nepal_compliance.form_layout import apply_form_layout, get_extra_field_candidates
 from nepal_compliance.tax_templates import (
@@ -152,16 +151,10 @@ class NepalComplianceSettings(Document):
         return removed
 
     def on_update(self):
-        """Clear cached date settings and sync VAT accounts into company tax templates."""
-        cache = frappe.cache()
-        for key in (
-            "nepal_compliance:bs_enabled",
-            "nepal_compliance:date_format",
-        ):
-            try:
-                cache.delete_key(key)
-            except redis.exceptions.RedisError:
-                frappe.log_error(f"Failed to clear cache key: {key}", "Nepal Compliance")
+        """Refresh cached Date Display and sync VAT accounts into company tax templates."""
+        if any(self.has_value_changed(f) for f in ("default_date_display", "date_format", "enable_nepali_date")):
+            # every user's cached boot info carries these
+            frappe.cache.delete_key("bootinfo")
         self.sync_vat_accounts_to_templates()
         self.sync_sales_invoice_print_format()
         if self._form_layout_changed():

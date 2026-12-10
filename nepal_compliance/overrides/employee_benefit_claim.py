@@ -6,6 +6,7 @@ from hrms.hr.utils import validate_active_employee
 from hrms.payroll.doctype.payroll_period.payroll_period import get_payroll_period
 from hrms.payroll.doctype.employee_benefit_claim.employee_benefit_claim import EmployeeBenefitClaim as HRMSEmployeeBenefitClaim
 from nepal_compliance.api.employee_benefit_claim import get_max_amount_eligible
+from nepal_compliance.nepali_date_utils.date_display import format_date_for_user
 
 class CustomEmployeeBenefitClaim(HRMSEmployeeBenefitClaim):
     def validate(self):
@@ -30,7 +31,7 @@ class CustomEmployeeBenefitClaim(HRMSEmployeeBenefitClaim):
         if not payroll_period:
             frappe.throw(
                 _("{0} is not in a valid Payroll Period").format(
-                    frappe.format(self.claim_date, dict(fieldtype="Date"))
+                    format_date_for_user(self.claim_date)
                 )
             )
 

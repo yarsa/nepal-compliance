@@ -126,7 +126,7 @@ def generate_ird_sales_register_excel():
         is_grand_total_row = inv.get("customer_name") == "कुल जम्मा"
 
         posting_date = inv.get("posting_date")
-        posting_bs = bs_date(posting_date) if posting_date else ""
+        posting_bs = bs_date(posting_date, numeric=True) if posting_date else ""
 
         if is_grand_total_row:
             ws.merge_cells(start_row=row_idx, start_column=1, end_row=row_idx, end_column=4)

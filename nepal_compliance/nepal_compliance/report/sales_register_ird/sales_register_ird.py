@@ -29,6 +29,7 @@ from nepal_compliance.utils import (
     resolve_report_vat_source,
     use_legacy_ird_report_calculation,
 )
+from nepal_compliance.nepali_date_utils.utils import add_bs_date_columns, bs_date_text
 
 ITEM_QUERY_BATCH_SIZE = 500
 
@@ -94,6 +95,7 @@ def execute(filters=None):
     data = append_sequence_gaps(data, filters, is_return=False)
     summary = get_sales_register_summary(data)
     summary.append(check_summary(data))
+    columns, data = add_bs_date_columns(columns, data)
     return columns, filter_summary_rows(data, filters), None, None, summary
 
 
@@ -144,7 +146,7 @@ def get_data(filters):
         SELECT
             si.name as invoice, si.rounded_total, si.posting_date, si.customer_name, si.tax_id as invoice_pan, si.customer, si.company,
             si.total, si.net_total, si.grand_total, si.summary_grand_total, si.total_taxes_and_charges as total_tax,
-            si.customs_declaration_number, si.customs_declaration_date_bs,
+            si.customs_declaration_number, si.customs_declaration_date, si.customs_declaration_date_bs,
             si.taxable_amount as stored_taxable_amount, si.item_vat_detail as stored_item_vat_detail,
             si.ird_party_country as stored_party_country,
             billing_address.country as address_country,
@@ -271,7 +273,7 @@ def get_data(filters):
             "Value of Exported Goods or Services": inv.net_total if is_export and inv.net_total else inv.total if is_export else 0.0,
             "export_country": customer_country if is_export else "",
             "Export Declaration Number": inv.customs_declaration_number if is_export else "",
-            "Export Declaration Date": inv.customs_declaration_date_bs if is_export else "",
+            "Export Declaration Date": (bs_date_text(inv.customs_declaration_date) or inv.customs_declaration_date_bs) if is_export else "",
         })
 
     return data

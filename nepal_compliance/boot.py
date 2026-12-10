@@ -1,5 +1,6 @@
 import frappe
 
+from nepal_compliance.nepali_date_utils.date_display import DEFAULT_DATE_DISPLAY, get_date_display
 from nepal_compliance.utils import get_configured_vat_accounts
 
 def get_boot_info(bootinfo):
@@ -7,14 +8,14 @@ def get_boot_info(bootinfo):
         return
 
     try:
-        user_doc = frappe.get_cached_doc("User", frappe.session.user)
-        bootinfo["use_ad_date"] = bool(user_doc.get("use_ad_date", 0))
+        bootinfo["date_display"] = get_date_display()
     except Exception:
         frappe.log_error(
-            "Failed to retrieve User document for boot info",
+            "Failed to read Date Display for boot info",
             "Nepal Compliance"
         )
-        bootinfo["use_ad_date"] = False
+        bootinfo["date_display"] = DEFAULT_DATE_DISPLAY
+    bootinfo["use_ad_date"] = bootinfo["date_display"] == "AD Only"
 
     try:
         settings = frappe.get_cached_doc("Nepal Compliance Settings")

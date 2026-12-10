@@ -1,8 +1,9 @@
 import frappe
-from frappe.utils import cint, getdate
+from frappe.utils import getdate
 from hrms.payroll.doctype.payroll_entry.payroll_entry import get_end_date as hrms_get_end_date
 
 from nepal_compliance.nepali_date_utils.bs_periods import end_of
+from nepal_compliance.nepali_date_utils.date_display import get_date_display
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
 
 
@@ -16,4 +17,4 @@ def get_end_date(start_date, frequency):
 
 
 def uses_ad_date():
-    return cint(frappe.db.get_value("User", frappe.session.user, "use_ad_date"))
+    return get_date_display() == "AD Only"

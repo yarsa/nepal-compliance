@@ -8,28 +8,14 @@
 	const NepaliDate = lib.NepaliDate;
 	const NepaliCalendar = lib.NepaliCalendar;
 
-	const CALENDAR_TYPE_KEY = "nepal_compliance_picker_calendar";
-	let activeCalendarType = null;
+	let activeCalendarType = "BS";
 
 	function getCalendarType() {
-		if (activeCalendarType === null) {
-			try {
-				activeCalendarType =
-					window.localStorage.getItem(CALENDAR_TYPE_KEY) === "AD" ? "AD" : "BS";
-			} catch (e) {
-				activeCalendarType = "BS";
-			}
-		}
 		return activeCalendarType;
 	}
 
 	function setCalendarType(type) {
 		activeCalendarType = type === "AD" ? "AD" : "BS";
-		try {
-			window.localStorage.setItem(CALENDAR_TYPE_KEY, activeCalendarType);
-		} catch (e) {
-			// storage blocked: the switch still works for this page
-		}
 	}
 
 	const pad2 = (n) => String(n).padStart(2, "0");

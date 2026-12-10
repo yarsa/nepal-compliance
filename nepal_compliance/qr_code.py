@@ -2,6 +2,7 @@ import qrcode
 import frappe
 from io import BytesIO
 import base64
+from nepal_compliance.nepali_date_utils.utils import bs_date_text
 
 def create_qr_code(doc, method=None):
     if getattr(frappe.local, 'is_qr_code_updated', False):
@@ -16,7 +17,7 @@ def create_qr_code(doc, method=None):
     
     contact = getattr(doc, contact_field)
     posting_date = doc.posting_date
-    nepali_date = doc.nepali_date
+    nepali_date = bs_date_text(posting_date)
     payment_due_date = doc.due_date
     tax_and_charges = doc.total_taxes_and_charges
     discount = doc.discount_amount

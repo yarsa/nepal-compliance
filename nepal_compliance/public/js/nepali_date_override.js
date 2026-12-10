@@ -5,29 +5,46 @@ function getUserDateFormat() {
 function formatDate(y, m, d, format) {
     const map = {
         YYYY: y,
+        MMMM: NepaliDateLib.MONTH_NAMES_EN_BS[m - 1],
         MM: String(m).padStart(2, "0"),
         M: m,
         DD: String(d).padStart(2, "0"),
         D: d
     };
 
-    return format.replace(/YYYY|MM|DD|M|D/g, k => map[k]);
+    return format.replace(/YYYY|MMMM|MM|DD|M|D/g, k => map[k]);
+}
+
+// common spellings people type besides the names the picker shows
+const BS_MONTH_ALIASES = {
+    baisakh: 1, baishak: 1, jeth: 2, asar: 3, ashad: 3, asadh: 3, saun: 4, shrawan: 4, sawan: 4,
+    bhadau: 5, bhadra: 5, asoj: 6, ashoj: 6, kartik: 7, kattik: 7, mangsir: 8, poush: 9, push: 9,
+    magh: 10, falgun: 11, phagun: 11, fagun: 11, chait: 12, chaitra: 12,
+};
+
+function bsMonthFromName(str) {
+    const word = (str.match(/[A-Za-z]+/) || [""])[0].toLowerCase();
+    const index = NepaliDateLib.MONTH_NAMES_EN_BS.findIndex(name => name.toLowerCase() === word);
+    return index >= 0 ? index + 1 : BS_MONTH_ALIASES[word];
 }
 
 function parseUserDate(str, format) {
     if (!str) return null;
 
+    const fmt = format.match(/YYYY|MMMM|MM|DD|M|D/g);
+    if (!fmt) return null;
+    const numeric = fmt.filter(f => f !== "MMMM");
     const nums = str.match(/\d+/g);
-    const fmt = format.match(/YYYY|MM|DD|M|D/g);
 
-    if (!nums || !fmt || nums.length !== fmt.length) return null;
+    if (!nums || nums.length !== numeric.length) return null;
 
     let y, m, d;
-    fmt.forEach((f, i) => {
+    numeric.forEach((f, i) => {
         if (f === "YYYY") y = Number(nums[i]);
         if (f === "MM" || f === "M") m = Number(nums[i]);
         if (f === "DD" || f === "D") d = Number(nums[i]);
     });
+    if (fmt.includes("MMMM")) m = bsMonthFromName(str);
 
     if (![y, m, d].every(Number.isFinite)) return null;
     return { y, m, d };
@@ -44,7 +61,8 @@ window.NepaliFunctions = {
         if (isNaN(date.getTime())) return null;
 
         const bs = NepaliDateLib.adToBs(date);
-        if (!bs?.year) return null;
+        // outside the calendar table adToBs returns an out-of-range day instead of throwing
+        if (!bs?.year || bs.day < 1 || bs.day > NepaliDateLib.getDaysInMonth(bs.year, bs.monthIndex)) return null;
 
         const isoBS = `${bs.year}-${String(bs.monthIndex + 1).padStart(2, "0")}-${String(bs.day).padStart(2, "0")}`;
 
@@ -56,7 +74,8 @@ window.NepaliFunctions = {
     },
 
     BS2AD(bsString) {
-        const parsed = parseUserDate(bsString, getUserDateFormat());
+        // typed YYYY-MM-DD still works when the display format uses month names
+        const parsed = parseUserDate(bsString, getUserDateFormat()) || parseUserDate(bsString, "YYYY-MM-DD");
         if (!parsed) return null;
 
         const { y, m, d } = parsed;
@@ -73,43 +92,10 @@ window.NepaliFunctions = {
 };
 
 function override_with_nepali_date_picker(use_ad_date) {
-    if (use_ad_date) {
-        extend_with_ad_date_picker();
-    } else {
-        extend_with_bs_date_picker();
-        extend_with_bs_date_range_picker();
-    }
-}
-
-function extend_with_ad_date_picker() {
-    const originalSetFormattedInput = frappe.ui.form.ControlDate.prototype.set_formatted_input;
-    const originalRefresh = frappe.ui.form.ControlDate.prototype.refresh;
-
-    frappe.ui.form.ControlDate = class extends frappe.ui.form.ControlDate {
-
-        set_formatted_input(value) {
-            originalSetFormattedInput.call(this, value);
-            if (value) this.render_equivalent_date(value);
-        }
-
-        refresh() {
-            originalRefresh.call(this);
-            if (this.get_value()) this.render_equivalent_date(this.get_value());
-        }
-
-        render_equivalent_date(value) {
-            try {
-                const bs_date = NepaliFunctions.AD2BS(value);
-                this.show_equivalent_date(`BS Date: ${bs_date}`);
-            } catch (err) {
-                console.error("Failed AD → BS", err);
-            }
-        }
-
-        show_equivalent_date(text) {
-            display_equivalent_date(this.$wrapper, text);
-        }
-    };
+    // AD Only keeps Frappe's own date controls
+    if (use_ad_date) return;
+    extend_with_bs_date_picker();
+    extend_with_bs_date_range_picker();
 }
 
 // BS/AD switch for date fields; stored value is always AD
@@ -122,6 +108,11 @@ const NCCalendar = {
 
     set(type) {
         NepaliCalendarLib?.setCalendarType?.(type);
+        const display = type === "AD" ? "AD Primary" : "BS Primary";
+        if (frappe.boot.date_display !== display) {
+            frappe.boot.date_display = display;
+            frappe.xcall("nepal_compliance.nepali_date_utils.date_display.set_date_display", { value: display });
+        }
         for (const control of NCCalendar.controls) {
             if (!control.$wrapper || !document.body.contains(control.$wrapper[0])) {
                 NCCalendar.controls.delete(control);
@@ -133,16 +124,16 @@ const NCCalendar = {
 
     toDisplay(valueAD) {
         if (!valueAD) return "";
-        return NCCalendar.type === "AD"
-            ? frappe.datetime.str_to_user(valueAD)
-            : NepaliFunctions.AD2BS(valueAD);
+        if (NCCalendar.type === "AD") return frappe.datetime.str_to_user(valueAD);
+        // outside the BS calendar the date can only be shown in AD
+        return NepaliFunctions.AD2BS(valueAD) || frappe.datetime.str_to_user(valueAD);
     },
 
     equivalentText(valueAD) {
         if (!valueAD) return "";
         return NCCalendar.type === "AD"
             ? `BS Date: ${NepaliFunctions.AD2BS(valueAD)}`
-            : `AD Date: ${valueAD}`;
+            : `AD Date: ${frappe.datetime.str_to_user(valueAD)}`;
     },
 
     parse(value) {
@@ -369,6 +360,9 @@ function extend_with_bs_date_picker() {
         }
 
         parse(value) {
+            // unchanged text keeps the saved date, including AD shown for dates outside the BS calendar
+            const valueAD = this.nc_model_value();
+            if (valueAD && value === NCCalendar.toDisplay(valueAD)) return valueAD;
             try {
                 return NCCalendar.parse(value);
             } catch {
@@ -463,9 +457,13 @@ function extend_with_bs_date_range_picker() {
         parse(value) {
             if (value == null || typeof value === "object") return value;
 
-            const dates = value.match(
-                /\d{1,4}[./-]\d{1,2}[./-]\d{1,4}/g
-            ) || [];
+            // month-name formats contain spaces and commas, so split on the "to" used by format_for_input
+            const marker = __("{0} to {1}", ["\u0001", "\u0002"]);
+            const separator = marker.slice(marker.indexOf("\u0001") + 1, marker.indexOf("\u0002"));
+            let dates = value.split(separator).map(part => part.trim()).filter(Boolean);
+            if (dates.length !== 2) {
+                dates = value.match(/\d{1,4}[./-]\d{1,2}[./-]\d{1,4}/g) || [];
+            }
             if (dates.length !== 2) return;
 
             try {
@@ -516,5 +514,6 @@ function display_equivalent_date(wrapper, text) {
             ? frappe.boot.use_ad_date
             : frappe.boot?.user?.use_ad_date ?? true;
 
+    NepaliCalendarLib?.setCalendarType?.(frappe.boot?.date_display === "AD Primary" ? "AD" : "BS");
     override_with_nepali_date_picker(use_ad_date);
 })();

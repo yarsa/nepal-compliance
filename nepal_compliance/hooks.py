@@ -30,12 +30,12 @@ app_include_css = [
     "/assets/nepal_compliance/css/date.css?v=ird-checks-1"]
 
 app_include_js = [
-    "/assets/nepal_compliance/js/nepali_date_lib.js",
-    "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=sheet-3",
-    "/assets/nepal_compliance/js/nepali_date_override.js?v=popover-1",
+    "/assets/nepal_compliance/js/nepali_date_lib.js?v=calendar-1",
+    "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=display-1",
+    "/assets/nepal_compliance/js/nepali_date_override.js?v=display-6",
     "/assets/nepal_compliance/js/filter_patch.js",
-    "/assets/nepal_compliance/js/formatter.js",
-    "/assets/nepal_compliance/js/report_filter.js?v=popover-1",
+    "/assets/nepal_compliance/js/formatter.js?v=display-4",
+    "/assets/nepal_compliance/js/report_filter.js?v=popover-3",
     "/assets/nepal_compliance/js/ird_bs_dates.js?v=bs-ad-switch-1",
     "/assets/nepal_compliance/js/ird_month_picker.js",
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
@@ -65,7 +65,7 @@ doctype_js = {
     "Purchase Invoice": ["public/js/purchase_invoice.js", "public/js/bill_summary.js", "public/js/field_help.js"],
     "Purchase Order": "public/js/field_help.js",
     "Sales Invoice": ["public/js/sales_invoice.js", "public/js/bill_summary.js"],
-    "Sales Order": ["public/js/sales_order.js", "public/js/bill_summary.js"],
+    "Sales Order": ["public/js/bill_summary.js"],
     "Supplier": "public/js/validate.js",
     "Customer": "public/js/validate.js",
     "Salary Slip": "public/js/salary_slip.js",
@@ -76,7 +76,7 @@ doctype_js = {
 doctype_list_js = {
     "Salary Component": "public/js/custom_button.js",
     "Leave Allocation": "public/js/utils.js",
-    "Sales Invoice" : ["public/js/bulk_update_nepali_date.js", "public/js/sales_invoice_list.js"]
+    "Sales Invoice" : ["public/js/sales_invoice_list.js"]
 }
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -111,6 +111,7 @@ jinja = {
     "methods": ["nepal_compliance.nepali_date_utils.nepali_date.format_bs",
                 "nepal_compliance.nepali_date_utils.nepali_date.format_bs_datetime",
                 "nepal_compliance.nepali_date_utils.utils.bs_date",
+                "nepal_compliance.nepali_date_utils.utils.bs_date_text",
                 "nepal_compliance.print_seal.get_print_seal",
                 "nepal_compliance.utils.vat_free_item_keys",
                 ]

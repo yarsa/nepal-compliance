@@ -1,5 +1,5 @@
 from __future__ import annotations
-import csv, os, threading, re
+import json, os, threading, re
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Union
 
@@ -36,30 +36,51 @@ except ModuleNotFoundError as exc:
         """Print a date-conversion error when Frappe is unavailable."""
         print("NepaliDateError:", msg)
 
-CALENDAR_FILENAME = "nepali_calendar.csv"
-BASE_AD = date(1943, 4, 14)
-BASE_BS_YEAR, BASE_BS_MONTH, BASE_BS_DAY = 2000, 1, 1
+CALENDAR_FILENAME = "bs_calendar.json"
+# set from the calendar file's reference day when it loads
+BASE_AD: date = None
+BASE_BS_YEAR, BASE_BS_MONTH, BASE_BS_DAY = None, 1, 1
 
 NEPALI_MONTHS = ["", "बैशाख", "जेठ", "असार", "साउन",
                  "भदौ", "असोज", "कार्तिक", "मंसिर",
                  "पुष", "माघ", "फागुन", "चैत"]
 
+# same spelling as the JS date library's month names
+ENGLISH_MONTHS = ["", "Baishakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin",
+                  "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra"]
+
 _bs_months: Dict[int, List[int]] = {}
 _loaded = False
+_range = None
 _lock = threading.Lock()
 
 
-def _csv_path() -> str:
-    """Absolute path of the bundled Nepali calendar CSV."""
+def _calendar_path() -> str:
+    """Absolute path of the bundled BS calendar data file."""
     if HAS_FRAPPE:
         app_path = frappe.get_app_path("nepal_compliance")
         return os.path.join(app_path, "nepali_date_utils", "data", CALENDAR_FILENAME)
     return os.path.join(os.path.dirname(__file__), "data", CALENDAR_FILENAME)
 
 
+def read_calendar_file() -> dict:
+    """The calendar data file as stored: its reference day and BS month lengths."""
+    path = _calendar_path()
+    safe_base = os.path.abspath(os.path.dirname(__file__))
+    full_path = os.path.abspath(path)
+    if not full_path.startswith(safe_base + os.sep):
+        _throw("Invalid file path")
+    try:
+        # nosemgrep: frappe-semgrep-rules.rules.security.frappe-security-file-traversal
+        with open(full_path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        _throw(f"Failed to read calendar file {path}: {e}")
+
+
 def load_calendar() -> None:
-    """Load BS month lengths from the calendar CSV into the process cache."""
-    global _loaded, _bs_months
+    """Load BS month lengths from the calendar data file into the process cache."""
+    global _loaded, _bs_months, BASE_AD, BASE_BS_YEAR
     if _loaded:
         return
 
@@ -67,57 +88,31 @@ def load_calendar() -> None:
         if _loaded:
             return
 
-        path = _csv_path()
-        if not os.path.exists(path):
-            _throw(f"Calendar CSV missing at: {path}")
-
+        data = read_calendar_file()
         parsed: Dict[int, List[int]] = {}
+        for key, months in data["years"].items():
+            year = int(key)
+            if len(months) != 12 or any(int(m) <= 0 for m in months):
+                _throw(f"Invalid month lengths for BS year {year}: {months}")
+            total = sum(months)
+            # 2096 is published with 364 days
+            if total not in (365, 366) and not (year == 2096 and total == 364):
+                _throw(f"BS year {year} has {total} days: {months}")
+            parsed[year] = [int(m) for m in months]
 
-        safe_base = os.path.abspath(os.path.dirname(__file__))
-        full_path = os.path.abspath(path)
-
-        if not (full_path.startswith(safe_base + os.sep) or full_path == safe_base):
-            _throw("Invalid file path")
-
-        try:
-            # nosemgrep: frappe-semgrep-rules.rules.security.frappe-security-file-traversal
-            with open(full_path, encoding="utf-8") as f:
-                for row in csv.reader(f):
-                    if not row or row[0].startswith("#"):
-                        continue
-                    if row[0].lower() in ("year", "bs_year"):
-                        continue
-                    if len(row) != 13:
-                        _throw(f"Invalid row: expected 13 columns: {row}")
-
-                    try:
-                        year = int(row[0])
-                        months = [int(x) for x in row[1:13]]
-                    except ValueError as e:
-                        _throw(f"Invalid integer in row: {row} ({e})")
-
-                    if any(m <= 0 for m in months):
-                        _throw(f"Invalid day count in year {year}: {months}")
-
-                    total = sum(months)
-                    if year == 2096:
-                        if total != 364:
-                            _throw(f"BS year 2096 has {total} days (expected 364): {months}")
-                    elif total not in (365, 366):
-                        _throw(f"BS year {year} has {total} days (must be 365 or 366): {months}")
-
-                    parsed[year] = months
-
-        except OSError as e:
-            _throw(f"Failed to read calendar file {path}: {e}")
-
-        years = sorted(parsed.keys())
+        years = sorted(parsed)
         if not years:
-            _throw(f"No BS years found in calendar file {path}")
-        for i in range(1, len(years)):
-            if years[i] != years[i - 1] + 1:
-                _throw(f"Missing BS year in calendar: {years[i - 1] + 1}")
+            _throw("No BS years found in the calendar file")
+        for prev, nxt in zip(years, years[1:]):
+            if nxt != prev + 1:
+                _throw(f"Missing BS year in calendar: {prev + 1}")
 
+        ref_year, ref_month, ref_day = (int(x) for x in data["reference"]["bs"].split("-"))
+        if (ref_year, ref_month, ref_day) != (years[0], 1, 1):
+            _throw("Calendar reference must be the first day of the first BS year")
+
+        BASE_AD = date.fromisoformat(data["reference"]["ad"])
+        BASE_BS_YEAR = ref_year
         _bs_months = parsed
         _loaded = True
 
@@ -209,9 +204,12 @@ def ad_to_bs(ad: Union[str, date, datetime]):
 
 def bs_calendar_range():
     """First and last AD dates the bundled BS calendar covers."""
-    _ensure_loaded()
-    days = sum(sum(months) for months in _bs_months.values())
-    return BASE_AD, BASE_AD + timedelta(days=days - 1)
+    global _range
+    if _range is None:
+        _ensure_loaded()
+        days = sum(sum(months) for months in _bs_months.values())
+        _range = (BASE_AD, BASE_AD + timedelta(days=days - 1))
+    return _range
 
 
 def bs_to_ad(year: int, month: int, day: int) -> date:
@@ -257,7 +255,8 @@ def format_bs(ad_date, fmt="YYYY-MM-DD"):
         "DD": f"{bs['day']:02d}",
         "M_S": str(bs["month"]),
         "D_S": str(bs["day"]),
-        "M_NP": NEPALI_MONTHS[bs["month"]]
+        "M_NP": NEPALI_MONTHS[bs["month"]],
+        "MMMM": ENGLISH_MONTHS[bs["month"]],
     })
 
 
@@ -270,6 +269,7 @@ def format_bs_datetime(ad_dt, fmt="YYYY-MM-DD HH:mm:SS"):
         "MM": f"{bs['month']:02d}",
         "DD": f"{bs['day']:02d}",
         "M_NP": NEPALI_MONTHS[bs["month"]],
+        "MMMM": ENGLISH_MONTHS[bs["month"]],
         "M_S": str(bs["month"]),
         "D_S": str(bs["day"]),
         "HH": f"{dt.hour:02d}",

@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 
 from nepal_compliance.ird_filters import ird_purchase_exclusion_condition
+from nepal_compliance.nepali_date_utils.utils import add_bs_date_columns
 
 def execute(filters=None):
     
@@ -173,4 +174,5 @@ def execute(filters=None):
                 tds += t.tax_amount
         data.append([purchase.posting_date, purchase.name, purchase.supplier, purchase.bill_no, purchase.vat_number, total_qty, purchase.total, purchase.discount_amount, gross_amount, net_total, item_warehouse, vat, tds, invoice_total, purchase.outstanding_amount, purchase.total_taxes_and_charges])
         # data.append(['', '', '', '', '', '', '', '', '', '', '', 'Total', total_qty, total_rat, total, sum_gross_amount, purchase.grand_total, '', '', sum_vat, purchase.total, purchase.outstanding_amount, purchase.taxes_and_charges_added])  
+    columns, data = add_bs_date_columns(columns, data)
     return columns, data 
