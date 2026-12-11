@@ -57,6 +57,8 @@
   "default_print_format_section",
   "sales_invoice_print_format",
   "company_print_formats",
+  "amount_in_words_section",
+  "amount_in_words_language",
   "print_seal_section",
   "print_seals",
   "form_layout_tab",
@@ -379,6 +381,19 @@
    "options": "Nepal Compliance Company Print Format"
   },
   {
+   "fieldname": "amount_in_words_section",
+   "fieldtype": "Section Break",
+   "label": "Amount in Words"
+  },
+  {
+   "default": "English",
+   "description": "Words for NPR amounts on invoices, orders, payments and salary slips. Nepali gives रुपैयाँ पाँच करोड बिस लाख तीन हजार मात्र.",
+   "fieldname": "amount_in_words_language",
+   "fieldtype": "Select",
+   "label": "Amount in Words Language",
+   "options": "English\nNepali"
+  },
+  {
    "description": "Choose, per print format, whether submitted invoices print the company stamp and the signature of the user who submitted them. The stamp comes from Company > Company Stamp and the signature from the submitting user's profile (User > Signature). A print format without a row prints neither. A row with a Company applies only to that company's invoices, ahead of a row for the same format without one. Sizes and offsets are in mm; positive offsets move right and down from the signature line.",
    "fieldname": "print_seal_section",
    "fieldtype": "Section Break",
@@ -423,7 +438,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 14:15:10.422968",
+ "modified": "2026-12-10 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance Settings",

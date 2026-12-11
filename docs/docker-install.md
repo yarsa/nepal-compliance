@@ -24,13 +24,18 @@ Copy the `.env.example` to `.env`
 cp .env.example .env
 ```
 
-Edit the `.env` file with your own values. For eg:
+Edit the `.env` file and set your own passwords:
 
 ```
 ADMIN_PASSWORD=your-admin-password
 DB_ROOT_PASSWORD=your-db-root-password
 ```
+
+`ADMIN_PASSWORD` is the password for the `Administrator` login. `DB_ROOT_PASSWORD` is the MariaDB root password, used both to create the database and to set up the site.
+
 ***Note: The `.env` file should be placed at the root of the project directory next to your `compose.yaml` file.***
+
+***Set the passwords before the first `docker compose up`. MariaDB sets its root password only when its volume is first created, so changing `DB_ROOT_PASSWORD` later has no effect on an existing database. See [Changing passwords after the first run](#changing-passwords-after-the-first-run).***
 
 
 ## Step 3: Pull the Docker Image
@@ -55,7 +60,12 @@ Now you should have Nepal Compliance up and running using Docker.
 
 After docker compose, the `create-site-1` container runs in background and takes around 3-5 minutes to install and build frappe apps along with `frontend` site, so check logs before accessing it in your browser.
 ```
-docker logs {container-name} -f
+docker compose logs create-site -f
+```
+
+If site creation fails, `create-site` exits with an error and prints the reason. Check it with:
+```
+docker compose ps -a create-site
 ```
 
 Also after setting up the `.env` file, you can check variables and values used by your Compose to interpolate the Compose model by running:
@@ -63,6 +73,17 @@ Also after setting up the `.env` file, you can check variables and values used b
 docker compose config --environment
 ```
 This command should display all environment variables in `.env` being used in your Docker Compose.
+
+## Changing passwords after the first run
+
+If you changed `DB_ROOT_PASSWORD` after the database was first created, site creation fails with `Access denied for user 'root'`. On a new install with no data you want to keep, remove the volumes and start again:
+
+```
+docker compose down -v
+docker compose up -d
+```
+
+`down -v` deletes the database and the site. Do not run it on an install that has data you need.
 
 ---
 ### Environment Variables
@@ -73,9 +94,7 @@ These variables are defined in an `.env` file and used to inject configuration i
 | `VERSION_TAG`               | `latest`                  | Version of the current Docker image tag. Default `latest` |
 | `DB_HOST`                   | `db`                      | Hostname of the MariaDB container.                        |
 | `DB_PORT`                   | `"3306"`                  | Port for the database (MySQL/MariaDB).                    |
-| `MYSQL_ROOT_PASSWORD`       | `your-mysql-root-password`| Root password for MySQL (if used).                        |
-| `MARIADB_ROOT_PASSWORD`     | `your-db-root-password`   | MariaDB root password (primary for ERPNext setup).        |
-| `DB_ROOT_PASSWORD`          | `your-db-root-password`   | General DB root password (may overlap with MariaDB one).  |
+| `DB_ROOT_PASSWORD`          | `your-db-root-password`   | MariaDB root password. Sets up the database and is used to create the site. |
 | `REDIS_CACHE`               | `redis-cache:6379`        | Redis instance for caching.                               |
 | `REDIS_QUEUE`               | `redis-queue:6379`        | Redis instance for task queues.                           |
 | `SOCKETIO_PORT`             | `"9000"`                  | Port used by the WebSocket server.                        |

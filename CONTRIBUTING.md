@@ -43,6 +43,28 @@ Your contributions in these areas would be a huge help to the project and greatl
 
 All development work on the Nepal Compliance takes place directly on GitHub. Both core team members and external contributors submit pull requests, all of which undergo the same review process.
 
+## Third Party Integrations
+
+Nepal Compliance includes what Nepali law requires and asks of every business. Connections to a commercial or private company's service go in a separate Frappe app.
+
+To decide where an integration goes, ask:
+
+1. Does Nepali law or a government body require every business to use it? Then it goes in **Nepal Compliance**.
+2. Does it need an account or contract with a commercial/ private company? Then it goes in a **separate app**.
+3. Do only some users/ businesses need it? Then mostly it goes in a **separate app**.
+
+| In Nepal Compliance | In a separate app |
+|---|---|
+| VAT, TDS, income tax and payroll | Payment providers: Fonepay, NepalPay, eSewa, Khalti |
+| IRD registers and IRD certification | Banks |
+| IRD CBMS | SMS and email services |
+| BS calendar and fiscal year | Couriers and online marketplaces |
+| Other government systems (case by case) | Anything built on a provider's private or frequently changing API |
+
+For any other government system, [open a feature request](https://github.com/yarsa/nepal-compliance/discussions/new?category=feature-request) and we will decide together.
+
+**If your pull request adds a commercial integration/ service,** we will ask you to move it into its own Frappe app that lists `nepal_compliance` in `required_apps`. If that app needs a change in Nepal Compliance to plug in, open a feature request and we will add it together.
+
 ## Branch Flow
 
 Changes move through 3 branches:

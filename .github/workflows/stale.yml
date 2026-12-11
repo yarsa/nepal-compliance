@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-slim
     steps:
     - name: Check stale PR/issues
-      uses: actions/stale@v10
+      uses: actions/stale@v11
       with:
         repo-token: ${{ secrets.GITHUB_TOKEN }}
          # WHEN TO MARK STALE
