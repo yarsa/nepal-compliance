@@ -86,8 +86,8 @@ services:
           echo "Site frontend already exists, skipping site creation";
         else
           bench new-site --mariadb-user-host-login-scope='%' --admin-password=${ADMIN_PASSWORD} --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} --install-app erpnext --install-app hrms --install-app nepal_compliance --set-default frontend || {
-            echo "Site creation failed. Check that DB_ROOT_PASSWORD in .env matches the password the db volume was created with.";
-            rm -rf sites/frontend;
+            echo "Site creation failed, see the error above. On Access denied, check that DB_ROOT_PASSWORD in .env matches the password the db volume was created with.";
+            bench drop-site frontend --force --no-backup --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} || rm -rf sites/frontend;
             exit 1;
           };
         fi;
