@@ -168,5 +168,7 @@ def set_amount_in_words(doc, method=None):
             continue
         old_amount, old_currency = before_amounts.get(fieldname, (None, None))
         if old_amount is not None and flt(old_amount) == flt(amount) and old_currency == currency:
+            # ERPNext's Update Items may have rewritten them in English
+            doc.set(fieldname, before.get(fieldname))
             continue
         doc.set(fieldname, nepali_money_in_words(abs(flt(amount)), currency, language))
