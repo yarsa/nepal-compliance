@@ -27,7 +27,7 @@ add_to_apps_screen = [
 # include js, css files in header of desk.html
 app_include_css = [
     "/assets/nepal_compliance/css/nepali_calendar.css?v=sheet-2",
-    "/assets/nepal_compliance/css/date.css?v=ird-checks-1"]
+    "/assets/nepal_compliance/css/date.css?v=bs-calendar-2"]
 
 app_include_js = [
     "/assets/nepal_compliance/js/nepali_date_lib.js",
@@ -79,7 +79,10 @@ doctype_list_js = {
     "Sales Invoice" : ["public/js/bulk_update_nepali_date.js", "public/js/sales_invoice_list.js"]
 }
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
-# doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
+doctype_calendar_js = {
+    "Attendance": "public/js/bs_calendar_view.js",
+    "Leave Application": "public/js/bs_calendar_view.js",
+}
 
 # Svg Icons
 # ------------------
