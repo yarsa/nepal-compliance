@@ -61,6 +61,18 @@ services:
     volumes:
       - sites:/home/frappe/frappe-bench/sites
       - logs:/home/frappe/frappe-bench/logs
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+    secrets:
+      - source: admin_password
+        uid: "1000"
+        gid: "1000"
+        mode: 0400
+      - source: db_root_password
+        uid: "1000"
+        gid: "1000"
+        mode: 0400
     entrypoint:
       - bash
       - -c
@@ -85,8 +97,10 @@ services:
         if [[ -d sites/frontend ]]; then
           echo "Site frontend already exists, skipping site creation";
         else
+          admin_password="$$(cat /run/secrets/admin_password)";
+          root_password="$$(cat /run/secrets/db_root_password)";
           db_name="_$$(printf %s "$$(realpath sites)/frontend" | sha1sum | cut -c1-16)";
-          if ! existing_db=$$(mariadb -h ${DB_HOST} -P ${DB_PORT} -uroot -p"${DB_ROOT_PASSWORD}" -N -e "SHOW DATABASES LIKE '$$db_name'"); then
+          if ! existing_db=$$(MYSQL_PWD="$$root_password" mariadb -h "$$DB_HOST" -P "$$DB_PORT" -uroot -N -e "SHOW DATABASES LIKE '$$db_name'"); then
             echo "Cannot log in to the database as root. Check that DB_ROOT_PASSWORD in .env matches the password the db volume was created with.";
             exit 1;
           fi;
@@ -94,9 +108,9 @@ services:
             echo "Database $$db_name already exists but sites/frontend does not. Restore the sites volume, or remove the db volume if the install has no data to keep.";
             exit 1;
           fi;
-          bench new-site --mariadb-user-host-login-scope='%' --admin-password=${ADMIN_PASSWORD} --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} --install-app erpnext --install-app hrms --install-app nepal_compliance --set-default frontend || {
+          bench new-site --mariadb-user-host-login-scope='%' --admin-password="$$admin_password" --db-root-username=root --db-root-password="$$root_password" --install-app erpnext --install-app hrms --install-app nepal_compliance --set-default frontend || {
             echo "Site creation failed, see the error above.";
-            bench drop-site frontend --force --no-backup --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} || rm -rf sites/frontend;
+            bench drop-site frontend --force --no-backup --db-root-username=root --db-root-password="$$root_password" || rm -rf sites/frontend;
             exit 1;
           };
         fi;
@@ -108,7 +122,8 @@ services:
     networks:
       - frappe_network
     healthcheck:
-      test: mysqladmin ping -h localhost --user=root --password="$$MARIADB_ROOT_PASSWORD" --silent
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 5s
       interval: 5s
       retries: 20
     deploy:
@@ -120,7 +135,12 @@ services:
       - --skip-character-set-client-handshake
       - --skip-innodb-read-only-compressed # Temporary fix for MariaDB 10.6
     environment:
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+    secrets:
+      - source: db_root_password
+        uid: "999"
+        gid: "999"
+        mode: 0400
     volumes:
       - db-data:/var/lib/mysql
 
@@ -243,3 +263,10 @@ volumes:
 networks:
   frappe_network:
     driver: bridge
+
+# read from .env, mounted as files so the values stay out of container environments
+secrets:
+  admin_password:
+    environment: ADMIN_PASSWORD
+  db_root_password:
+    environment: DB_ROOT_PASSWORD
