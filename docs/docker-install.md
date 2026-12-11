@@ -76,7 +76,24 @@ This command should display all environment variables in `.env` being used in yo
 
 ## Changing passwords after the first run
 
-If you changed `DB_ROOT_PASSWORD` after the database was first created, site creation fails with `Access denied for user 'root'`. On a new install with no data you want to keep, remove the volumes and start again:
+MariaDB keeps the root password it was created with, whatever `.env` says later. If the two differ, site creation fails with `Cannot log in to the database as root`.
+
+**Install with data you need:** set `DB_ROOT_PASSWORD` in `.env` back to the password the database was created with, then run `docker compose up -d`.
+
+**To change the root password**, change it in MariaDB first, then in `.env`:
+
+```
+docker compose exec db mariadb -uroot -p
+```
+
+```sql
+ALTER USER 'root'@'%' IDENTIFIED BY 'new-password';
+ALTER USER 'root'@'localhost' IDENTIFIED BY 'new-password';
+```
+
+Then set `DB_ROOT_PASSWORD=new-password` in `.env` and run `docker compose up -d`.
+
+**New install with no data to keep:** remove the volumes and start again:
 
 ```
 docker compose down -v

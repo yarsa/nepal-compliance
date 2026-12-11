@@ -468,19 +468,21 @@
 
 			const calendar = this.calendar(year);
 			const monthData = calendar.getMonth(this.bsMonth);
-			const cells = monthData.days.map((day) => {
-				if (!day) return null;
+			// weekday and AD day from UTC, matching the keyboard handling, whatever the browser time zone
+			const days = monthData.days.filter(Boolean);
+			const leading = days[0].date.toAD().getUTCDay();
+			const cells = Array(leading).fill(null).concat(days.map((day) => {
 				const d = day.date;
 				const key = bsKey(d.year, d.monthIndex, d.day);
 				return {
 					key,
 					label: day.np,
-					sub: day.ad,
+					sub: d.toAD().getUTCDate(),
 					ariaLabel: `${bsText(d)} (${adText(d.toAD())})`,
 					today: this.isToday(d.year, d.monthIndex, d.day),
 					selected: key === selectedKey,
 				};
-			});
+			}));
 
 			return wrapper(
 				label,
@@ -679,6 +681,8 @@
 		if (popovers.has(input)) return popovers.get(input);
 
 		const sheet = mediaMatches(SHEET_QUERY);
+		// one sheet at a time, so only one owns the page scroll lock
+		if (sheet) [...popovers.values()].forEach((other) => other.close());
 		const pop = document.createElement("div");
 		pop.className = sheet ? "nepali-calendar-popover nc-sheet" : "nepali-calendar-popover";
 		if (!sheet) {

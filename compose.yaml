@@ -85,8 +85,17 @@ services:
         if [[ -d sites/frontend ]]; then
           echo "Site frontend already exists, skipping site creation";
         else
+          db_name="_$$(printf %s "$$(realpath sites)/frontend" | sha1sum | cut -c1-16)";
+          if ! existing_db=$$(mariadb -h ${DB_HOST} -P ${DB_PORT} -uroot -p"${DB_ROOT_PASSWORD}" -N -e "SHOW DATABASES LIKE '$$db_name'"); then
+            echo "Cannot log in to the database as root. Check that DB_ROOT_PASSWORD in .env matches the password the db volume was created with.";
+            exit 1;
+          fi;
+          if [[ -n "$$existing_db" ]]; then
+            echo "Database $$db_name already exists but sites/frontend does not. Restore the sites volume, or remove the db volume if the install has no data to keep.";
+            exit 1;
+          fi;
           bench new-site --mariadb-user-host-login-scope='%' --admin-password=${ADMIN_PASSWORD} --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} --install-app erpnext --install-app hrms --install-app nepal_compliance --set-default frontend || {
-            echo "Site creation failed, see the error above. On Access denied, check that DB_ROOT_PASSWORD in .env matches the password the db volume was created with.";
+            echo "Site creation failed, see the error above.";
             bench drop-site frontend --force --no-backup --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} || rm -rf sites/frontend;
             exit 1;
           };
