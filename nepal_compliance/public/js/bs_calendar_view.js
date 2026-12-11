@@ -9,7 +9,7 @@
 	}
 
 	function to_bs(date) {
-		const [year, month, day] = NepaliFunctions.AD2BS(date.format("YYYY-MM-DD")).split("-").map(Number);
+		const [year, month, day] = NepaliFunctions.AD2BS(date.format("YYYY-MM-DD"), false).split("-").map(Number);
 		return { year, month, day };
 	}
 
@@ -92,6 +92,12 @@
 		const $today = $cal.find(".fc-today-button");
 		$today.contents().filter((i, node) => node.nodeType === Node.TEXT_NODE).remove();
 		$today.append(document.createTextNode(bs_view ? "आज" : __("Today")));
+		if (bs_view) {
+			// the padded weeks hide today's BS month from FullCalendar's own check
+			const now = to_bs($cal.fullCalendar("getNow"));
+			const current = now.year === shown.year && now.month === shown.month;
+			$today.prop("disabled", current).toggleClass("fc-state-disabled", current);
+		}
 		$cal.find(".fc-ncPrev-button:not(:has(svg))").html(frappe.utils.icon("left"));
 		$cal.find(".fc-ncNext-button:not(:has(svg))").html(frappe.utils.icon("right"));
 	}
