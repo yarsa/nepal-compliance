@@ -607,6 +607,8 @@
 	}
 
 	const popovers = new WeakMap();
+	// one sheet at a time, so only one owns the page scroll lock
+	let openSheet = null;
 
 	function placePopover(pop, input) {
 		const gap = 4;
@@ -681,8 +683,7 @@
 		if (popovers.has(input)) return popovers.get(input);
 
 		const sheet = mediaMatches(SHEET_QUERY);
-		// one sheet at a time, so only one owns the page scroll lock
-		if (sheet) [...popovers.values()].forEach((other) => other.close());
+		if (sheet && openSheet) openSheet.close();
 		const pop = document.createElement("div");
 		pop.className = sheet ? "nepali-calendar-popover nc-sheet" : "nepali-calendar-popover";
 		if (!sheet) {
@@ -783,12 +784,14 @@
 					backdrop.remove();
 					document.body.style.overflow = bodyOverflow;
 				}
+				if (openSheet === handle) openSheet = null;
 				if (options.onClose) options.onClose();
 			},
 		};
 
 		popovers.set(input, handle);
 		if (backdrop) {
+			openSheet = handle;
 			bodyOverflow = document.body.style.overflow;
 			document.body.style.overflow = "hidden";
 			document.body.appendChild(backdrop);
