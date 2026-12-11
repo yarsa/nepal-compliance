@@ -6,14 +6,16 @@
  "issingle": 1,
  "field_order": [
   "enabled",
+  "overview_html",
+  "devices_section",
+  "devices_html",
   "agent_section",
   "agent_user",
+  "agent_column",
   "create_agent_user",
   "show_agent_config",
   "punch_logs_section",
-  "log_retention_days",
-  "devices_section",
-  "devices_html"
+  "log_retention_days"
  ],
  "fields": [
   {
@@ -25,17 +27,38 @@
   },
   {
    "depends_on": "enabled",
+   "fieldname": "overview_html",
+   "fieldtype": "HTML",
+   "label": "Overview"
+  },
+  {
+   "depends_on": "enabled",
+   "fieldname": "devices_section",
+   "fieldtype": "Section Break",
+   "label": "Devices"
+  },
+  {
+   "fieldname": "devices_html",
+   "fieldtype": "HTML",
+   "label": "Devices"
+  },
+  {
+   "depends_on": "enabled",
    "fieldname": "agent_section",
    "fieldtype": "Section Break",
    "label": "Sync Agent",
-   "description": "The agent runs on an office machine, pulls punches from the devices and sends them here with an API key."
+   "description": "The agent runs on an office computer on the same network as the devices. It reads their punches and sends them here with the Agent User's API key."
   },
   {
    "fieldname": "agent_user",
    "fieldtype": "Link",
    "label": "Agent User",
    "options": "User",
-   "description": "The user the agent signs in as. Pick an existing API user, or click Create Agent User to make one with only the Attendance Device Agent role."
+   "description": "Pick an existing user with API keys, or click Create Agent User to make one that can only send punches."
+  },
+  {
+   "fieldname": "agent_column",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "create_agent_user",
@@ -51,7 +74,8 @@
   {
    "fieldname": "punch_logs_section",
    "fieldtype": "Section Break",
-   "label": "Punch Logs"
+   "label": "Punch Logs",
+   "collapsible": 1
   },
   {
    "default": "90",
@@ -60,21 +84,10 @@
    "label": "Keep Processed Punch Logs For (Days)",
    "non_negative": 1,
    "description": "Processed and Duplicate punch logs older than this are deleted every night; their check-ins stay. Unmapped and Failed logs are kept until resolved. 0 keeps every log."
-  },
-  {
-   "depends_on": "enabled",
-   "fieldname": "devices_section",
-   "fieldtype": "Section Break",
-   "label": "Devices"
-  },
-  {
-   "fieldname": "devices_html",
-   "fieldtype": "HTML",
-   "label": "Devices"
   }
  ],
  "links": [],
- "modified": "2026-12-11 19:00:00.000000",
+ "modified": "2026-12-11 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Biometric Settings",
