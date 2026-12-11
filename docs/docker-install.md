@@ -31,7 +31,9 @@ ADMIN_PASSWORD=your-admin-password
 DB_ROOT_PASSWORD=your-db-root-password
 ```
 
-`ADMIN_PASSWORD` is the password for the `Administrator` login. `DB_ROOT_PASSWORD` is the MariaDB root password, used both to create the database and to set up the site.
+`ADMIN_PASSWORD` is the password for the `Administrator` login. `DB_ROOT_PASSWORD` is the MariaDB root password, used both to create the database and to set up the site. Both reach the containers as Docker secrets, not environment variables.
+
+If a password contains `$`, wrap it in single quotes, for example `DB_ROOT_PASSWORD='pa$word'`, or Docker Compose reads `$word` as a variable.
 
 ***Note: The `.env` file should be placed at the root of the project directory next to your `compose.yaml` file.***
 
