@@ -107,11 +107,11 @@ class TestSetAmountInWords(unittest.TestCase):
 
     @patch.object(aiw, "amount_in_words_language", return_value="Nepali")
     def test_after_submit_save_keeps_words_of_unchanged_amount(self, _language):
-        doc = self._invoice(in_words="NPR One Arba only.")
-        doc._doc_before_save = self._invoice()
+        doc = self._invoice(in_words="NPR One Billion only.")
+        doc._doc_before_save = self._invoice(in_words="रुपैयाँ एक अर्ब मात्र")
         doc.flags.ignore_validate_update_after_submit = True
         aiw.set_amount_in_words(doc, "before_update_after_submit")
-        self.assertEqual(doc.in_words, "NPR One Arba only.")
+        self.assertEqual(doc.in_words, "रुपैयाँ एक अर्ब मात्र")
 
     @patch.object(aiw, "amount_in_words_language", return_value="Nepali")
     def test_update_items_rewrites_words_of_changed_amount(self, _language):
