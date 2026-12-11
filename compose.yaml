@@ -136,6 +136,8 @@ services:
       - --skip-innodb-read-only-compressed # Temporary fix for MariaDB 10.6
     environment:
       MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+      # also adds the healthcheck user to volumes created before MariaDB images had one
+      MARIADB_AUTO_UPGRADE: 1
     secrets:
       - source: db_root_password
         uid: "999"
