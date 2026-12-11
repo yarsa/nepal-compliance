@@ -163,3 +163,7 @@ cython_debug/
 .idea/
 # Local asset symlink (absolute path; do not track)
 nepal_compliance/public/node_modules
+
+# attendance agent config holds API secrets
+attendance_agent/attendance_agent.ini
+attendance_agent/attendance_agent_state.json*

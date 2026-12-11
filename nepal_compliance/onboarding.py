@@ -6,6 +6,7 @@ from frappe.utils import getdate, nowdate
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
 
 ONBOARDING = "Nepal Compliance"
+BIOMETRIC_ONBOARDING = "Biometric Attendance"
 
 
 def _fiscal_year():
@@ -40,6 +41,57 @@ def _vat_accounts():
     return bool(companies) and set(companies) <= set(rows)
 
 
+def _biometric_shifts():
+    shifts = frappe.get_all(
+        "Attendance Device Shift Type", filters={"parenttype": "Attendance Device"}, pluck="shift_type"
+    )
+    return bool(shifts) and bool(frappe.db.exists("Shift Type", {"name": ["in", shifts], "enable_auto_attendance": 1}))
+
+
+def _biometric_agent():
+    user = frappe.db.get_single_value("Biometric Settings", "agent_user")
+    return bool(user and frappe.db.get_value("User", user, "api_key"))
+
+
+BIOMETRIC_STEPS = (
+    "NC Biometric Enable",
+    "NC Biometric Device",
+    "NC Biometric Employees",
+    "NC Biometric Shifts",
+    "NC Biometric Agent",
+    "NC Biometric First Punch",
+)
+
+
+def _biometric_checks():
+    return {
+        "NC Biometric Enable": (
+            lambda: bool(frappe.db.get_single_value("Biometric Settings", "enabled")),
+            _("Tick Enable Biometric Attendance in Biometric Settings."),
+        ),
+        "NC Biometric Device": (
+            lambda: bool(frappe.db.exists("Attendance Device", {"enabled": 1})),
+            _("Add an enabled Attendance Device."),
+        ),
+        "NC Biometric Employees": (
+            lambda: bool(frappe.db.exists("Employee", {"status": "Active", "attendance_device_id": ["is", "set"]})),
+            _("Set the Attendance Device ID on an active employee."),
+        ),
+        "NC Biometric Shifts": (
+            _biometric_shifts,
+            _("Link a Shift Type with Enable Auto Attendance to an Attendance Device."),
+        ),
+        "NC Biometric Agent": (
+            _biometric_agent,
+            _("Select an Agent User with API keys in Biometric Settings, or click Create Agent User."),
+        ),
+        "NC Biometric First Punch": (
+            lambda: bool(frappe.db.exists("Attendance Device Log")),
+            _("Run the sync agent until a punch reaches the site."),
+        ),
+    }
+
+
 def get_checks():
     return {
         "NC Fiscal Year": (_fiscal_year, _("Create a fiscal year that starts on Shrawan 1 and covers today.")),
@@ -53,6 +105,7 @@ def get_checks():
             lambda: bool(frappe.db.exists("Salary Structure", {"docstatus": 1})),
             _("Submit a Salary Structure."),
         ),
+        **_biometric_checks(),
     }
 
 
@@ -62,7 +115,16 @@ WATCHED = {
     "Nepal Compliance Settings": ("NC VAT Accounts",),
     "Sales Invoice": ("NC First Sales Invoice",),
     "Salary Structure": ("NC Salary Structure",),
+    "Biometric Settings": ("NC Biometric Enable", "NC Biometric Agent"),
+    "Attendance Device": ("NC Biometric Device", "NC Biometric Shifts"),
+    "Employee": ("NC Biometric Employees",),
+    "Shift Type": ("NC Biometric Shifts",),
+    "Attendance Device Log": ("NC Biometric First Punch",),
 }
+
+
+def _onboarding_of(step):
+    return BIOMETRIC_ONBOARDING if step in BIOMETRIC_STEPS else ONBOARDING
 
 
 def _is_done(step):
@@ -114,7 +176,10 @@ def on_change(doc, method=None):
     steps = WATCHED.get(doc.doctype)
     if not steps or frappe.flags.in_install or frappe.flags.in_migrate:
         return
-    if frappe.db.get_value("Module Onboarding", ONBOARDING, "is_complete", cache=True):
+    steps = [
+        s for s in steps if not frappe.db.get_value("Module Onboarding", _onboarding_of(s), "is_complete", cache=True)
+    ]
+    if not steps:
         return
     try:
         sync(steps)
@@ -125,7 +190,16 @@ def on_change(doc, method=None):
 def _steps():
     return frappe.get_all(
         "Onboarding Step",
-        filters={"name": ["in", frappe.get_all("Onboarding Step Map", filters={"parent": ONBOARDING}, pluck="step")]},
+        filters={
+            "name": [
+                "in",
+                frappe.get_all(
+                    "Onboarding Step Map",
+                    filters={"parent": ["in", [ONBOARDING, BIOMETRIC_ONBOARDING]]},
+                    pluck="step",
+                ),
+            ]
+        },
         fields=["name", "is_complete", "is_skipped"],
     )
 

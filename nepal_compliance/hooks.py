@@ -41,7 +41,7 @@ app_include_js = [
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
-    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-4"]
+    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-5"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 
@@ -192,6 +192,9 @@ doc_events = {
         "validate": "nepal_compliance.backdated_doctype_restriction.validate_backdate_and_sequence",
         "on_change": "nepal_compliance.onboarding.on_change",
     },
+    "Employee": {
+        "on_update": "nepal_compliance.biometric_attendance.on_employee_update",
+    },
     "Item": {
         "validate": "nepal_compliance.utils.ensure_side_specific_item_tax_mappings",
     },
@@ -272,8 +275,12 @@ doc_events = {
 # ---------------
 scheduler_events = {
     "daily": [
-        "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks"
-    ]
+        "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks",
+        "nepal_compliance.biometric_attendance.delete_old_logs",
+    ],
+    "cron": {
+        "*/15 * * * *": ["nepal_compliance.biometric_attendance.check_device_sync"],
+    },
 }
 
 # Testing

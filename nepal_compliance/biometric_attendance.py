@@ -1,0 +1,299 @@
+from datetime import timedelta
+
+import frappe
+from frappe import _
+from frappe.core.doctype.user.user import generate_keys
+from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+from frappe.utils import add_days, cint, format_datetime, get_datetime, get_url, now_datetime, nowdate, strip_html
+from frappe.utils.password import get_decrypted_password
+from frappe.utils.user import get_users_with_role
+
+MAX_PUNCHES = 1000
+CLOCK_TOLERANCE = timedelta(minutes=10)
+RETRY_STATUSES = ("Unmapped", "Failed")
+AGENT_ROLE = "Attendance Device Agent"
+DEFAULT_RETENTION_DAYS = 90
+CLEARED_STATUSES = ("Processed", "Duplicate")
+
+
+def is_enabled():
+    return bool(frappe.db.get_single_value("Biometric Settings", "enabled"))
+
+
+@frappe.whitelist(methods=["POST"])
+def receive_punches(device_id: str, punches: list | str | None = None, serial_number: str | None = None) -> dict:
+    frappe.has_permission("Attendance Device Log", "create", throw=True)
+    if not is_enabled():
+        frappe.throw(_("Biometric attendance is turned off in Biometric Settings."))
+    punches = frappe.parse_json(punches) or []
+    if len(punches) > MAX_PUNCHES:
+        frappe.throw(_("Send at most {0} punches per request.").format(MAX_PUNCHES))
+
+    device = frappe.db.get_value(
+        "Attendance Device", device_id, ["name", "enabled", "company", "serial_number"], as_dict=True
+    )
+    if not device or not device.enabled:
+        frappe.throw(_("Attendance Device {0} is not registered or is disabled.").format(device_id))
+    check_serial_number(device, serial_number)
+
+    result = {"received": 0, "already_received": 0, "invalid": 0}
+    latest = None
+    for punch in punches:
+        user_id = str(punch.get("user_id") or "").strip()
+        try:
+            punch_time = get_datetime(punch.get("timestamp")).replace(microsecond=0)
+        except Exception:
+            punch_time = None
+        if not user_id or not punch_time:
+            result["invalid"] += 1
+            continue
+
+        key = {"device": device.name, "device_user_id": user_id, "punch_time": punch_time}
+        if frappe.db.exists("Attendance Device Log", key):
+            result["already_received"] += 1
+            continue
+
+        log_type = punch.get("log_type") if punch.get("log_type") in ("IN", "OUT") else None
+        log = frappe.get_doc(
+            {"doctype": "Attendance Device Log", **key, "log_type": log_type, "company": device.company}
+        ).insert()
+        process_log(log)
+        result["received"] += 1
+        result[log.status] = result.get(log.status, 0) + 1
+        latest = max(latest, punch_time) if latest else punch_time
+
+    mark_synced(device.name, latest)
+    return result
+
+
+def check_serial_number(device, serial_number):
+    serial_number = (serial_number or "").strip()
+    if not serial_number:
+        return
+    if not device.serial_number:
+        frappe.db.set_value("Attendance Device", device.name, "serial_number", serial_number, update_modified=False)
+    elif device.serial_number != serial_number:
+        frappe.throw(
+            _(
+                "Attendance Device {0} belongs to the device with serial number {1}, but these punches came from {2}. "
+                "Check the host for [device:{0}] in the agent config. If the device was replaced, clear its Serial Number."
+            ).format(device.name, device.serial_number, serial_number),
+            title=_("Wrong Device"),
+        )
+
+
+def process_log(log):
+    punch_time = get_datetime(log.punch_time)
+    if punch_time > now_datetime() + CLOCK_TOLERANCE:
+        return _set_status(log, "Failed", error=_("Punch time is in the future. Check the device clock."))
+
+    employee = frappe.db.get_value(
+        "Employee", {"attendance_device_id": log.device_user_id}, ["name", "company"], as_dict=True
+    )
+    if not employee:
+        return _set_status(log, "Unmapped")
+    # the employee's HR team sees the punch, even on another company's device
+    log.db_set("company", employee.company, update_modified=False)
+    employee = employee.name
+
+    device = frappe.db.get_value(
+        "Attendance Device", log.device, ["ignore_repeat_within", "latitude", "longitude"], as_dict=True
+    )
+    window = timedelta(seconds=cint(device.ignore_repeat_within))
+    existing = frappe.db.get_value(
+        "Employee Checkin",
+        [
+            ["employee", "=", employee],
+            ["time", ">=", punch_time - window],
+            ["time", "<=", punch_time + window],
+        ],
+        "name",
+    )
+    if existing:
+        return _set_status(log, "Duplicate", employee=employee, employee_checkin=existing)
+
+    frappe.db.savepoint("attendance_punch")
+    try:
+        checkin = frappe.get_doc(
+            {
+                "doctype": "Employee Checkin",
+                "employee": employee,
+                "time": punch_time,
+                "log_type": log.log_type,
+                "device_id": log.device,
+                "latitude": device.latitude,
+                "longitude": device.longitude,
+            }
+        ).insert(ignore_permissions=True)
+    except frappe.ValidationError as e:
+        frappe.db.rollback(save_point="attendance_punch")
+        frappe.clear_messages()
+        return _set_status(log, "Failed", employee=employee, error=strip_html(str(e)))
+
+    _set_status(log, "Processed", employee=employee, employee_checkin=checkin.name)
+
+
+def _set_status(log, status, employee=None, employee_checkin=None, error=None):
+    log.db_set({"status": status, "employee": employee, "employee_checkin": employee_checkin, "error": error})
+
+
+def mark_synced(device_name, latest_punch=None):
+    values = {"last_sync": now_datetime(), "sync_status": "Syncing"}
+    last_punch = frappe.db.get_value("Attendance Device", device_name, "last_punch")
+    if latest_punch and (not last_punch or latest_punch > get_datetime(last_punch)):
+        values["last_punch"] = latest_punch
+    frappe.db.set_value("Attendance Device", device_name, values, update_modified=False)
+
+    shift_types = frappe.get_all(
+        "Attendance Device Shift Type",
+        filters={"parenttype": "Attendance Device", "parent": device_name},
+        pluck="shift_type",
+    )
+    for shift_type in set(shift_types):
+        devices = frappe.get_all(
+            "Attendance Device Shift Type",
+            filters={"parenttype": "Attendance Device", "shift_type": shift_type},
+            pluck="parent",
+        )
+        synced = frappe.get_all(
+            "Attendance Device",
+            filters={"name": ["in", devices], "enabled": 1, "last_sync": ["is", "set"]},
+            pluck="last_sync",
+        )
+        if synced:
+            # auto attendance only processes check-ins before this, so wait for the slowest device
+            frappe.db.set_value("Shift Type", shift_type, "last_sync_of_checkin", min(synced), update_modified=False)
+
+
+@frappe.whitelist(methods=["POST"])
+def retry_logs(names: list | str) -> dict:
+    result = {}
+    for name in frappe.parse_json(names):
+        log = frappe.get_doc("Attendance Device Log", name)
+        log.check_permission("write")
+        if log.status not in RETRY_STATUSES:
+            continue
+        process_log(log)
+        result[log.status] = result.get(log.status, 0) + 1
+    return result
+
+
+def retry_unmapped(device_user_id):
+    for name in frappe.get_all(
+        "Attendance Device Log",
+        filters={"device_user_id": device_user_id, "status": ["in", RETRY_STATUSES]},
+        order_by="punch_time asc",
+        pluck="name",
+    ):
+        process_log(frappe.get_doc("Attendance Device Log", name))
+
+
+def on_employee_update(doc, method=None):
+    if doc.attendance_device_id and doc.has_value_changed("attendance_device_id"):
+        frappe.enqueue(
+            retry_unmapped,
+            device_user_id=doc.attendance_device_id,
+            enqueue_after_commit=True,
+            now=frappe.flags.in_test,
+        )
+
+
+def check_device_sync():
+    if not is_enabled():
+        return
+    now = now_datetime()
+    devices = frappe.get_all(
+        "Attendance Device",
+        filters={"enabled": 1, "sync_status": "Syncing", "alert_after": [">", 0]},
+        fields=["name", "device_name", "last_sync", "alert_after"],
+    )
+    for device in devices:
+        if get_datetime(device.last_sync) > now - timedelta(minutes=device.alert_after):
+            continue
+        frappe.db.set_value("Attendance Device", device.name, "sync_status", "Not Syncing", update_modified=False)
+        users = [
+            user
+            for user in get_users_with_role("HR Manager")
+            if frappe.has_permission("Attendance Device", "read", doc=device.name, user=user)
+        ]
+        if users:
+            enqueue_create_notification(
+                users,
+                {
+                    "type": "Alert",
+                    "document_type": "Attendance Device",
+                    "document_name": device.name,
+                    "subject": _("Attendance device {0} has not synced since {1}.").format(
+                        device.device_name, format_datetime(device.last_sync)
+                    ),
+                },
+            )
+
+
+@frappe.whitelist(methods=["POST"])
+def create_agent_user(email: str) -> dict:
+    frappe.only_for("System Manager")
+    email = (email or "").strip().lower()
+    if not email:
+        frappe.throw(_("Enter an email for the agent user."))
+    existing = frappe.db.exists("User", email) or frappe.db.exists("User", {"email": email})
+    if existing:
+        frappe.throw(
+            _("User {0} already uses {1}. Select it in Agent User, or use another email.").format(existing, email),
+            title=_("User Exists"),
+        )
+    frappe.get_doc(
+        {
+            "doctype": "User",
+            "email": email,
+            "first_name": _("Attendance Agent"),
+            "send_welcome_email": 0,
+            "roles": [{"role": AGENT_ROLE}],
+        }
+    ).insert()
+    api_secret = generate_keys(email)["api_secret"]
+    settings = frappe.get_single("Biometric Settings")
+    settings.agent_user = email
+    settings.save()
+    return {"config": agent_config(email, api_secret)}
+
+
+@frappe.whitelist(methods=["POST"])
+def get_agent_config(new_keys: bool | int = 0) -> dict:
+    frappe.only_for("System Manager")
+    user = frappe.db.get_single_value("Biometric Settings", "agent_user")
+    if not user:
+        frappe.throw(_("Select or create an Agent User first."))
+    api_secret = None
+    if not cint(new_keys) and frappe.db.get_value("User", user, "api_key"):
+        api_secret = get_decrypted_password("User", user, "api_secret", raise_exception=False)
+    if not api_secret:
+        # new keys replace the secret, so anything else signed in as this user stops working
+        api_secret = generate_keys(user)["api_secret"]
+    return {"config": agent_config(user, api_secret)}
+
+
+def agent_config(user, api_secret):
+    lines = [
+        "[site]",
+        f"url = {get_url()}",
+        f"api_key = {frappe.db.get_value('User', user, 'api_key')}",
+        f"api_secret = {api_secret}",
+        "interval = 60",
+        f"since = {nowdate()} 00:00:00",
+    ]
+    for device in frappe.get_list("Attendance Device", filters={"enabled": 1}, pluck="name", order_by="name"):
+        lines += ["", f"[device:{device}]", "host = ", "port = 4370", "password = 0", "use_device_direction = false"]
+    return "\n".join(lines) + "\n"
+
+
+def delete_old_logs():
+    # read raw so a never-saved setting falls back to the default instead of 0
+    value = frappe.db.get_singles_dict("Biometric Settings").get("log_retention_days")
+    days = DEFAULT_RETENTION_DAYS if value is None else cint(value)
+    if days <= 0:
+        return
+    frappe.db.delete(
+        "Attendance Device Log",
+        {"status": ["in", CLEARED_STATUSES], "punch_time": ["<", add_days(now_datetime(), -days)]},
+    )

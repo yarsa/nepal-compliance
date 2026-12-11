@@ -1,0 +1,44 @@
+{
+ "allow_roles": [
+  {
+   "role": "HR Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "creation": "2026-12-11 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Module Onboarding",
+ "documentation_url": "https://github.com/yarsa/nepal-compliance/blob/master/docs/biometric-attendance.md",
+ "idx": 0,
+ "is_complete": 0,
+ "modified": "2026-12-11 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Nepal Compliance",
+ "name": "Biometric Attendance",
+ "owner": "Administrator",
+ "steps": [
+  {
+   "step": "NC Biometric Enable"
+  },
+  {
+   "step": "NC Biometric Device"
+  },
+  {
+   "step": "NC Biometric Employees"
+  },
+  {
+   "step": "NC Biometric Shifts"
+  },
+  {
+   "step": "NC Biometric Agent"
+  },
+  {
+   "step": "NC Biometric First Punch"
+  }
+ ],
+ "subtitle": "Turn device punches into attendance.",
+ "success_message": "Biometric attendance is set up!",
+ "title": "Set Up Biometric Attendance."
+}

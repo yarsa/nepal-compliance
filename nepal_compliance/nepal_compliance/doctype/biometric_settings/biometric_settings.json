@@ -1,0 +1,108 @@
+{
+ "actions": [],
+ "creation": "2026-12-11 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "issingle": 1,
+ "field_order": [
+  "enabled",
+  "agent_section",
+  "agent_user",
+  "create_agent_user",
+  "show_agent_config",
+  "punch_logs_section",
+  "log_retention_days",
+  "devices_section",
+  "devices_html"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enable Biometric Attendance",
+   "description": "Accept punches from the sync agent and alert HR Managers when a device stops syncing."
+  },
+  {
+   "depends_on": "enabled",
+   "fieldname": "agent_section",
+   "fieldtype": "Section Break",
+   "label": "Sync Agent",
+   "description": "The agent runs on an office machine, pulls punches from the devices and sends them here with an API key."
+  },
+  {
+   "fieldname": "agent_user",
+   "fieldtype": "Link",
+   "label": "Agent User",
+   "options": "User",
+   "description": "The user the agent signs in as. Pick an existing API user, or click Create Agent User to make one with only the Attendance Device Agent role."
+  },
+  {
+   "fieldname": "create_agent_user",
+   "fieldtype": "Button",
+   "label": "Create Agent User"
+  },
+  {
+   "depends_on": "agent_user",
+   "fieldname": "show_agent_config",
+   "fieldtype": "Button",
+   "label": "Agent Config"
+  },
+  {
+   "fieldname": "punch_logs_section",
+   "fieldtype": "Section Break",
+   "label": "Punch Logs"
+  },
+  {
+   "default": "90",
+   "fieldname": "log_retention_days",
+   "fieldtype": "Int",
+   "label": "Keep Processed Punch Logs For (Days)",
+   "non_negative": 1,
+   "description": "Processed and Duplicate punch logs older than this are deleted every night; their check-ins stay. Unmapped and Failed logs are kept until resolved. 0 keeps every log."
+  },
+  {
+   "depends_on": "enabled",
+   "fieldname": "devices_section",
+   "fieldtype": "Section Break",
+   "label": "Devices"
+  },
+  {
+   "fieldname": "devices_html",
+   "fieldtype": "HTML",
+   "label": "Devices"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-11 19:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Nepal Compliance",
+ "name": "Biometric Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

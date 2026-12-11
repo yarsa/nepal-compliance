@@ -1,0 +1,21 @@
+{
+ "action": "Go to Page",
+ "action_label": "Open Punch Log",
+ "creation": "2026-12-11 12:00:00.000000",
+ "description": "Install the agent on an office machine and run it.\n\n- Save the config as `attendance_agent.ini`\n- Run `attendance_agent.py --once`, then install the service\n- Punch on the device and check the punch log\n\n[Read the guide](https://github.com/yarsa/nepal-compliance/blob/master/docs/biometric-attendance.md#install-the-agent)",
+ "docstatus": 0,
+ "doctype": "Onboarding Step",
+ "idx": 0,
+ "is_complete": 0,
+ "is_single": 0,
+ "is_skipped": 0,
+ "modified": "2026-12-11 12:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "NC Biometric First Punch",
+ "owner": "Administrator",
+ "show_form_tour": 0,
+ "show_full_form": 1,
+ "title": "Receive the First Punch",
+ "validate_action": 0,
+ "path": "List/Attendance Device Log"
+}
