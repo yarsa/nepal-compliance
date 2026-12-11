@@ -118,6 +118,7 @@ function applyBsMonth(frm) {
     if (!range) {
         return;
     }
+    const month = frm.doc.nepali_payroll_month;
     frm._nc_month_applying = true;
     frm.set_value("start_date", range.start).then(() => {
         frappe.after_ajax(() => {
@@ -128,6 +129,10 @@ function applyBsMonth(frm) {
                 nepali_end_date: NepaliFunctions.AD2BS(range.end),
             }).then(() => {
                 frm._nc_month_applying = false;
+                // a month picked while this one was applying wins
+                if (frm.doc.nepali_payroll_month && frm.doc.nepali_payroll_month !== month) {
+                    applyBsMonth(frm);
+                }
             });
         });
     });
@@ -140,7 +145,7 @@ function clearBsMonthIfChanged(frm, field) {
     }
     const range = bsMonthRange(frm);
     const value = field === "start_date" ? range?.start : range?.end;
-    if (frm.doc[field] && frm.doc[field] !== value) {
+    if (frm.doc[field] !== value) {
         frm.set_value("nepali_payroll_month", "");
     }
 }
