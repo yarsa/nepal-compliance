@@ -84,13 +84,13 @@ services:
         echo "sites/common_site_config.json found";
         if [[ -d sites/frontend ]]; then
           echo "Site frontend already exists, skipping site creation";
-          exit 0;
+        else
+          bench new-site --mariadb-user-host-login-scope='%' --admin-password=${ADMIN_PASSWORD} --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} --install-app erpnext --install-app hrms --install-app nepal_compliance --set-default frontend || {
+            echo "Site creation failed. Check that DB_ROOT_PASSWORD in .env matches the password the db volume was created with.";
+            rm -rf sites/frontend;
+            exit 1;
+          };
         fi;
-        bench new-site --mariadb-user-host-login-scope='%' --admin-password=${ADMIN_PASSWORD} --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} --install-app erpnext --install-app hrms --install-app nepal_compliance --set-default frontend || {
-          echo "Site creation failed. Check that DB_ROOT_PASSWORD in .env matches the password the db volume was created with.";
-          rm -rf sites/frontend;
-          exit 1;
-        };
         echo "Building nepal_compliance app...";
         bench build --app nepal_compliance;
 
