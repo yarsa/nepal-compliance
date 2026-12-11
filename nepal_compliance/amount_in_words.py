@@ -149,13 +149,24 @@ AMOUNTS = {
 def set_amount_in_words(doc, method=None):
     """Rewrite ERPNext's amount in words with Nepali numbering, after ERPNext has set it."""
     # words are locked after submit; only ERPNext's Update Items lifts that lock
-    if method == "before_update_after_submit" and not doc.flags.ignore_validate_update_after_submit:
+    after_submit = method == "before_update_after_submit"
+    if after_submit and not doc.flags.ignore_validate_update_after_submit:
         return
-    amounts = AMOUNTS.get(doc.doctype, _transaction_amounts)(doc)
+    get_amounts = AMOUNTS.get(doc.doctype, _transaction_amounts)
+    amounts = get_amounts(doc)
+    before = doc.get_doc_before_save() if after_submit else None
+    # other after-submit saves (e.g. Payment Reconciliation) keep the words of an unchanged amount
+    before_amounts = get_amounts(before) if before else {}
     language = amount_in_words_language()
     for fieldname, (amount, currency) in amounts.items():
         if not doc.meta.get_field(fieldname) or amount is None or not currency:
             continue
         if not uses_nepali_numbering(currency):
+            continue
+        # HRMS leaves negative net pay without words
+        if doc.doctype == "Salary Slip" and flt(amount) < 0:
+            continue
+        old_amount, old_currency = before_amounts.get(fieldname, (None, None))
+        if old_amount is not None and flt(old_amount) == flt(amount) and old_currency == currency:
             continue
         doc.set(fieldname, nepali_money_in_words(abs(flt(amount)), currency, language))

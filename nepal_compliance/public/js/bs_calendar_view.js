@@ -21,7 +21,8 @@
 
 	function bs_month(date) {
 		const { year, month } = to_bs(date);
-		return { year, month, start: bs_month_start(year, month), end: bs_month_start(year, month + 1) };
+		const start = bs_month_start(year, month);
+		return { year, month, start, end: start.clone().add(NepaliDateLib.getMonthLength(year, month - 1), "days") };
 	}
 
 	function bs_month_name(month) {
@@ -47,8 +48,13 @@
 			$cal.fullCalendar(direction > 0 ? "next" : "prev");
 			return;
 		}
-		const { year, month } = to_bs($cal.fullCalendar("getDate"));
-		$cal.fullCalendar("gotoDate", bs_month_start(year, month + direction));
+		let { year, month } = to_bs($cal.fullCalendar("getDate"));
+		month += direction;
+		if (month < 1) [year, month] = [year - 1, 12];
+		if (month > 12) [year, month] = [year + 1, 1];
+		const { minYear, maxYear } = NepaliDateLib.NepaliCalendar;
+		if (year < minYear || year > maxYear) return;
+		$cal.fullCalendar("gotoDate", bs_month_start(year, month));
 	}
 
 	function secondary(text) {
@@ -136,7 +142,11 @@
 				day: __("Day"),
 			},
 			viewRender(view, element) {
-				if (["bsMonth", "month"].includes(view.name)) localStorage.setItem(VIEW_KEY, view.name);
+				try {
+					if (["bsMonth", "month"].includes(view.name)) localStorage.setItem(VIEW_KEY, view.name);
+				} catch (e) {
+					// the view preference is a convenience
+				}
 				label_days(view, element);
 			},
 		});

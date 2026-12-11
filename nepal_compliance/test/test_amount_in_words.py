@@ -105,6 +105,31 @@ class TestSetAmountInWords(unittest.TestCase):
         aiw.set_amount_in_words(doc, "before_update_after_submit")
         self.assertEqual(doc.in_words, "रुपैयाँ एक अर्ब मात्र")
 
+    @patch.object(aiw, "amount_in_words_language", return_value="Nepali")
+    def test_after_submit_save_keeps_words_of_unchanged_amount(self, _language):
+        doc = self._invoice(in_words="NPR One Arba only.")
+        doc._doc_before_save = self._invoice()
+        doc.flags.ignore_validate_update_after_submit = True
+        aiw.set_amount_in_words(doc, "before_update_after_submit")
+        self.assertEqual(doc.in_words, "NPR One Arba only.")
+
+    @patch.object(aiw, "amount_in_words_language", return_value="Nepali")
+    def test_update_items_rewrites_words_of_changed_amount(self, _language):
+        doc = self._invoice(in_words="NPR One Arba only.", rounded_total=2000)
+        doc._doc_before_save = self._invoice()
+        doc.flags.ignore_validate_update_after_submit = True
+        aiw.set_amount_in_words(doc, "before_update_after_submit")
+        self.assertEqual(doc.in_words, "रुपैयाँ दुई हजार मात्र")
+
+    @patch.object(aiw.frappe, "get_cached_value", return_value="NPR")
+    @patch.object(aiw, "amount_in_words_language", return_value="English")
+    def test_negative_salary_slip_keeps_hrms_blank(self, _language, _currency):
+        doc = frappe.new_doc("Salary Slip")
+        doc.update({"company": "Any", "currency": "NPR", "net_pay": -500, "rounded_total": -500,
+                    "base_net_pay": -500, "base_rounded_total": -500, "total_in_words": "", "base_total_in_words": ""})
+        aiw.set_amount_in_words(doc)
+        self.assertEqual((doc.total_in_words, doc.base_total_in_words), ("", ""))
+
     @patch.object(aiw.frappe, "get_cached_value", return_value="NPR")
     @patch.object(aiw, "amount_in_words_language", return_value="English")
     def test_subcontracting_receipt(self, _language, _currency):
