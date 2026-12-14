@@ -276,7 +276,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-11 21:10:00.000000",
+ "modified": "2026-12-14 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance",
@@ -350,21 +350,17 @@
    "type": "DocType"
   },
   {
-   "color": "Red",
+   "color": "Grey",
    "doc_view": "List",
-   "format": "{} Not Syncing",
    "label": "Attendance Device",
    "link_to": "Attendance Device",
-   "stats_filter": "{\n    \"enabled\": 1,\n    \"sync_status\": \"Not Syncing\"\n}",
    "type": "DocType"
   },
   {
-   "color": "Orange",
+   "color": "Grey",
    "doc_view": "List",
-   "format": "{} Unmapped",
    "label": "Punch Logs",
    "link_to": "Attendance Device Log",
-   "stats_filter": "{\n    \"status\": \"Unmapped\"\n}",
    "type": "DocType"
   },
   {
