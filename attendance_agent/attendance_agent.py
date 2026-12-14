@@ -12,8 +12,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-ENDPOINT = "/api/method/nepal_compliance.biometric_attendance.receive_punches"
+API = "/api/method/nepal_compliance.biometric_attendance."
 BATCH_SIZE = 500
+DEVICE_TIMEOUT = 10
 IN_STATES, OUT_STATES = {0, 3, 4}, {1, 2, 5}
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -24,12 +25,9 @@ def load_config(path):
     config = configparser.ConfigParser(interpolation=None)
     if not config.read(path):
         sys.exit(f"Config file not found: {path}")
-    devices = [
-        {"device_id": section.split(":", 1)[1].strip(), **config[section]}
-        for section in config.sections()
-        if section.startswith("device:")
-    ]
-    return dict(config["site"]), devices
+    if not config.has_section("site"):
+        sys.exit(f"No [site] section in {path}")
+    return dict(config["site"])
 
 
 def load_state(path):
@@ -52,9 +50,9 @@ def read_device(device):
 
     conn = ZK(
         device["host"],
-        port=int(device.get("port", 4370)),
-        timeout=int(device.get("timeout", 10)),
-        password=int(device.get("password", 0)),
+        port=int(device.get("port") or 4370),
+        timeout=DEVICE_TIMEOUT,
+        password=int(device.get("password") or 0),
         ommit_ping=True,
     ).connect()
     try:
@@ -82,11 +80,11 @@ def to_punches(records, since, use_direction):
     return sorted(punches, key=lambda p: p["timestamp"])
 
 
-def send(site, device_id, punches, serial_number=None):
+def call(site, method, payload=None):
     request = urllib.request.Request(
-        site["url"].rstrip("/") + ENDPOINT,
-        data=json.dumps({"device_id": device_id, "punches": punches, "serial_number": serial_number}).encode(),
-        method="POST",
+        site["url"].rstrip("/") + API + method,
+        data=json.dumps(payload).encode() if payload is not None else None,
+        method="POST" if payload is not None else "GET",
         headers={
             "Content-Type": "application/json",
             "Accept": "application/json",
@@ -97,12 +95,19 @@ def send(site, device_id, punches, serial_number=None):
         return json.load(response)["message"]
 
 
+def get_devices(site):
+    return call(site, "get_agent_devices")
+
+
+def send(site, device_id, punches, serial_number=None):
+    return call(site, "receive_punches", {"device_id": device_id, "punches": punches, "serial_number": serial_number})
+
+
 def sync_device(site, device, state, state_path):
     device_id = device["device_id"]
-    since = datetime.strptime(state.get(device_id) or device.get("since") or site.get("since") or "2000-01-01 00:00:00", TIME_FORMAT)
-    use_direction = device.get("use_device_direction", "false").lower() in ("1", "true", "yes")
+    since = datetime.strptime(state.get(device_id) or site.get("since") or "2000-01-01 00:00:00", TIME_FORMAT)
     serial_number, records = read_device(device)
-    punches = to_punches(records, since, use_direction)
+    punches = to_punches(records, since, bool(device.get("use_device_direction")))
 
     # an empty batch still tells the site the device is reachable
     for start in range(0, max(len(punches), 1), BATCH_SIZE):
@@ -130,15 +135,23 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    site, devices = load_config(args.config)
-    if not devices:
-        sys.exit("No [device:<id>] sections in the config.")
+    site = load_config(args.config)
     state_path = site.get("state_file") or os.path.join(os.path.dirname(os.path.abspath(args.config)), "attendance_agent_state.json")
     interval = int(site.get("interval", 60))
 
     while True:
         failed = False
         state = load_state(state_path)
+        try:
+            devices = get_devices(site)
+        except urllib.error.HTTPError as e:
+            failed, devices = True, []
+            log.error("site returned %s: %s", e.code, server_error(e))
+        except Exception as e:
+            failed, devices = True, []
+            log.error("can't get devices from the site: %s", e)
+        if not devices and not failed:
+            log.warning("no enabled Attendance Devices on the site")
         for device in devices:
             try:
                 sync_device(site, device, state, state_path)

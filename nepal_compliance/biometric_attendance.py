@@ -20,11 +20,37 @@ def is_enabled():
     return bool(frappe.db.get_single_value("Biometric Settings", "enabled"))
 
 
-@frappe.whitelist(methods=["POST"])
-def receive_punches(device_id: str, punches: list | str | None = None, serial_number: str | None = None) -> dict:
+def check_agent_access():
     frappe.has_permission("Attendance Device Log", "create", throw=True)
     if not is_enabled():
         frappe.throw(_("Biometric attendance is turned off in Biometric Settings."))
+
+
+@frappe.whitelist(methods=["GET"])
+def get_agent_devices() -> list[dict]:
+    check_agent_access()
+    # the agent role can't read devices, so this returns only what the agent needs
+    devices = frappe.get_all(
+        "Attendance Device",
+        filters={"enabled": 1},
+        fields=["name", "host", "port", "use_device_direction"],
+        order_by="name asc",
+    )
+    return [
+        {
+            "device_id": d.name,
+            "host": d.host,
+            "port": cint(d.port) or 4370,
+            "password": cint(get_decrypted_password("Attendance Device", d.name, "comm_password", raise_exception=False)),
+            "use_device_direction": bool(d.use_device_direction),
+        }
+        for d in devices
+    ]
+
+
+@frappe.whitelist(methods=["POST"])
+def receive_punches(device_id: str, punches: list | str | None = None, serial_number: str | None = None) -> dict:
+    check_agent_access()
     punches = frappe.parse_json(punches) or []
     if len(punches) > MAX_PUNCHES:
         frappe.throw(_("Send at most {0} punches per request.").format(MAX_PUNCHES))
@@ -282,8 +308,6 @@ def agent_config(user, api_secret):
         "interval = 60",
         f"since = {nowdate()} 00:00:00",
     ]
-    for device in frappe.get_list("Attendance Device", filters={"enabled": 1}, pluck="name", order_by="name"):
-        lines += ["", f"[device:{device}]", "host = ", "port = 4370", "password = 0", "use_device_direction = false"]
     return "\n".join(lines) + "\n"
 
 

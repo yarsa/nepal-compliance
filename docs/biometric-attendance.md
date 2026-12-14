@@ -45,6 +45,8 @@ In **Biometric Settings** (workspace → Settings), tick **Enable Biometric Atte
 Create an **Attendance Device** for each device:
 
 - **Device ID**: the number set on the device under Comm. or PC Connection, e.g. `1`. Use **Rename** to change it later.
+- **IP Address**, **Port** (default 4370) and **Communication Password** (empty if none). The agent reads these from the site on every run, so a new IP needs no change on the agent's computer.
+- **Use IN/OUT Keys**: tick if staff press IN or OUT when they punch.
 - **Company** and the **Shift Types** whose staff punch on it.
 - **Alert After**: HR Managers are alerted when it hasn't synced for this long. Default 60 minutes.
 - **Latitude and Longitude**: only if **Allow Geolocation Tracking** is on in HR Settings.
@@ -82,18 +84,11 @@ sudo -u attendance cp /tmp/nc/attendance_agent/* /opt/attendance_agent/
 cd /opt/attendance_agent && sudo -u attendance python3 -m venv env && sudo -u attendance env/bin/pip install -r requirements.txt
 ```
 
-Save **Agent Config** as `/opt/attendance_agent/attendance_agent.ini`, fill in each device's `host`, and keep it private:
+Save **Agent Config** as `/opt/attendance_agent/attendance_agent.ini` and keep it private. It holds only the site URL, API key and secret, `interval` and `since` (the first sync sends punches from this time on); the devices come from the site.
 
 ```bash
 sudo chown attendance /opt/attendance_agent/attendance_agent.ini && sudo chmod 600 /opt/attendance_agent/attendance_agent.ini
 ```
-
-| Setting | Meaning |
-|---|---|
-| `[device:1]` | One section per device; the number is its Device ID |
-| `host`, `port`, `password` | Device IP, port (4370) and comm password (0) |
-| `since` | First sync sends punches from this time on |
-| `use_device_direction` | `true` sends the IN/OUT key pressed on the device |
 
 Test, then run it as a service:
 
@@ -111,9 +106,9 @@ Punch on a device, wait a minute and open **Punch Logs**. A Processed log means 
 | `401` | Wrong API key or secret, or the user is disabled |
 | `403` | The user lacks the Attendance Device Agent role |
 | `417: … turned off` | Enable Biometric Attendance |
-| `417: … not registered or is disabled` | `[device:…]` doesn't match a Device ID, or the device is disabled |
-| `417: … belongs to the device with serial number …` | Wrong `host` for that device, or clear the Serial Number after a replacement |
-| `timed out` | Check the device's power, cable and IP |
+| `no enabled Attendance Devices` | Add a device, or enable it |
+| `417: … belongs to the device with serial number …` | Wrong IP Address on that Attendance Device, or clear its Serial Number after a replacement |
+| `timed out` | Check the device's power, cable and its IP Address in the site |
 | Unmapped | Set the employee's Attendance Device ID |
 | Failed: punch time is in the future | Fix the device clock, then Retry |
-| Failed: Log Type is required | Set `use_device_direction = true`, or change the shift's check-in rule |
+| Failed: Log Type is required | Tick **Use IN/OUT Keys** on the device, or change the shift's check-in rule |

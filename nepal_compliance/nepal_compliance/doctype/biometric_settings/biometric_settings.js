@@ -73,7 +73,7 @@ function new_keys() {
 
 function show_config({ config }) {
     const note = __(
-        "Save this as attendance_agent.ini next to the agent and fill in each device's host. Keep it private: it holds the API secret."
+        "Save this as attendance_agent.ini next to the agent. Keep it private: it holds the API secret. The agent gets the devices and their IP addresses from this site."
     );
     const dialog = new frappe.ui.Dialog({
         title: __("Agent Config"),
@@ -144,7 +144,7 @@ function render_devices(frm) {
     const limit = 20;
     frappe.db
         .get_list("Attendance Device", {
-            fields: ["name", "device_name", "company", "enabled", "sync_status", "last_sync"],
+            fields: ["name", "device_name", "host", "company", "enabled", "sync_status", "last_sync"],
             order_by: "device_name asc",
             limit: limit + 1,
         })
@@ -159,7 +159,7 @@ function render_devices(frm) {
                         ? `<span title="${esc(frappe.datetime.str_to_user(d.last_sync))}">${frappe.datetime.prettyDate(d.last_sync)}</span>`
                         : `<span class="text-muted">${__("Never")}</span>`;
                     return `<tr data-name="${esc(d.name)}">
-                        <td><div class="bold">${esc(d.device_name)}</div><div class="text-muted small">${__("ID")} ${esc(d.name)}</div></td>
+                        <td><div class="bold">${esc(d.device_name)}</div><div class="text-muted small">${__("ID")} ${esc(d.name)} · ${esc(d.host || "")}</div></td>
                         <td>${esc(d.company || "")}</td>
                         <td><span class="indicator-pill ${colors[status] || "gray"}">${__(status)}</span></td>
                         <td>${last_sync}</td>

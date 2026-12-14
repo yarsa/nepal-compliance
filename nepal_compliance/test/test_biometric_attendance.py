@@ -7,14 +7,14 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
-from nepal_compliance.biometric_attendance import check_device_sync, delete_old_logs, receive_punches, retry_logs, create_agent_user, get_agent_config
+from nepal_compliance.biometric_attendance import check_device_sync, delete_old_logs, receive_punches, retry_logs, create_agent_user, get_agent_config, get_agent_devices
 
 
 def make_device(device_id, **kwargs):
     if frappe.db.exists("Attendance Device", device_id):
         frappe.delete_doc("Attendance Device", device_id, force=True)
     return frappe.get_doc(
-        {"doctype": "Attendance Device", "device_id": device_id, "device_name": device_id, "company": "_Test Company", **kwargs}
+        {"doctype": "Attendance Device", "device_id": device_id, "device_name": device_id, "company": "_Test Company", "host": "10.0.0.1", **kwargs}
     ).insert()
 
 
@@ -196,7 +196,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertEqual(frappe.db.get_single_value("Biometric Settings", "agent_user"), "bio-agent-setup@example.com")
         self.assertNotIn("api_secret = \n", result["config"])
         self.assertIn(f"api_key = {frappe.db.get_value('User', 'bio-agent-setup@example.com', 'api_key')}", result["config"])
-        self.assertIn(f"[device:{self.device}]", result["config"])
+        self.assertNotIn("[device:", result["config"])
 
         self.assertRaises(frappe.ValidationError, create_agent_user, "bio-agent-setup@example.com")
 
@@ -351,3 +351,30 @@ class TestBiometricAttendance(FrappeTestCase):
         receive_punches(self.device, [], serial_number="SN-A")
         copy = frappe.copy_doc(frappe.get_doc("Attendance Device", self.device), ignore_no_copy=False)
         self.assertFalse(copy.device_id or copy.serial_number or copy.last_sync)
+
+    def test_agent_gets_enabled_devices_with_their_connection(self):
+        make_device("9907", host="10.0.0.7", port=4371, comm_password="1234", use_device_direction=1)
+        make_device("9908", enabled=0)
+        agent = make_user("bio-agent-devices@example.com", ["Attendance Device Agent"])
+
+        frappe.set_user(agent)
+        devices = {d["device_id"]: d for d in get_agent_devices()}
+        self.assertNotIn("9908", devices)
+        self.assertEqual(
+            devices["9907"],
+            {"device_id": "9907", "host": "10.0.0.7", "port": 4371, "password": 1234, "use_device_direction": True},
+        )
+        self.assertEqual((devices[self.device]["port"], devices[self.device]["password"]), (4370, 0))
+
+    def test_only_agents_get_devices_and_only_when_turned_on(self):
+        frappe.set_user(make_user("bio-hr-user-devices@example.com", ["HR User"]))
+        self.assertRaises(frappe.PermissionError, get_agent_devices)
+
+        frappe.set_user("Administrator")
+        frappe.db.set_single_value("Biometric Settings", "enabled", 0)
+        self.assertRaisesRegex(frappe.ValidationError, "turned off", get_agent_devices)
+
+    def test_device_connection_is_validated(self):
+        for bad in ({"host": "http://10.0.0.1"}, {"host": "10.0.0.1:4370"}, {"port": 70000}, {"comm_password": "abc"}):
+            self.assertRaises(frappe.ValidationError, make_device, "9909", **bad)
+        self.assertEqual(make_device("9909", host=" 10.0.0.9 ").host, "10.0.0.9")

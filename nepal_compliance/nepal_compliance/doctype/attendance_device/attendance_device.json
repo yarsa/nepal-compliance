@@ -13,6 +13,12 @@
   "last_sync",
   "last_punch",
   "serial_number",
+  "connection_section",
+  "host",
+  "port",
+  "column_break_connection",
+  "comm_password",
+  "use_device_direction",
   "rules_section",
   "ignore_repeat_within",
   "alert_after",
@@ -96,6 +102,44 @@
    "no_copy": 1
   },
   {
+   "fieldname": "connection_section",
+   "fieldtype": "Section Break",
+   "label": "Connection",
+   "description": "The sync agent reads these each time it runs, so changes here need no change on the agent's computer."
+  },
+  {
+   "fieldname": "host",
+   "fieldtype": "Data",
+   "label": "IP Address",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "The device's address on the office network, e.g. 192.168.1.201. Give the device a fixed IP."
+  },
+  {
+   "default": "4370",
+   "fieldname": "port",
+   "fieldtype": "Int",
+   "label": "Port",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_connection",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "comm_password",
+   "fieldtype": "Password",
+   "label": "Communication Password",
+   "description": "The device's communication password (comm key). Leave empty if none is set."
+  },
+  {
+   "default": "0",
+   "fieldname": "use_device_direction",
+   "fieldtype": "Check",
+   "label": "Use IN/OUT Keys",
+   "description": "Send the IN or OUT key staff press on the device. Leave off if they don't press one."
+  },
+  {
    "fieldname": "rules_section",
    "fieldtype": "Section Break",
    "label": "Rules"
@@ -147,7 +191,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-11 20:10:00.000000",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Attendance Device",
