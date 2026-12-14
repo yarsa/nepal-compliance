@@ -14,6 +14,7 @@
   "sync_tool_column",
   "create_api_user",
   "show_sync_tool_config",
+  "sync_tool_last_seen",
   "punch_logs_section",
   "log_retention_days"
  ],
@@ -72,6 +73,13 @@
    "label": "Sync Tool Config"
   },
   {
+   "description": "Updated every time the sync tool sends punches or reports a device error.",
+   "fieldname": "sync_tool_last_seen",
+   "fieldtype": "Datetime",
+   "label": "Sync Tool Last Seen",
+   "read_only": 1
+  },
+  {
    "fieldname": "punch_logs_section",
    "fieldtype": "Section Break",
    "label": "Punch Logs",
@@ -87,7 +95,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 14:00:00.000000",
+ "modified": "2026-12-14 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Biometric Settings",

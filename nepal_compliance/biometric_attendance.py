@@ -4,11 +4,12 @@ import frappe
 from frappe import _
 from frappe.core.doctype.user.user import generate_keys
 from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-from frappe.utils import add_days, cint, format_datetime, get_datetime, get_url, now_datetime, nowdate, strip_html
+from frappe.utils import add_days, cint, format_datetime, get_datetime, get_url, now, now_datetime, nowdate, strip_html
 from frappe.utils.password import get_decrypted_password
 from frappe.utils.user import get_users_with_role
 
 MAX_PUNCHES = 1000
+MAX_ERROR_LENGTH = 500
 CLOCK_TOLERANCE = timedelta(minutes=10)
 RETRY_STATUSES = ("Unmapped", "Failed")
 SYNC_ROLE = "Biometric Sync Tool"
@@ -55,11 +56,8 @@ def receive_punches(device_id: str, punches: list | str | None = None, serial_nu
     if len(punches) > MAX_PUNCHES:
         frappe.throw(_("Send at most {0} punches per request.").format(MAX_PUNCHES))
 
-    device = frappe.db.get_value(
-        "Attendance Device", device_id, ["name", "enabled", "company", "serial_number"], as_dict=True
-    )
-    if not device or not device.enabled:
-        frappe.throw(_("Attendance Device {0} is not registered or is disabled.").format(device_id))
+    touch_sync_tool()
+    device = get_enabled_device(device_id, ["name", "enabled", "company", "serial_number"])
     check_serial_number(device, serial_number)
 
     result = {"received": 0, "already_received": 0, "invalid": 0}
@@ -90,6 +88,26 @@ def receive_punches(device_id: str, punches: list | str | None = None, serial_nu
 
     mark_synced(device.name, latest)
     return result
+
+
+@frappe.whitelist(methods=["POST"])
+def report_device_error(device_id: str, error: str | None = None):
+    check_sync_tool_access()
+    touch_sync_tool()
+    device = get_enabled_device(device_id)
+    error = strip_html(error or "").strip()[:MAX_ERROR_LENGTH] or _("Unknown error")
+    frappe.db.set_value("Attendance Device", device.name, "last_error", error, update_modified=False)
+
+
+def get_enabled_device(device_id, fields=("name", "enabled")):
+    device = frappe.db.get_value("Attendance Device", device_id, list(fields), as_dict=True)
+    if not device or not device.enabled:
+        frappe.throw(_("Attendance Device {0} is not registered or is disabled.").format(device_id))
+    return device
+
+
+def touch_sync_tool():
+    frappe.db.set_single_value("Biometric Settings", "sync_tool_last_seen", now(), update_modified=False)
 
 
 def check_serial_number(device, serial_number):
@@ -164,7 +182,7 @@ def _set_status(log, status, employee=None, employee_checkin=None, error=None):
 
 
 def mark_synced(device_name, latest_punch=None):
-    values = {"last_sync": now_datetime(), "sync_status": "Syncing"}
+    values = {"last_sync": now_datetime(), "sync_status": "Syncing", "last_error": None}
     last_punch = frappe.db.get_value("Attendance Device", device_name, "last_punch")
     if latest_punch and (not last_punch or latest_punch > get_datetime(last_punch)):
         values["last_punch"] = latest_punch
@@ -231,7 +249,7 @@ def check_device_sync():
     devices = frappe.get_all(
         "Attendance Device",
         filters={"enabled": 1, "sync_status": "Syncing", "alert_after": [">", 0]},
-        fields=["name", "device_name", "last_sync", "alert_after"],
+        fields=["name", "device_name", "last_sync", "alert_after", "last_error"],
     )
     for device in devices:
         if get_datetime(device.last_sync) > now - timedelta(minutes=device.alert_after):
@@ -243,15 +261,18 @@ def check_device_sync():
             if frappe.has_permission("Attendance Device", "read", doc=device.name, user=user)
         ]
         if users:
+            subject = _("Attendance device {0} has not synced since {1}.").format(
+                device.device_name, format_datetime(device.last_sync)
+            )
+            if device.last_error:
+                subject += " " + _("Last error: {0}").format(device.last_error)
             enqueue_create_notification(
                 users,
                 {
                     "type": "Alert",
                     "document_type": "Attendance Device",
                     "document_name": device.name,
-                    "subject": _("Attendance device {0} has not synced since {1}.").format(
-                        device.device_name, format_datetime(device.last_sync)
-                    ),
+                    "subject": subject,
                 },
             )
 

@@ -12,6 +12,7 @@
   "sync_status",
   "last_sync",
   "last_punch",
+  "last_error",
   "serial_number",
   "connection_section",
   "ip",
@@ -93,6 +94,15 @@
    "label": "Last Punch",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "depends_on": "last_error",
+   "description": "What the sync tool saw the last time it couldn't read this device. Cleared by the next good sync.",
+   "fieldname": "last_error",
+   "fieldtype": "Small Text",
+   "label": "Last Error",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "serial_number",
@@ -191,7 +201,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 14:00:00.000000",
+ "modified": "2026-12-14 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Attendance Device",

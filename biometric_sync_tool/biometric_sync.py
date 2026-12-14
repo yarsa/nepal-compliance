@@ -107,7 +107,7 @@ def call(site, method, payload=None):
         },
     )
     with urllib.request.urlopen(request, timeout=int(site.get("timeout", 60))) as response:
-        return json.load(response)["message"]
+        return json.load(response).get("message")
 
 
 def get_devices(site):
@@ -116,6 +116,13 @@ def get_devices(site):
 
 def send(site, device_id, punches, serial_number=None):
     return call(site, "receive_punches", {"device_id": device_id, "punches": punches, "serial_number": serial_number})
+
+
+def report_error(site, device_id, message):
+    try:
+        call(site, "report_device_error", {"device_id": device_id, "error": message})
+    except Exception as e:
+        log.warning("%s: can't report the error to the site: %s", device_id, e)
 
 
 def sync_device(site, device, state, state_path):
@@ -172,10 +179,13 @@ def main():
                 sync_device(site, device, state, state_path)
             except urllib.error.HTTPError as e:
                 failed = True
-                log.error("%s: site returned %s: %s", device["device_id"], e.code, server_error(e))
+                message = f"{e.code}: {server_error(e)}"
+                log.error("%s: site returned %s", device["device_id"], message)
+                report_error(site, device["device_id"], message)
             except Exception as e:
                 failed = True
                 log.error("%s: %s", device["device_id"], e)
+                report_error(site, device["device_id"], str(e) or type(e).__name__)
         if args.once:
             sys.exit(1 if failed else 0)
         time.sleep(pull_frequency)

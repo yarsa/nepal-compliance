@@ -95,21 +95,25 @@ function show_config({ config }) {
     dialog.show();
 }
 
+const SYNC_TOOL_STALE_MINUTES = 15;
+
 const STYLE = `<style>
     .nc-bio-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--margin-sm); }
     .nc-bio-stat { display: block; padding: var(--padding-sm) var(--padding-md); border: 1px solid var(--border-color);
         border-radius: var(--border-radius-md); color: var(--text-color); }
-    .nc-bio-stat:hover { text-decoration: none; background: var(--fg-hover-color); }
+    a.nc-bio-stat:hover { text-decoration: none; background: var(--fg-hover-color); }
     .nc-bio-stat .value { font-size: var(--text-2xl); font-weight: 600; }
     .nc-bio-stat .label { color: var(--text-muted); font-size: var(--text-sm); }
     .nc-bio-stat.red .value { color: var(--red-600); }
     .nc-bio-stat.orange .value { color: var(--orange-600); }
     .nc-bio-devices tbody tr { cursor: pointer; }
     .nc-bio-devices td, .nc-bio-devices th { vertical-align: middle; }
+    .nc-bio-error { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>`;
 
 function list_url(doctype, filters) {
-    const query = new URLSearchParams(filters).toString();
+    const params = Object.entries(filters).map(([key, value]) => [key, Array.isArray(value) ? JSON.stringify(value) : value]);
+    const query = new URLSearchParams(params).toString();
     return `/app/${frappe.router.slug(doctype)}${query ? `?${query}` : ""}`;
 }
 
@@ -122,19 +126,25 @@ function render_overview(frm) {
         frappe.db.count(DEVICE, { filters: { enabled: 1, sync_status: "Not Syncing" } }),
         frappe.db.count(LOG, { filters: { status: "Unmapped" } }),
         frappe.db.count(LOG, { filters: { status: "Failed" } }),
-    ]).then(([devices, not_syncing, unmapped, failed]) => {
+        frappe.db.count(DEVICE, { filters: { enabled: 1, last_error: ["is", "set"] } }),
+    ]).then(([devices, not_syncing, unmapped, failed, errors]) => {
+        const last_seen = frm.doc.sync_tool_last_seen;
+        const stale = !last_seen || frappe.datetime.get_minute_diff(frappe.datetime.now_datetime(), last_seen) > SYNC_TOOL_STALE_MINUTES;
         const stats = [
             [devices, __("Active Devices"), "", list_url(DEVICE, { enabled: 1 })],
+            [last_seen ? frappe.datetime.prettyDate(last_seen) : __("Never"), __("Sync Tool Last Seen"), stale ? "red" : ""],
             [not_syncing, __("Not Syncing"), "red", list_url(DEVICE, { enabled: 1, sync_status: "Not Syncing" })],
+            [errors, __("Connection Errors"), "red", list_url(DEVICE, { enabled: 1, last_error: ["is", "set"] })],
             [unmapped, __("Unmapped Punches"), "orange", list_url(LOG, { status: "Unmapped" })],
             [failed, __("Failed Punches"), "red", list_url(LOG, { status: "Failed" })],
         ];
         wrapper.html(`${STYLE}<div class="nc-bio-stats">${stats
-            .map(
-                ([value, label, color, url]) => `<a class="nc-bio-stat ${value ? color : ""}" href="${url}">
+            .map(([value, label, color, url]) => {
+                const tag = url ? "a" : "div";
+                return `<${tag} class="nc-bio-stat ${value ? color : ""}" ${url ? `href="${url}"` : ""}>
                     <div class="value">${value}</div><div class="label">${label}</div>
-                </a>`
-            )
+                </${tag}>`;
+            })
             .join("")}</div>`);
     });
 }
@@ -144,24 +154,27 @@ function render_devices(frm) {
     const limit = 20;
     frappe.db
         .get_list("Attendance Device", {
-            fields: ["name", "device_name", "ip", "company", "enabled", "sync_status", "last_sync"],
+            fields: ["name", "device_name", "ip", "company", "enabled", "sync_status", "last_sync", "last_error"],
             order_by: "device_name asc",
             limit: limit + 1,
         })
         .then((devices) => {
-            const colors = { Syncing: "green", "Not Syncing": "red", Waiting: "gray" };
+            const colors = { Syncing: "green", "Not Syncing": "red", Waiting: "gray", Error: "red" };
             const esc = frappe.utils.escape_html;
             const rows = devices
                 .slice(0, limit)
                 .map((d) => {
-                    const status = d.enabled ? d.sync_status : "Disabled";
+                    const status = !d.enabled ? "Disabled" : d.last_error ? "Error" : d.sync_status;
+                    const error = d.enabled && d.last_error
+                        ? `<div class="text-muted small nc-bio-error" title="${esc(d.last_error)}">${esc(d.last_error)}</div>`
+                        : "";
                     const last_sync = d.last_sync
                         ? `<span title="${esc(frappe.datetime.str_to_user(d.last_sync))}">${frappe.datetime.prettyDate(d.last_sync)}</span>`
                         : `<span class="text-muted">${__("Never")}</span>`;
                     return `<tr data-name="${esc(d.name)}">
                         <td><div class="bold">${esc(d.device_name)}</div><div class="text-muted small">${__("ID")} ${esc(d.name)} · ${esc(d.ip || "")}</div></td>
                         <td>${esc(d.company || "")}</td>
-                        <td><span class="indicator-pill ${colors[status] || "gray"}">${__(status)}</span></td>
+                        <td><span class="indicator-pill ${colors[status] || "gray"}">${__(status)}</span>${error}</td>
                         <td>${last_sync}</td>
                     </tr>`;
                 })

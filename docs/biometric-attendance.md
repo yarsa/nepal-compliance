@@ -101,14 +101,18 @@ Punch on a device, wait a minute and open **Punch Logs**. A Processed log means 
 
 ## Troubleshooting
 
+Start with Biometric Settings. **Sync Tool Last Seen** shows when the sync tool last reached the site, and each device's **Last Error** shows what the sync tool saw when it couldn't read that device. The error clears on the next good sync.
+
 | Problem | Fix |
 |---|---|
+| Sync Tool Last Seen is old or Never | The sync tool or its computer is off, or it can't reach the site. Check `journalctl -u biometric-sync` |
 | `401` | Wrong API Key or API Secret, or the API User is disabled |
 | `403` | The API User lacks the Biometric Sync Tool role |
 | `417: … turned off` | Enable Biometric Attendance |
 | `no enabled Attendance Devices` | Add a device, or enable it |
 | `417: … belongs to the device with serial number …` | Wrong IP on that Attendance Device, or clear its Serial Number after a replacement |
-| `timed out` | Check the device's power, Ethernet cable and its IP in the site |
+| `timed out` or `… not connected` | The device can't be reached. Check its power, Ethernet cable and its IP in the site |
+| `Unauthenticated` | Wrong Comm Key on the Attendance Device |
 | Unmapped | Set the employee's Biometric ID |
 | Failed: punch time is in the future | Fix the device clock, then Retry |
 | Failed: Log Type is required | Set **Punch Direction** on the device, or change the shift's check-in rule |
