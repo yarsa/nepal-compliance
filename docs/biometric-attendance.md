@@ -6,7 +6,7 @@ Fingerprint, face and card devices on the office network send punches to Frappe 
 devices ── LAN, TCP 4370 ──> sync agent (office machine) ── HTTPS, API key ──> your site
 ```
 
-The agent pulls punches every minute and sends them to the site, so the site never needs to reach the office network. It uses [pyzk](https://github.com/fananimi/pyzk) and works with devices that speak the common attendance protocol on TCP 4370.
+The agent pulls punches every minute and sends them to the site, so the site never needs to reach the office network. It reads devices with [pyzk](https://github.com/fananimi/pyzk) by Fanani M. Ihsan (GPL-2.0) and works with devices that speak the common attendance protocol on TCP 4370.
 
 ## What happens to each punch
 
