@@ -5,13 +5,13 @@ from frappe.model.document import Document
 
 class BiometricSettings(Document):
     def validate(self):
-        if self.agent_user and self.has_value_changed("agent_user"):
-            validate_agent_user(self.agent_user)
+        if self.api_user and self.has_value_changed("api_user"):
+            validate_api_user(self.api_user)
 
 
-def validate_agent_user(user):
+def validate_api_user(user):
     if user in ("Administrator", "Guest"):
-        frappe.throw(_("Use a separate user for the agent, not {0}.").format(user))
+        frappe.throw(_("Use a separate user for the sync tool, not {0}.").format(user))
     enabled, email = frappe.db.get_value("User", user, ["enabled", "email"])
     if not enabled:
         frappe.throw(_("User {0} is disabled.").format(user))
@@ -22,6 +22,6 @@ def validate_agent_user(user):
         )
     if not frappe.has_permission("Attendance Device Log", "create", user=user):
         frappe.throw(
-            _("User {0} can't send punches. Give it the Attendance Device Agent role.").format(user),
+            _("User {0} can't send punches. Give it the Biometric Sync Tool role.").format(user),
             title=_("Missing Permission"),
         )

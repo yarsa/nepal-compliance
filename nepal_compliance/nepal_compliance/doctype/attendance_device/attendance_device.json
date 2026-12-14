@@ -14,11 +14,11 @@
   "last_punch",
   "serial_number",
   "connection_section",
-  "host",
+  "ip",
   "port",
   "column_break_connection",
-  "comm_password",
-  "use_device_direction",
+  "comm_key",
+  "punch_direction",
   "rules_section",
   "ignore_repeat_within",
   "alert_after",
@@ -105,15 +105,15 @@
    "fieldname": "connection_section",
    "fieldtype": "Section Break",
    "label": "Connection",
-   "description": "The sync agent reads these each time it runs, so changes here need no change on the agent's computer."
+   "description": "The sync tool reads these each time it runs, so changes here need no change on the sync tool's computer."
   },
   {
-   "fieldname": "host",
+   "fieldname": "ip",
    "fieldtype": "Data",
-   "label": "IP Address",
+   "label": "IP",
    "reqd": 1,
    "in_list_view": 1,
-   "description": "The device's address on the office network, e.g. 192.168.1.201. Give the device a fixed IP."
+   "description": "The device's IP on the office network, e.g. 192.168.1.201. Give the device a static IP."
   },
   {
    "default": "4370",
@@ -127,17 +127,17 @@
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "comm_password",
+   "fieldname": "comm_key",
    "fieldtype": "Password",
-   "label": "Communication Password",
-   "description": "The device's communication password (comm key). Leave empty if none is set."
+   "label": "Comm Key",
+   "description": "The device's Comm Key, set under PC Connection. Leave empty if it is 0."
   },
   {
-   "default": "0",
-   "fieldname": "use_device_direction",
-   "fieldtype": "Check",
-   "label": "Use IN/OUT Keys",
-   "description": "Send the IN or OUT key staff press on the device. Leave off if they don't press one."
+   "fieldname": "punch_direction",
+   "fieldtype": "Select",
+   "label": "Punch Direction",
+   "options": "\nAuto\nIN\nOUT",
+   "description": "Auto uses the IN or OUT key staff press. IN or OUT marks every punch on this device that way, e.g. for an entry or exit device. Leave empty to pair check-ins by time."
   },
   {
    "fieldname": "rules_section",
@@ -191,7 +191,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-14 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Attendance Device",

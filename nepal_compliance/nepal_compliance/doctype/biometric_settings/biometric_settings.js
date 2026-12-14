@@ -1,16 +1,16 @@
 frappe.ui.form.on("Biometric Settings", {
     setup(frm) {
-        // new users go through Create Agent User, which checks the email is free
-        frm.set_df_property("agent_user", "only_select", 1);
-        frm.set_query("agent_user", () => ({
+        // new users go through Create API User, which checks the email is free
+        frm.set_df_property("api_user", "only_select", 1);
+        frm.set_query("api_user", () => ({
             filters: { enabled: 1, name: ["not in", ["Administrator", "Guest"]] },
         }));
     },
 
     refresh(frm) {
         const is_system_manager = frappe.user.has_role("System Manager");
-        frm.toggle_display("create_agent_user", is_system_manager);
-        frm.toggle_display("show_agent_config", is_system_manager && !!frm.doc.agent_user);
+        frm.toggle_display("create_api_user", is_system_manager);
+        frm.toggle_display("show_sync_tool_config", is_system_manager && !!frm.doc.api_user);
         if (frm.doc.enabled) {
             render_overview(frm);
             render_devices(frm);
@@ -21,9 +21,9 @@ frappe.ui.form.on("Biometric Settings", {
         frm.trigger("refresh");
     },
 
-    create_agent_user(frm) {
+    create_api_user(frm) {
         const dialog = new frappe.ui.Dialog({
-            title: __("Create Agent User"),
+            title: __("Create API User"),
             fields: [
                 {
                     fieldname: "email",
@@ -32,14 +32,14 @@ frappe.ui.form.on("Biometric Settings", {
                     label: __("Email"),
                     reqd: 1,
                     description: __(
-                        "A new user only for the agent. It gets only the Attendance Device Agent role and new API keys. To use a user you already have, select it in Agent User instead."
+                        "A new user only for the sync tool. It gets only the Biometric Sync Tool role and a new API Key and API Secret. To use a user you already have, select it in API User instead."
                     ),
                 },
             ],
             primary_action_label: __("Create"),
             primary_action({ email }) {
                 frappe
-                    .xcall("nepal_compliance.biometric_attendance.create_agent_user", { email })
+                    .xcall("nepal_compliance.biometric_attendance.create_api_user", { email })
                     .then((r) => {
                         dialog.hide();
                         frm.reload_doc();
@@ -50,33 +50,33 @@ frappe.ui.form.on("Biometric Settings", {
         dialog.show();
     },
 
-    show_agent_config(frm) {
+    show_sync_tool_config(frm) {
         if (frm.is_dirty()) {
             frappe.msgprint(__("Save the settings first."));
             return;
         }
-        frappe.xcall("nepal_compliance.biometric_attendance.get_agent_config").then(show_config);
+        frappe.xcall("nepal_compliance.biometric_attendance.get_sync_tool_config").then(show_config);
     },
 });
 
 function new_keys() {
     frappe.confirm(
         __(
-            "Generate new API keys for this user? The old secret stops working, so an agent or anything else using it stops syncing until you update its config."
+            "Generate a new API Key and API Secret for this user? The old secret stops working, so the sync tool or anything else using it stops syncing until you update its config."
         ),
         () =>
             frappe
-                .xcall("nepal_compliance.biometric_attendance.get_agent_config", { new_keys: 1 })
+                .xcall("nepal_compliance.biometric_attendance.get_sync_tool_config", { new_keys: 1 })
                 .then(show_config)
     );
 }
 
 function show_config({ config }) {
     const note = __(
-        "Save this as attendance_agent.ini next to the agent. Keep it private: it holds the API secret. The agent gets the devices and their IP addresses from this site."
+        "Save this as local_config.ini next to biometric_sync.py. Keep it private: it holds the API Secret. The sync tool gets the devices and their IPs from this site."
     );
     const dialog = new frappe.ui.Dialog({
-        title: __("Agent Config"),
+        title: __("Sync Tool Config"),
         size: "large",
         fields: [
             { fieldtype: "HTML", options: `<p>${note}</p>` },
@@ -144,7 +144,7 @@ function render_devices(frm) {
     const limit = 20;
     frappe.db
         .get_list("Attendance Device", {
-            fields: ["name", "device_name", "host", "company", "enabled", "sync_status", "last_sync"],
+            fields: ["name", "device_name", "ip", "company", "enabled", "sync_status", "last_sync"],
             order_by: "device_name asc",
             limit: limit + 1,
         })
@@ -159,7 +159,7 @@ function render_devices(frm) {
                         ? `<span title="${esc(frappe.datetime.str_to_user(d.last_sync))}">${frappe.datetime.prettyDate(d.last_sync)}</span>`
                         : `<span class="text-muted">${__("Never")}</span>`;
                     return `<tr data-name="${esc(d.name)}">
-                        <td><div class="bold">${esc(d.device_name)}</div><div class="text-muted small">${__("ID")} ${esc(d.name)} · ${esc(d.host || "")}</div></td>
+                        <td><div class="bold">${esc(d.device_name)}</div><div class="text-muted small">${__("ID")} ${esc(d.name)} · ${esc(d.ip || "")}</div></td>
                         <td>${esc(d.company || "")}</td>
                         <td><span class="indicator-pill ${colors[status] || "gray"}">${__(status)}</span></td>
                         <td>${last_sync}</td>

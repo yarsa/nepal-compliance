@@ -11,7 +11,7 @@ from frappe.utils.user import get_users_with_role
 MAX_PUNCHES = 1000
 CLOCK_TOLERANCE = timedelta(minutes=10)
 RETRY_STATUSES = ("Unmapped", "Failed")
-AGENT_ROLE = "Attendance Device Agent"
+SYNC_ROLE = "Biometric Sync Tool"
 DEFAULT_RETENTION_DAYS = 90
 CLEARED_STATUSES = ("Processed", "Duplicate")
 
@@ -20,29 +20,29 @@ def is_enabled():
     return bool(frappe.db.get_single_value("Biometric Settings", "enabled"))
 
 
-def check_agent_access():
+def check_sync_tool_access():
     frappe.has_permission("Attendance Device Log", "create", throw=True)
     if not is_enabled():
         frappe.throw(_("Biometric attendance is turned off in Biometric Settings."))
 
 
 @frappe.whitelist(methods=["GET"])
-def get_agent_devices() -> list[dict]:
-    check_agent_access()
-    # the agent role can't read devices, so this returns only what the agent needs
+def get_sync_tool_devices() -> list[dict]:
+    check_sync_tool_access()
+    # the sync role can't read devices, so this returns only what the sync tool needs
     devices = frappe.get_all(
         "Attendance Device",
         filters={"enabled": 1},
-        fields=["name", "host", "port", "use_device_direction"],
+        fields=["name", "ip", "port", "punch_direction"],
         order_by="name asc",
     )
     return [
         {
             "device_id": d.name,
-            "host": d.host,
+            "ip": d.ip,
             "port": cint(d.port) or 4370,
-            "password": cint(get_decrypted_password("Attendance Device", d.name, "comm_password", raise_exception=False)),
-            "use_device_direction": bool(d.use_device_direction),
+            "comm_key": cint(get_decrypted_password("Attendance Device", d.name, "comm_key", raise_exception=False)),
+            "punch_direction": d.punch_direction or None,
         }
         for d in devices
     ]
@@ -50,7 +50,7 @@ def get_agent_devices() -> list[dict]:
 
 @frappe.whitelist(methods=["POST"])
 def receive_punches(device_id: str, punches: list | str | None = None, serial_number: str | None = None) -> dict:
-    check_agent_access()
+    check_sync_tool_access()
     punches = frappe.parse_json(punches) or []
     if len(punches) > MAX_PUNCHES:
         frappe.throw(_("Send at most {0} punches per request.").format(MAX_PUNCHES))
@@ -102,7 +102,7 @@ def check_serial_number(device, serial_number):
         frappe.throw(
             _(
                 "Attendance Device {0} belongs to the device with serial number {1}, but these punches came from {2}. "
-                "Check the host for [device:{0}] in the agent config. If the device was replaced, clear its Serial Number."
+                "Check the IP of Attendance Device {0}. If the device was replaced, clear its Serial Number."
             ).format(device.name, device.serial_number, serial_number),
             title=_("Wrong Device"),
         )
@@ -257,56 +257,56 @@ def check_device_sync():
 
 
 @frappe.whitelist(methods=["POST"])
-def create_agent_user(email: str) -> dict:
+def create_api_user(email: str) -> dict:
     frappe.only_for("System Manager")
     email = (email or "").strip().lower()
     if not email:
-        frappe.throw(_("Enter an email for the agent user."))
+        frappe.throw(_("Enter an email for the API user."))
     existing = frappe.db.exists("User", email) or frappe.db.exists("User", {"email": email})
     if existing:
         frappe.throw(
-            _("User {0} already uses {1}. Select it in Agent User, or use another email.").format(existing, email),
+            _("User {0} already uses {1}. Select it in API User, or use another email.").format(existing, email),
             title=_("User Exists"),
         )
     frappe.get_doc(
         {
             "doctype": "User",
             "email": email,
-            "first_name": _("Attendance Agent"),
+            "first_name": _("Biometric Sync Tool"),
             "send_welcome_email": 0,
-            "roles": [{"role": AGENT_ROLE}],
+            "roles": [{"role": SYNC_ROLE}],
         }
     ).insert()
     api_secret = generate_keys(email)["api_secret"]
     settings = frappe.get_single("Biometric Settings")
-    settings.agent_user = email
+    settings.api_user = email
     settings.save()
-    return {"config": agent_config(email, api_secret)}
+    return {"config": sync_tool_config(email, api_secret)}
 
 
 @frappe.whitelist(methods=["POST"])
-def get_agent_config(new_keys: bool | int = 0) -> dict:
+def get_sync_tool_config(new_keys: bool | int = 0) -> dict:
     frappe.only_for("System Manager")
-    user = frappe.db.get_single_value("Biometric Settings", "agent_user")
+    user = frappe.db.get_single_value("Biometric Settings", "api_user")
     if not user:
-        frappe.throw(_("Select or create an Agent User first."))
+        frappe.throw(_("Select or create an API User first."))
     api_secret = None
     if not cint(new_keys) and frappe.db.get_value("User", user, "api_key"):
         api_secret = get_decrypted_password("User", user, "api_secret", raise_exception=False)
     if not api_secret:
         # new keys replace the secret, so anything else signed in as this user stops working
         api_secret = generate_keys(user)["api_secret"]
-    return {"config": agent_config(user, api_secret)}
+    return {"config": sync_tool_config(user, api_secret)}
 
 
-def agent_config(user, api_secret):
+def sync_tool_config(user, api_secret):
     lines = [
         "[site]",
         f"url = {get_url()}",
         f"api_key = {frappe.db.get_value('User', user, 'api_key')}",
         f"api_secret = {api_secret}",
-        "interval = 60",
-        f"since = {nowdate()} 00:00:00",
+        "pull_frequency = 1",
+        f"import_start_date = {nowdate()}",
     ]
     return "\n".join(lines) + "\n"
 

@@ -48,8 +48,8 @@ def _biometric_shifts():
     return bool(shifts) and bool(frappe.db.exists("Shift Type", {"name": ["in", shifts], "enable_auto_attendance": 1}))
 
 
-def _biometric_agent():
-    user = frappe.db.get_single_value("Biometric Settings", "agent_user")
+def _biometric_api_user():
+    user = frappe.db.get_single_value("Biometric Settings", "api_user")
     return bool(user and frappe.db.get_value("User", user, "api_key"))
 
 
@@ -58,7 +58,7 @@ BIOMETRIC_STEPS = (
     "NC Biometric Device",
     "NC Biometric Employees",
     "NC Biometric Shifts",
-    "NC Biometric Agent",
+    "NC Biometric API User",
     "NC Biometric First Punch",
 )
 
@@ -81,13 +81,13 @@ def _biometric_checks():
             _biometric_shifts,
             _("Link a Shift Type with Enable Auto Attendance to an Attendance Device."),
         ),
-        "NC Biometric Agent": (
-            _biometric_agent,
-            _("Select an Agent User with API keys in Biometric Settings, or click Create Agent User."),
+        "NC Biometric API User": (
+            _biometric_api_user,
+            _("Select an API User with an API Key in Biometric Settings, or click Create API User."),
         ),
         "NC Biometric First Punch": (
             lambda: bool(frappe.db.exists("Attendance Device Log")),
-            _("Run the sync agent until a punch reaches the site."),
+            _("Run the sync tool until a punch log reaches the site."),
         ),
     }
 
@@ -115,7 +115,7 @@ WATCHED = {
     "Nepal Compliance Settings": ("NC VAT Accounts",),
     "Sales Invoice": ("NC First Sales Invoice",),
     "Salary Structure": ("NC Salary Structure",),
-    "Biometric Settings": ("NC Biometric Enable", "NC Biometric Agent"),
+    "Biometric Settings": ("NC Biometric Enable", "NC Biometric API User"),
     "Attendance Device": ("NC Biometric Device", "NC Biometric Shifts"),
     "Employee": ("NC Biometric Employees",),
     "Shift Type": ("NC Biometric Shifts",),
@@ -153,6 +153,7 @@ RETIRED = (
     "NC Holiday List",
     "NC Employee",
     "NC Payroll Entry",
+    "NC Biometric Agent",
 )
 
 

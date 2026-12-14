@@ -99,7 +99,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-11 20:00:00.000000",
+ "modified": "2026-12-14 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Attendance Device Log",
@@ -139,7 +139,7 @@
    "share": 1
   },
   {
-   "role": "Attendance Device Agent",
+   "role": "Biometric Sync Tool",
    "create": 1
   }
  ],

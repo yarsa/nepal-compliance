@@ -9,11 +9,11 @@
   "overview_html",
   "devices_section",
   "devices_html",
-  "agent_section",
-  "agent_user",
-  "agent_column",
-  "create_agent_user",
-  "show_agent_config",
+  "sync_tool_section",
+  "api_user",
+  "sync_tool_column",
+  "create_api_user",
+  "show_sync_tool_config",
   "punch_logs_section",
   "log_retention_days"
  ],
@@ -23,7 +23,7 @@
    "fieldname": "enabled",
    "fieldtype": "Check",
    "label": "Enable Biometric Attendance",
-   "description": "Accept punches from the sync agent and alert HR Managers when a device stops syncing."
+   "description": "Accept punches from the sync tool and alert HR Managers when a device stops syncing."
   },
   {
    "depends_on": "enabled",
@@ -44,32 +44,32 @@
   },
   {
    "depends_on": "enabled",
-   "fieldname": "agent_section",
+   "fieldname": "sync_tool_section",
    "fieldtype": "Section Break",
-   "label": "Sync Agent",
-   "description": "The agent runs on an office computer on the same network as the devices. It reads their punches and sends them here with the Agent User's API key."
+   "label": "Sync Tool",
+   "description": "The sync tool is a Python script on an office computer on the same network as the devices. It pulls their punch logs and pushes them here with the API User's API Key and API Secret."
   },
   {
-   "fieldname": "agent_user",
+   "fieldname": "api_user",
    "fieldtype": "Link",
-   "label": "Agent User",
+   "label": "API User",
    "options": "User",
-   "description": "Pick an existing user with API keys, or click Create Agent User to make one that can only send punches."
+   "description": "Pick an existing user with an API Key and API Secret, or click Create API User to make one that can only send punches."
   },
   {
-   "fieldname": "agent_column",
+   "fieldname": "sync_tool_column",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "create_agent_user",
+   "fieldname": "create_api_user",
    "fieldtype": "Button",
-   "label": "Create Agent User"
+   "label": "Create API User"
   },
   {
-   "depends_on": "agent_user",
-   "fieldname": "show_agent_config",
+   "depends_on": "api_user",
+   "fieldname": "show_sync_tool_config",
    "fieldtype": "Button",
-   "label": "Agent Config"
+   "label": "Sync Tool Config"
   },
   {
    "fieldname": "punch_logs_section",
@@ -87,7 +87,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-11 21:00:00.000000",
+ "modified": "2026-12-14 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Biometric Settings",

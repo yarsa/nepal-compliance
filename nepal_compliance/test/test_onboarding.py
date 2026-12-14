@@ -85,12 +85,12 @@ class TestOnboardingChecks(unittest.TestCase):
         settings = frappe.get_single("Biometric Settings")
         settings.enabled = 1
         settings.save()
-        frappe.get_doc(doctype="Attendance Device", device_id="9904", device_name="Gate", company="_Test Company", host="10.0.0.4").insert()
+        frappe.get_doc(doctype="Attendance Device", device_id="9904", device_name="Gate", company="_Test Company", ip="10.0.0.4").insert()
 
         complete = dict(frappe.get_all("Onboarding Step", {"name": ["in", onboarding.BIOMETRIC_STEPS]}, ["name", "is_complete"], as_list=True))
         self.assertEqual(complete["NC Biometric Enable"], 1)
         self.assertEqual(complete["NC Biometric Device"], 1)
-        self.assertEqual(complete["NC Biometric Agent"], 0)
+        self.assertEqual(complete["NC Biometric API User"], 0)
 
     def test_sync_ticks_done_steps_and_never_unticks(self):
         frappe.db.set_value("Onboarding Step", "NC Salary Structure", "is_complete", 0)

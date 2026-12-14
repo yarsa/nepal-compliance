@@ -7,14 +7,14 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
-from nepal_compliance.biometric_attendance import check_device_sync, delete_old_logs, receive_punches, retry_logs, create_agent_user, get_agent_config, get_agent_devices
+from nepal_compliance.biometric_attendance import check_device_sync, delete_old_logs, receive_punches, retry_logs, create_api_user, get_sync_tool_config, get_sync_tool_devices
 
 
 def make_device(device_id, **kwargs):
     if frappe.db.exists("Attendance Device", device_id):
         frappe.delete_doc("Attendance Device", device_id, force=True)
     return frappe.get_doc(
-        {"doctype": "Attendance Device", "device_id": device_id, "device_name": device_id, "company": "_Test Company", "host": "10.0.0.1", **kwargs}
+        {"doctype": "Attendance Device", "device_id": device_id, "device_name": device_id, "company": "_Test Company", "ip": "10.0.0.1", **kwargs}
     ).insert()
 
 
@@ -129,12 +129,12 @@ class TestBiometricAttendance(FrappeTestCase):
         make_device("9902", enabled=0)
         self.assertRaises(frappe.ValidationError, receive_punches, "9902", [])
 
-    def test_only_agent_role_can_send_and_hr_user_cannot_retry(self):
+    def test_only_sync_role_can_send_and_hr_user_cannot_retry(self):
         receive_punches(self.device, [punch("_BIO-9", self.time)])
         log = log_for(self.device, "_BIO-9", self.time)
         employee = make_user("bio-employee@example.com", ["Employee"])
         hr_user = make_user("bio-hr-user@example.com", ["HR User"])
-        agent = make_user("bio-agent@example.com", ["Attendance Device Agent"])
+        sync_user = make_user("bio-sync@example.com", ["Biometric Sync Tool"])
 
         frappe.set_user(employee)
         self.assertRaises(frappe.PermissionError, receive_punches, self.device, [])
@@ -142,7 +142,7 @@ class TestBiometricAttendance(FrappeTestCase):
         frappe.set_user(hr_user)
         self.assertRaises(frappe.PermissionError, retry_logs, [log.name])
 
-        frappe.set_user(agent)
+        frappe.set_user(sync_user)
         result = receive_punches(self.device, [punch("_BIO-9", self.time + timedelta(minutes=1))])
         self.assertEqual(result["Unmapped"], 1)
 
@@ -189,47 +189,47 @@ class TestBiometricAttendance(FrappeTestCase):
         check_device_sync()
         self.assertEqual(frappe.db.get_value("Attendance Device", self.device, "sync_status"), "Syncing")
 
-    def test_create_agent_user_makes_a_send_only_user_and_config(self):
-        result = create_agent_user("Bio-Agent-Setup@example.com")
+    def test_create_api_user_makes_a_send_only_user_and_config(self):
+        result = create_api_user("Bio-Sync-Setup@example.com")
 
-        self.assertEqual(set(frappe.get_roles("bio-agent-setup@example.com")) - set(AUTOMATIC_ROLES), {"Attendance Device Agent"})
-        self.assertEqual(frappe.db.get_single_value("Biometric Settings", "agent_user"), "bio-agent-setup@example.com")
+        self.assertEqual(set(frappe.get_roles("bio-sync-setup@example.com")) - set(AUTOMATIC_ROLES), {"Biometric Sync Tool"})
+        self.assertEqual(frappe.db.get_single_value("Biometric Settings", "api_user"), "bio-sync-setup@example.com")
         self.assertNotIn("api_secret = \n", result["config"])
-        self.assertIn(f"api_key = {frappe.db.get_value('User', 'bio-agent-setup@example.com', 'api_key')}", result["config"])
+        self.assertIn(f"api_key = {frappe.db.get_value('User', 'bio-sync-setup@example.com', 'api_key')}", result["config"])
         self.assertNotIn("[device:", result["config"])
 
-        self.assertRaises(frappe.ValidationError, create_agent_user, "bio-agent-setup@example.com")
+        self.assertRaises(frappe.ValidationError, create_api_user, "bio-sync-setup@example.com")
 
         frappe.set_user(make_user("bio-hr-manager@example.com", ["HR Manager"]))
-        self.assertRaises(frappe.PermissionError, create_agent_user, "bio-another@example.com")
+        self.assertRaises(frappe.PermissionError, create_api_user, "bio-another@example.com")
 
-    def test_create_agent_user_refuses_an_email_another_user_has(self):
+    def test_create_api_user_refuses_an_email_another_user_has(self):
         frappe.db.set_value("User", "Administrator", "email", "bio-admin@example.com")
 
-        self.assertRaises(frappe.ValidationError, create_agent_user, "BIO-ADMIN@example.com")
+        self.assertRaises(frappe.ValidationError, create_api_user, "BIO-ADMIN@example.com")
         self.assertEqual(frappe.db.count("User", {"email": "bio-admin@example.com"}), 1)
-        self.assertRaises(frappe.ValidationError, create_agent_user, "  ")
+        self.assertRaises(frappe.ValidationError, create_api_user, "  ")
 
-        # a user created elsewhere with the same email is refused as Agent User
+        # a user created elsewhere with the same email is refused as API User
         frappe.get_doc(
-            {"doctype": "User", "email": "bio-admin@example.com", "first_name": "Dup", "send_welcome_email": 0, "roles": [{"role": "Attendance Device Agent"}]}
+            {"doctype": "User", "email": "bio-admin@example.com", "first_name": "Dup", "send_welcome_email": 0, "roles": [{"role": "Biometric Sync Tool"}]}
         ).insert()
         settings = frappe.get_single("Biometric Settings")
-        settings.agent_user = "bio-admin@example.com"
+        settings.api_user = "bio-admin@example.com"
         self.assertRaisesRegex(frappe.ValidationError, "same email as Administrator", settings.save)
 
-    def test_agent_config_always_has_the_secret(self):
+    def test_sync_tool_config_always_has_the_secret(self):
         bot = make_user("bio-existing-bot@example.com", ["HR Manager"])
         frappe.db.set_value("User", bot, "api_key", "existing-key")
         set_encrypted_password("User", bot, "existing-secret", "api_secret")
         settings = frappe.get_single("Biometric Settings")
-        settings.agent_user = bot
+        settings.api_user = bot
         settings.save()
 
-        config = get_agent_config()["config"]
+        config = get_sync_tool_config()["config"]
         self.assertIn("api_key = existing-key\napi_secret = existing-secret\n", config)
 
-        rotated = get_agent_config(new_keys=1)["config"]
+        rotated = get_sync_tool_config(new_keys=1)["config"]
         secret = get_decrypted_password("User", bot, "api_secret")
         self.assertNotEqual(secret, "existing-secret")
         self.assertIn(f"api_key = existing-key\napi_secret = {secret}\n", rotated)
@@ -237,19 +237,19 @@ class TestBiometricAttendance(FrappeTestCase):
         frappe.set_user(bot)
         self.assertEqual(receive_punches(self.device, [])["received"], 0)
 
-    def test_agent_config_creates_keys_for_a_user_without_them(self):
-        bot = make_user("bio-keyless-bot@example.com", ["Attendance Device Agent"])
-        frappe.db.set_single_value("Biometric Settings", "agent_user", bot)
+    def test_sync_tool_config_creates_keys_for_a_user_without_them(self):
+        bot = make_user("bio-keyless-bot@example.com", ["Biometric Sync Tool"])
+        frappe.db.set_single_value("Biometric Settings", "api_user", bot)
 
-        config = get_agent_config()["config"]
+        config = get_sync_tool_config()["config"]
         key = frappe.db.get_value("User", bot, "api_key")
         self.assertTrue(key)
         self.assertIn(f"api_key = {key}\napi_secret = {get_decrypted_password('User', bot, 'api_secret')}\n", config)
 
-    def test_agent_user_must_be_able_to_send_punches(self):
+    def test_api_user_must_be_able_to_send_punches(self):
         settings = frappe.get_single("Biometric Settings")
         for user in ("Administrator", make_user("bio-hr-user-only@example.com", ["HR User"])):
-            settings.agent_user = user
+            settings.api_user = user
             self.assertRaises(frappe.ValidationError, settings.save)
 
     def test_device_id_must_be_the_device_number(self):
@@ -352,29 +352,31 @@ class TestBiometricAttendance(FrappeTestCase):
         copy = frappe.copy_doc(frappe.get_doc("Attendance Device", self.device), ignore_no_copy=False)
         self.assertFalse(copy.device_id or copy.serial_number or copy.last_sync)
 
-    def test_agent_gets_enabled_devices_with_their_connection(self):
-        make_device("9907", host="10.0.0.7", port=4371, comm_password="1234", use_device_direction=1)
+    def test_sync_tool_gets_enabled_devices_with_their_connection(self):
+        make_device("9907", ip="10.0.0.7", port=4371, comm_key="1234", punch_direction="Auto")
         make_device("9908", enabled=0)
-        agent = make_user("bio-agent-devices@example.com", ["Attendance Device Agent"])
+        sync_user = make_user("bio-sync-devices@example.com", ["Biometric Sync Tool"])
 
-        frappe.set_user(agent)
-        devices = {d["device_id"]: d for d in get_agent_devices()}
+        frappe.set_user(sync_user)
+        devices = {d["device_id"]: d for d in get_sync_tool_devices()}
         self.assertNotIn("9908", devices)
         self.assertEqual(
             devices["9907"],
-            {"device_id": "9907", "host": "10.0.0.7", "port": 4371, "password": 1234, "use_device_direction": True},
+            {"device_id": "9907", "ip": "10.0.0.7", "port": 4371, "comm_key": 1234, "punch_direction": "Auto"},
         )
-        self.assertEqual((devices[self.device]["port"], devices[self.device]["password"]), (4370, 0))
+        self.assertEqual(
+            (devices[self.device]["port"], devices[self.device]["comm_key"], devices[self.device]["punch_direction"]), (4370, 0, None)
+        )
 
-    def test_only_agents_get_devices_and_only_when_turned_on(self):
+    def test_only_sync_users_get_devices_and_only_when_turned_on(self):
         frappe.set_user(make_user("bio-hr-user-devices@example.com", ["HR User"]))
-        self.assertRaises(frappe.PermissionError, get_agent_devices)
+        self.assertRaises(frappe.PermissionError, get_sync_tool_devices)
 
         frappe.set_user("Administrator")
         frappe.db.set_single_value("Biometric Settings", "enabled", 0)
-        self.assertRaisesRegex(frappe.ValidationError, "turned off", get_agent_devices)
+        self.assertRaisesRegex(frappe.ValidationError, "turned off", get_sync_tool_devices)
 
     def test_device_connection_is_validated(self):
-        for bad in ({"host": "http://10.0.0.1"}, {"host": "10.0.0.1:4370"}, {"port": 70000}, {"comm_password": "abc"}):
+        for bad in ({"ip": "http://10.0.0.1"}, {"ip": "10.0.0.1:4370"}, {"port": 70000}, {"comm_key": "abc"}):
             self.assertRaises(frappe.ValidationError, make_device, "9909", **bad)
-        self.assertEqual(make_device("9909", host=" 10.0.0.9 ").host, "10.0.0.9")
+        self.assertEqual(make_device("9909", ip=" 10.0.0.9 ").ip, "10.0.0.9")

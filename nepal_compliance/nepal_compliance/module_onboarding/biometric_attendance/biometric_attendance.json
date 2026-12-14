@@ -13,7 +13,7 @@
  "documentation_url": "https://github.com/yarsa/nepal-compliance/blob/master/docs/biometric-attendance.md",
  "idx": 0,
  "is_complete": 0,
- "modified": "2026-12-11 12:00:00.000000",
+ "modified": "2026-12-14 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Biometric Attendance",
@@ -32,7 +32,7 @@
    "step": "NC Biometric Shifts"
   },
   {
-   "step": "NC Biometric Agent"
+   "step": "NC Biometric API User"
   },
   {
    "step": "NC Biometric First Punch"

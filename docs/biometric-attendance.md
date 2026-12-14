@@ -1,14 +1,14 @@
 # Biometric Attendance
 
-Fingerprint, face and card devices on the office network send punches to Frappe HR. Each punch becomes an **Employee Checkin**, and auto attendance turns check-ins into **Attendance**.
+Set up biometric attendance devices with Nepal Compliance for Auto Attendance based on employee check-in and check-out logs. Each punch log becomes an **Employee Checkin**, and Auto Attendance turns check-ins into **Attendance**.
 
 ```
-devices ── LAN, TCP 4370 ──> sync agent (office machine) ── HTTPS, API key ──> your site
+attendance devices ── LAN, TCP 4370 ──> sync tool (office computer) ── HTTPS, API Key ──> your ERPNext
 ```
 
-The agent pulls punches every minute and sends them to the site, so the site never needs to reach the office network. It reads devices with [pyzk](https://github.com/fananimi/pyzk) by Fanani M. Ihsan (GPL-2.0) and works with devices that speak the common attendance protocol on TCP 4370.
+The sync tool is a Python script that polls the devices every minute and pushes their punch logs to the site, so the site never needs to reach the office network. It reads devices with [pyzk](https://github.com/fananimi/pyzk) by Fanani M. Ihsan (GPL-2.0) and works with attendance devices on the common protocol over TCP 4370.
 
-## What happens to each punch
+## What happens to each punch log
 
 Every punch is saved as an **Attendance Device Log**:
 
@@ -16,19 +16,19 @@ Every punch is saved as an **Attendance Device Log**:
 |---|---|
 | Processed | An Employee Checkin was created |
 | Duplicate | The employee already has a check-in within the device's repeat window |
-| Unmapped | No employee has this Device User ID yet. Processed automatically once you set it |
+| Unmapped | No employee has this device User ID yet. Processed automatically once you set it |
 | Failed | The check-in couldn't be created. The Error field says why. Fix it, then **Retry** |
 
-Resent punches are ignored, so check-ins are never doubled. Processed and Duplicate logs are deleted after 90 days (set under **Punch Logs** in Biometric Settings; 0 keeps them); their check-ins stay.
+Resent punch logs are ignored, so check-ins are never doubled. Processed and Duplicate logs are deleted after 90 days (set under **Punch Logs** in Biometric Settings; 0 keeps them); their check-ins stay.
 
 ## Roles
 
 | Role | Access |
 |---|---|
-| System Manager | Everything below, plus Create Agent User, Agent Config and new API keys |
+| System Manager | Everything below, plus Create API User, Sync Tool Config and a new API Key and API Secret |
 | HR Manager | Biometric Settings, devices, retry punch logs, sync alerts |
 | HR User | Read devices and punch logs |
-| Attendance Device Agent | Send punches only. For the agent's API user |
+| Biometric Sync Tool | Send punch logs only. For the sync tool's API User |
 
 HR users limited to a company see only that company's devices, punch logs and alerts.
 
@@ -38,77 +38,77 @@ The **Set Up Biometric Attendance** card on the Nepal Compliance workspace follo
 
 ### Turn it on
 
-In **Biometric Settings** (workspace → Settings), tick **Enable Biometric Attendance** and save. The page then shows device and punch counts, and the device list.
+In **Biometric Settings** (workspace → Settings), tick **Enable Biometric Attendance** and save. The page then shows device and punch log counts, and the device list.
 
 ### Add the devices
 
 Create an **Attendance Device** for each device:
 
-- **Device ID**: the number set on the device under Comm. or PC Connection, e.g. `1`. Use **Rename** to change it later.
-- **IP Address**, **Port** (default 4370) and **Communication Password** (empty if none). The agent reads these from the site on every run, so a new IP needs no change on the agent's computer.
-- **Use IN/OUT Keys**: tick if staff press IN or OUT when they punch.
+- **Device ID**: the number set on the device under PC Connection, e.g. `1`. Must be unique. Use **Rename** to change it later.
+- **IP**, **Port** (default 4370) and **Comm Key** (empty if 0). The sync tool reads these from the site on every run, so a new IP needs no change on the sync tool's computer.
+- **Punch Direction**: **Auto** uses the IN or OUT key staff press; **IN** or **OUT** marks every punch on that device, e.g. separate entry and exit devices; empty pairs check-ins by time.
 - **Company** and the **Shift Types** whose staff punch on it.
 - **Alert After**: HR Managers are alerted when it hasn't synced for this long. Default 60 minutes.
 - **Latitude and Longitude**: only if **Allow Geolocation Tracking** is on in HR Settings.
 
-**Serial Number** fills in on the first sync; punches from another device are then refused. Clear it after replacing the device.
+**Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device.
 
 ### Map employees
 
-On each Employee, set **Attendance Device ID (Biometric/RF tag ID)** to the user ID enrolled on the device.
+On each Employee, set the Biometric ID, the **Attendance Device ID (Biometric/RF tag ID)** field, to the User ID enrolled on the device.
 
 ### Turn on auto attendance
 
 On each Shift Type listed on a device, tick **Enable Auto Attendance** and set **Process Attendance After**. The site keeps **Last Sync of Checkin** up to date.
 
-### Set up the agent user
+### Set up the API User
 
-In **Sync Agent**, a System Manager either selects an existing user with API keys in **Agent User**, or clicks **Create Agent User** to make one with only the Attendance Device Agent role.
+In **Sync Tool**, a System Manager either selects an existing user with an API Key and API Secret in **API User**, or clicks **Create API User** to make one with only the Biometric Sync Tool role.
 
-**Agent Config** gives a ready `attendance_agent.ini` with the site URL, API key and secret. **Generate New Keys** there replaces a leaked secret.
+**Sync Tool Config** gives a ready `local_config.ini` with the site URL, API Key and API Secret. **Generate New Keys** there replaces a leaked API Secret.
 
 ## Set up the device
 
-- Give it a fixed IP address.
-- Set its **Device ID** under Comm. or PC Connection, different on every device.
+- Give it a static IP.
+- Set its **Device ID** under PC Connection, unique on every device.
 - Match its clock and time zone to the site's **System Settings → Time Zone**.
 
-## Install the agent
+## Install the sync tool
 
-On an Ubuntu or Debian machine on the devices' network:
+On an Ubuntu or Debian computer on the devices' network:
 
 ```bash
-sudo useradd --system --create-home --home-dir /opt/attendance_agent attendance
-sudo -u attendance git clone --depth 1 https://github.com/yarsa/nepal-compliance.git /tmp/nc
-sudo -u attendance cp /tmp/nc/attendance_agent/* /opt/attendance_agent/
-cd /opt/attendance_agent && sudo -u attendance python3 -m venv env && sudo -u attendance env/bin/pip install -r requirements.txt
+sudo useradd --system --create-home --home-dir /opt/biometric_sync_tool biometric-sync
+sudo -u biometric-sync git clone --depth 1 https://github.com/yarsa/nepal-compliance.git /tmp/nc
+sudo -u biometric-sync cp /tmp/nc/biometric_sync_tool/* /opt/biometric_sync_tool/
+cd /opt/biometric_sync_tool && sudo -u biometric-sync python3 -m venv env && sudo -u biometric-sync env/bin/pip install -r requirements.txt
 ```
 
-Save **Agent Config** as `/opt/attendance_agent/attendance_agent.ini` and keep it private. It holds only the site URL, API key and secret, `interval` and `since` (the first sync sends punches from this time on); the devices come from the site.
+Save **Sync Tool Config** as `/opt/biometric_sync_tool/local_config.ini` and keep it private. It holds the site URL, API Key and API Secret, `pull_frequency` (minutes) and `import_start_date` (the first sync sends punch logs from this date on); the devices come from the site.
 
 ```bash
-sudo chown attendance /opt/attendance_agent/attendance_agent.ini && sudo chmod 600 /opt/attendance_agent/attendance_agent.ini
+sudo chown biometric-sync /opt/biometric_sync_tool/local_config.ini && sudo chmod 600 /opt/biometric_sync_tool/local_config.ini
 ```
 
 Test, then run it as a service:
 
 ```bash
-cd /opt/attendance_agent && sudo -u attendance env/bin/python attendance_agent.py --once
-sudo cp attendance-agent.service /etc/systemd/system/ && sudo systemctl enable --now attendance-agent
+cd /opt/biometric_sync_tool && sudo -u biometric-sync env/bin/python biometric_sync.py --once
+sudo cp biometric-sync.service /etc/systemd/system/ && sudo systemctl enable --now biometric-sync
 ```
 
-Punch on a device, wait a minute and open **Punch Logs**. A Processed log means it works. Agent logs: `journalctl -u attendance-agent -f`.
+Punch on a device, wait a minute and open **Punch Logs**. A Processed log means it works. Sync tool logs: `journalctl -u biometric-sync -f`.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| `401` | Wrong API key or secret, or the user is disabled |
-| `403` | The user lacks the Attendance Device Agent role |
+| `401` | Wrong API Key or API Secret, or the API User is disabled |
+| `403` | The API User lacks the Biometric Sync Tool role |
 | `417: … turned off` | Enable Biometric Attendance |
 | `no enabled Attendance Devices` | Add a device, or enable it |
-| `417: … belongs to the device with serial number …` | Wrong IP Address on that Attendance Device, or clear its Serial Number after a replacement |
-| `timed out` | Check the device's power, cable and its IP Address in the site |
-| Unmapped | Set the employee's Attendance Device ID |
+| `417: … belongs to the device with serial number …` | Wrong IP on that Attendance Device, or clear its Serial Number after a replacement |
+| `timed out` | Check the device's power, Ethernet cable and its IP in the site |
+| Unmapped | Set the employee's Biometric ID |
 | Failed: punch time is in the future | Fix the device clock, then Retry |
-| Failed: Log Type is required | Tick **Use IN/OUT Keys** on the device, or change the shift's check-in rule |
+| Failed: Log Type is required | Set **Punch Direction** on the device, or change the shift's check-in rule |

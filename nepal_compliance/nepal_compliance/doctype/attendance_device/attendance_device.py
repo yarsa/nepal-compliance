@@ -6,13 +6,13 @@ from frappe.utils import cint
 
 class AttendanceDevice(Document):
     def validate(self):
-        self.host = (self.host or "").strip()
-        if not self.host or any(c in self.host for c in " /:"):
-            frappe.throw(_("IP Address must be the device's address only, e.g. 192.168.1.201."))
+        self.ip = (self.ip or "").strip()
+        if not self.ip or any(c in self.ip for c in " /:"):
+            frappe.throw(_("IP must be the device's address only, e.g. 192.168.1.201."))
         if not 0 < cint(self.port) < 65536:
             frappe.throw(_("Port must be between 1 and 65535."))
-        if self.comm_password and not str(self.get_password("comm_password", raise_exception=False) or "").isdigit():
-            frappe.throw(_("Communication Password must be a number."))
+        if self.comm_key and not str(self.get_password("comm_key", raise_exception=False) or "").isdigit():
+            frappe.throw(_("Comm Key must be a number."))
         if not str(self.device_id or "").isdigit():
             frappe.throw(_("Device ID must be the number set on the device, e.g. 1."))
         seen = set()

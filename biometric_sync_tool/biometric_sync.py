@@ -17,8 +17,9 @@ BATCH_SIZE = 500
 DEVICE_TIMEOUT = 10
 IN_STATES, OUT_STATES = {0, 3, 4}, {1, 2, 5}
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+DATE_FORMAT = "%Y-%m-%d"
 
-log = logging.getLogger("attendance_agent")
+log = logging.getLogger("biometric_sync")
 
 
 def load_config(path):
@@ -49,10 +50,10 @@ def read_device(device):
     from zk import ZK
 
     conn = ZK(
-        device["host"],
+        device["ip"],
         port=int(device.get("port") or 4370),
         timeout=DEVICE_TIMEOUT,
-        password=int(device.get("password") or 0),
+        password=int(device.get("comm_key") or 0),
         ommit_ping=True,
     ).connect()
     try:
@@ -65,17 +66,31 @@ def read_device(device):
         conn.disconnect()
 
 
-def to_punches(records, since, use_direction):
+def log_type_of(record, punch_direction):
+    if punch_direction in ("IN", "OUT"):
+        return punch_direction
+    if punch_direction == "Auto":
+        return "IN" if record.punch in IN_STATES else "OUT" if record.punch in OUT_STATES else None
+    return None
+
+
+def parse_start(value):
+    value = (value or "2000-01-01").strip()
+    return datetime.strptime(value, TIME_FORMAT if " " in value else DATE_FORMAT)
+
+
+def to_punches(records, since, punch_direction=None):
     punches = []
     for record in records:
         # the boundary second is sent again in case a punch landed after the last read; the site ignores repeats
         if record.timestamp < since:
             continue
-        log_type = None
-        if use_direction:
-            log_type = "IN" if record.punch in IN_STATES else "OUT" if record.punch in OUT_STATES else None
         punches.append(
-            {"user_id": str(record.user_id), "timestamp": record.timestamp.strftime(TIME_FORMAT), "log_type": log_type}
+            {
+                "user_id": str(record.user_id),
+                "timestamp": record.timestamp.strftime(TIME_FORMAT),
+                "log_type": log_type_of(record, punch_direction),
+            }
         )
     return sorted(punches, key=lambda p: p["timestamp"])
 
@@ -96,7 +111,7 @@ def call(site, method, payload=None):
 
 
 def get_devices(site):
-    return call(site, "get_agent_devices")
+    return call(site, "get_sync_tool_devices")
 
 
 def send(site, device_id, punches, serial_number=None):
@@ -105,9 +120,9 @@ def send(site, device_id, punches, serial_number=None):
 
 def sync_device(site, device, state, state_path):
     device_id = device["device_id"]
-    since = datetime.strptime(state.get(device_id) or site.get("since") or "2000-01-01 00:00:00", TIME_FORMAT)
+    since = parse_start(state.get(device_id) or site.get("import_start_date"))
     serial_number, records = read_device(device)
-    punches = to_punches(records, since, bool(device.get("use_device_direction")))
+    punches = to_punches(records, since, device.get("punch_direction"))
 
     # an empty batch still tells the site the device is reachable
     for start in range(0, max(len(punches), 1), BATCH_SIZE):
@@ -130,14 +145,14 @@ def server_error(error):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-c", "--config", default="attendance_agent.ini")
+    parser.add_argument("-c", "--config", default="local_config.ini")
     parser.add_argument("--once", action="store_true", help="sync every device once and exit")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     site = load_config(args.config)
-    state_path = site.get("state_file") or os.path.join(os.path.dirname(os.path.abspath(args.config)), "attendance_agent_state.json")
-    interval = int(site.get("interval", 60))
+    state_path = site.get("state_file") or os.path.join(os.path.dirname(os.path.abspath(args.config)), "sync_state.json")
+    pull_frequency = float(site.get("pull_frequency", 1)) * 60
 
     while True:
         failed = False
@@ -163,7 +178,7 @@ def main():
                 log.error("%s: %s", device["device_id"], e)
         if args.once:
             sys.exit(1 if failed else 0)
-        time.sleep(interval)
+        time.sleep(pull_frequency)
 
 
 if __name__ == "__main__":
