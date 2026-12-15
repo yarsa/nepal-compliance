@@ -3,7 +3,7 @@ from datetime import timedelta
 import frappe
 from frappe import _
 from frappe.core.doctype.user_permission.user_permission import get_user_permissions
-from frappe.utils import add_days, cint, date_diff, flt, fmt_money, get_datetime, getdate, nowdate
+from frappe.utils import add_days, add_years, cint, date_diff, flt, fmt_money, get_datetime, getdate, nowdate
 
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
 
@@ -18,8 +18,8 @@ SSF = ["Employee's Contribution SSF", "Employer's Contribution SSF"]
 
 
 class Period:
-    def __init__(self, company, start, end):
-        self.company, self.start, self.end = company, getdate(start), getdate(end)
+    def __init__(self, company, start, end, previous=None):
+        self.company, self.start, self.end, self.previous = company, getdate(start), getdate(end), previous
         self.labels, self._months, self._days = [], {}, {}
         day = self.start
         while day <= self.end:
@@ -31,6 +31,13 @@ class Period:
             self._days[day] = self._months[key]
             day += timedelta(days=1)
 
+    def so_far(self, series):
+        # months up to today, so a year in progress doesn't trail off to zero
+        today = getdate(nowdate())
+        if today < self.start:
+            return None
+        return series[: self.month_of(min(today, self.end)) + 1]
+
     def month_of(self, day):
         return self._days.get(getdate(day))
 
@@ -38,12 +45,17 @@ class Period:
         return [field, "between", [self.start, self.end]]
 
 
-def card(label, value, fmt="Currency", indicator=None):
-    return {"type": "card", "label": label, "value": flt(value), "format": fmt, "indicator": indicator}
+def card(label, value, fmt="Currency", indicator=None, previous=None, better=None, note=None, trend=None):
+    # value None means there's nothing to measure, not zero
+    value = None if value is None else flt(value)
+    previous = None if previous is None else flt(previous)
+    return {"type": "card", "label": label, "value": value, "format": fmt, "indicator": indicator,
+            "previous": previous, "better": better, "note": note if indicator else None, "trend": trend}
 
 
-def chart(title, kind, labels, datasets, width=6, fmt="Currency"):
-    return {"type": "chart", "title": title, "kind": kind, "labels": labels, "datasets": datasets, "width": width, "format": fmt}
+def chart(title, kind, labels, datasets, width=6, fmt="Currency", colors=None, below_zero=None):
+    return {"type": "chart", "title": title, "kind": kind, "labels": labels, "datasets": datasets, "width": width,
+            "format": fmt, "colors": colors, "below_zero": below_zero}
 
 
 def heatmap(title, points, period, width=12):
@@ -66,6 +78,12 @@ def count(doctype, filters):
 def total(doctype, expr, filters):
     rows = frappe.get_list(doctype, filters=filters, fields=[f"{expr} as value"], limit=1)
     return flt(rows[0].value) if rows else 0
+
+
+def earlier(p, doctype, expr, filters, field="posting_date"):
+    if not p.previous:
+        return None
+    return total(doctype, expr, [[field, "between", list(p.previous)] if f[:2] == [field, "between"] else f for f in filters])
 
 
 def monthly(period, doctype, exprs, filters, date_field="posting_date"):
@@ -110,19 +128,21 @@ def sales(p):
     return {
         "title": _("Sales"),
         "widgets": [
-            card(_("Net Sales"), net),
-            card(_("Output VAT"), total("Sales Invoice", in_base("vat_amount"), base)),
-            card(_("Invoices"), count, "Int"),
-            card(_("Average Invoice"), net / count if count else 0),
-            card(_("Returns"), abs(returns), indicator="orange" if returns else None),
-            card(_("Cancelled Invoices"), cancelled, "Int", "red" if cancelled else None),
-            card(_("Invoices Without Buyer PAN"), no_pan, "Int", "orange" if no_pan else None),
+            card(_("Net Sales"), net, better="up", previous=earlier(p, "Sales Invoice", "sum(base_net_total)", base),
+                 trend=p.so_far(net_series)),
+            card(_("Output VAT"), total("Sales Invoice", in_base("vat_amount"), base),
+                 previous=earlier(p, "Sales Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
+            card(_("Invoices"), count, "Int", better="up", previous=earlier(p, "Sales Invoice", "count(name)", sales_only)),
+            card(_("Average Invoice"), net / count if count else None),
+            card(_("Returns"), abs(returns), indicator="orange" if returns else None, note=_("Review")),
+            card(_("Cancelled Invoices"), cancelled, "Int", indicator="red" if cancelled else None, note=_("Review")),
+            card(_("Invoices Without Buyer PAN"), no_pan, "Int", indicator="orange" if no_pan else None, note=_("Review")),
             chart(_("Sales and Output VAT by Month"), "bar", p.labels,
                   [{"name": _("Net Sales"), "values": net_series}, {"name": _("Output VAT"), "values": vat_series}], 12),
+            chart(_("Top Customers"), "ranking", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
             chart(_("Taxable vs Non-Taxable"), "donut", [_("Taxable"), _("Non-Taxable"), _("Excise")],
                   [{"name": _("Amount"), "values": split}]),
-            chart(_("Top Customers"), "bar", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
-            chart(_("Sales by Country"), "percentage", countries[0], [{"name": _("Net Sales"), "values": countries[1]}]),
+            chart(_("Sales by Country"), "percentage", countries[0], [{"name": _("Net Sales"), "values": countries[1]}], 12),
             heatmap(_("Invoices per Day"), daily("Sales Invoice", sales_only), p),
         ],
     }
@@ -140,13 +160,13 @@ def cbms(p):
     return {
         "title": _("IRD CBMS"),
         "widgets": [
-            card(_("Synced"), synced, "Int", "green"),
-            card(_("Failed"), failed, "Int", "red" if failed else None),
-            card(_("Not Sent"), pending, "Int", "orange" if pending else None),
-            card(_("Success Rate"), synced * 100 / sent if sent else 0, "Percent"),
+            card(_("Synced"), synced, "Int", indicator="green" if synced and not (failed or pending) else None, note=_("All sent")),
+            card(_("Failed"), failed, "Int", indicator="red" if failed else None, note=_("Resend")),
+            card(_("Not Sent"), pending, "Int", indicator="orange" if pending else None, note=_("Pending")),
+            card(_("Success Rate"), synced * 100 / sent if sent else None, "Percent"),
             chart(_("Sync Status"), "donut", [_("Synced"), _("Failed"), _("Not Sent")],
-                  [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int"),
-            chart(_("Failures by Month"), "bar", p.labels, [{"name": _("Failed"), "values": failures}], fmt="Int"),
+                  [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int", colors=["green", "red", "orange"]),
+            chart(_("Failures by Month"), "bar", p.labels, [{"name": _("Failed"), "values": failures}], fmt="Int", colors=["red"]),
         ],
     }
 
@@ -163,8 +183,10 @@ def purchases(p):
     return {
         "title": _("Purchases"),
         "widgets": [
-            card(_("Net Purchases"), total("Purchase Invoice", "sum(base_net_total)", base)),
-            card(_("Input VAT"), total("Purchase Invoice", in_base("vat_amount"), base)),
+            card(_("Net Purchases"), total("Purchase Invoice", "sum(base_net_total)", base),
+                 previous=earlier(p, "Purchase Invoice", "sum(base_net_total)", base), trend=p.so_far(net_series)),
+            card(_("Input VAT"), total("Purchase Invoice", in_base("vat_amount"), base),
+                 previous=earlier(p, "Purchase Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
             card(_("Imports"), total("Purchase Invoice", "count(name)", bills + [["customs_declaration_number", "is", "set"]]), "Int"),
             card(_("From Non-VAT Suppliers"),
                  total("Purchase Invoice", "sum(base_net_total)", base + [["supplier", "in", non_vat]]) if non_vat else 0),
@@ -175,7 +197,7 @@ def purchases(p):
                   [{"name": _("Net Purchases"), "values": net_series}, {"name": _("Input VAT"), "values": vat_series}], 12),
             chart(_("Taxable vs Non-Taxable"), "donut", [_("Taxable"), _("Non-Taxable"), _("Excise")],
                   [{"name": _("Amount"), "values": split}]),
-            chart(_("Top Suppliers"), "bar", suppliers[0], [{"name": _("Net Purchases"), "values": suppliers[1]}]),
+            chart(_("Top Suppliers"), "ranking", suppliers[0], [{"name": _("Net Purchases"), "values": suppliers[1]}]),
         ],
     }
 
@@ -191,10 +213,14 @@ def vat_tds(p):
         "Purchase Invoice", "sum(`tabPurchase Taxes and Charges`.base_tax_amount)",
         base + [["Purchase Taxes and Charges", "is_tax_withholding_account", "=", 1]],
     )
+    output_before = earlier(p, "Sales Invoice", in_base("vat_amount"), base)
+    input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base)
+    net_before = None if output_before is None else output_before - input_before
     widgets = [
-        card(_("Output VAT"), sum(output)),
-        card(_("Input VAT"), sum(inputs)),
-        card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green"),
+        card(_("Output VAT"), sum(output), previous=output_before, trend=p.so_far(output)),
+        card(_("Input VAT"), sum(inputs), previous=input_before, trend=p.so_far(inputs)),
+        card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green" if sum(net) < 0 else None,
+             note=_("Due") if sum(net) > 0 else _("Credit"), previous=net_before, better="down", trend=p.so_far(net)),
         card(_("TDS Withheld on Purchases"), tds),
     ]
     if readable("Payment Entry"):
@@ -203,7 +229,7 @@ def vat_tds(p):
         {"name": _("Output VAT"), "values": output},
         {"name": _("Input VAT"), "values": inputs},
         {"name": _("Net Payable"), "values": net, "chartType": "line"},
-    ], 12))
+    ], 12, below_zero=_("VAT credit")))
     return {"title": _("VAT and TDS"), "widgets": widgets}
 
 
@@ -222,11 +248,13 @@ def payroll(p):
     ssf = monthly(p, "Salary Slip", [detail], base + components(SSF), "start_date")[0]
     departments = grouped("Salary Slip", "department", "sum(base_gross_pay)", base)
     widgets = [
-        card(_("Gross Pay"), sum(gross)),
-        card(_("Net Pay"), sum(net_pay)),
+        card(_("Gross Pay"), sum(gross), previous=earlier(p, "Salary Slip", "sum(base_gross_pay)", base, "start_date"),
+             trend=p.so_far(gross)),
+        card(_("Net Pay"), sum(net_pay), previous=earlier(p, "Salary Slip", "sum(base_net_pay)", base, "start_date"),
+             trend=p.so_far(net_pay)),
         card(_("Taxable Salary"), total("Salary Slip", "sum(taxable_salary)", base)),
-        card(_("Income Tax Deducted"), sum(tax)),
-        card(_("SSF Contributions"), sum(ssf)),
+        card(_("Income Tax Deducted"), sum(tax), trend=p.so_far(tax)),
+        card(_("SSF Contributions"), sum(ssf), trend=p.so_far(ssf)),
     ]
     if readable("Employee"):
         widgets.append(card(_("Active Employees"), count("Employee", [["company", "=", p.company], ["status", "=", "Active"]]), "Int"))
@@ -286,6 +314,18 @@ def input_vat_this_month(filters: str | dict | None = None):
     return tax_this_month("Purchase Invoice", filters)
 
 
+def previous_period(start, end):
+    # Same stretch of the previous fiscal year, so a year in progress isn't compared with a full one
+    today = getdate(nowdate())
+    if today < start:
+        return None
+    dates = frappe.db.get_value("Fiscal Year", {"year_end_date": add_days(start, -1)}, ["year_start_date", "year_end_date"])
+    prev_start, prev_end = (getdate(d) for d in dates) if dates else (add_years(start, -1), add_days(start, -1))
+    if today < end:
+        prev_end = min(prev_end, add_days(prev_start, date_diff(today, start)))
+    return prev_start, prev_end
+
+
 def current_fiscal_year():
     today = nowdate()
     return frappe.db.get_value(
@@ -322,11 +362,13 @@ def get_dashboard(company: str | None = None, fiscal_year: str | None = None):
     if not dates:
         frappe.throw(_("Fiscal Year {0} not found.").format(fiscal_year))
     start, end = dates
-    period = Period(company, start, end)
+    previous = previous_period(getdate(start), getdate(end))
+    period = Period(company, start, end, previous)
     sections = [build(period) for build in (sales, cbms, purchases, vat_tds, payroll, compliance)]
     return {
         "company": company,
         "fiscal_year": fiscal_year,
         "currency": frappe.get_cached_value("Company", company, "default_currency"),
+        "comparison": {"start": str(previous[0]), "end": str(previous[1])} if previous else None,
         "sections": [s for s in sections if s and s["widgets"]],
     }

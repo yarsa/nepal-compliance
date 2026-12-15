@@ -1,13 +1,54 @@
 .nc-analytics {
 	display: flex;
 	flex-direction: column;
-	gap: var(--padding-xl);
-	padding-bottom: var(--padding-xl);
+	gap: var(--padding-2xl);
+	padding: var(--padding-md) 0 var(--padding-xl);
+	transition: opacity 0.2s;
 }
 
-.nc-analytics-title {
-	margin: 0 0 var(--padding-sm);
-	color: var(--heading-color);
+.nc-analytics--loading {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.nc-analytics-tabs {
+	display: flex;
+	gap: var(--padding-sm);
+	overflow-x: auto;
+	border-bottom: 1px solid var(--border-color);
+	margin-bottom: calc(-1 * var(--padding-md));
+}
+
+.nc-analytics-tab {
+	flex: none;
+	padding: var(--padding-sm) var(--padding-xs);
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: var(--text-muted);
+	font-size: var(--text-base);
+	font-weight: 500;
+}
+
+.nc-analytics-tab:hover {
+	color: var(--text-color);
+}
+
+.nc-analytics-tab[aria-selected="true"] {
+	border-bottom-color: var(--text-color);
+	color: var(--text-color);
+}
+
+.nc-analytics-tab:focus-visible {
+	outline: 2px solid var(--blue-500);
+	outline-offset: -2px;
+	border-radius: var(--border-radius-sm);
+}
+
+.nc-analytics-section:focus-visible {
+	outline: 2px solid var(--blue-500);
+	outline-offset: var(--padding-xs);
+	border-radius: var(--border-radius-md);
 }
 
 .nc-analytics-cards,
@@ -17,7 +58,7 @@
 }
 
 .nc-analytics-cards {
-	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 	margin-bottom: var(--padding-md);
 }
 
@@ -37,25 +78,153 @@
 	padding: var(--padding-md);
 }
 
-.nc-analytics-card {
-	border-left-width: 3px;
+.nc-analytics-card-head {
+	display: flex;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--padding-xs);
 }
 
-.nc-analytics-card--green { border-left-color: var(--green-500); }
-.nc-analytics-card--orange { border-left-color: var(--orange-500); }
-.nc-analytics-card--red { border-left-color: var(--red-500); }
+.nc-analytics-card-head .indicator-pill {
+	flex: none;
+}
 
-.nc-analytics-card-label,
-.nc-analytics-panel-title {
+.nc-analytics-spark {
+	display: block;
+	width: 100%;
+	height: 24px;
+	margin-top: var(--padding-sm);
+	overflow: visible;
+}
+
+.nc-analytics-spark polyline {
+	fill: none;
+	stroke: var(--blue-500);
+	stroke-width: 1.5;
+	vector-effect: non-scaling-stroke;
+}
+
+.nc-analytics-card-label {
 	color: var(--text-muted);
 	font-size: var(--text-sm);
+}
+
+.nc-analytics-panel-title {
+	margin-bottom: var(--padding-sm);
+	color: var(--heading-color);
+	font-weight: 500;
 }
 
 .nc-analytics-card-value {
 	margin-top: var(--padding-xs);
 	color: var(--text-color);
-	font-size: var(--text-2xl);
+	font-size: var(--text-xl);
 	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.nc-analytics-rank {
+	display: flex;
+	flex-direction: column;
+	gap: var(--padding-sm);
+	padding-top: var(--padding-xs);
+}
+
+.nc-analytics-rank-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 4px var(--padding-md);
+	font-size: var(--text-sm);
+}
+
+.nc-analytics-rank-name {
+	overflow: hidden;
+	color: var(--text-color);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.nc-analytics-rank-value {
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.nc-analytics-rank-bar {
+	grid-column: 1 / -1;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--control-bg);
+}
+
+.nc-analytics-rank-bar span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--blue-500);
+}
+
+.nc-analytics-card-change {
+	margin-top: 2px;
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.nc-analytics-card-change--good {
+	color: var(--green-800);
+}
+
+.nc-analytics-card-change--bad {
+	color: var(--red-600);
+}
+
+[data-theme="dark"] .nc-analytics-card-change--good {
+	color: var(--green-400);
+}
+
+[data-theme="dark"] .nc-analytics-card-change--bad {
+	color: var(--red-400);
+}
+
+.nc-analytics-skeleton {
+	border-radius: var(--border-radius-md);
+	background: var(--skeleton-bg);
+	animation: nc-analytics-pulse 1.5s ease-in-out infinite;
+}
+
+.nc-analytics-skeleton--tabs {
+	width: 360px;
+	max-width: 100%;
+	height: 28px;
+}
+
+.nc-analytics-skeleton--card {
+	height: 78px;
+}
+
+.nc-analytics-skeleton--chart {
+	grid-column: 1 / -1;
+	height: 300px;
+}
+
+@keyframes nc-analytics-pulse {
+	50% {
+		opacity: 0.5;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nc-analytics-skeleton {
+		animation: none;
+	}
+}
+
+.nc-analytics .y-regions rect {
+	fill: var(--red-100) !important;
+	stroke: var(--red-200) !important;
 }
 
 .nc-analytics-empty {

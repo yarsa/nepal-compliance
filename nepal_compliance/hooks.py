@@ -28,7 +28,7 @@ add_to_apps_screen = [
 app_include_css = [
     "/assets/nepal_compliance/css/nepali_calendar.css?v=sheet-2",
     "/assets/nepal_compliance/css/date.css?v=bs-calendar-2",
-    "/assets/nepal_compliance/css/navbar_nepali_date.css?v=1"]
+    "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2"]
 
 app_include_js = [
     "/assets/nepal_compliance/js/nepali_date_lib.js",
@@ -43,7 +43,7 @@ app_include_js = [
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
     "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-5",
-    "/assets/nepal_compliance/js/navbar_nepali_date.js?v=1"]
+    "/assets/nepal_compliance/js/navbar_nepali_date.js?v=2"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 
