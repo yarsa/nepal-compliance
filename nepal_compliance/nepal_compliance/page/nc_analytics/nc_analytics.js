@@ -41,6 +41,7 @@ class NepalComplianceAnalytics {
 			.then((data) => {
 				if (request !== this.request) return;
 				this.currency = data.currency;
+				this.comparison = data.comparison;
 				if (!this.company.get_value() && data.company) this.company.set_value(data.company);
 				if (!this.fiscal_year.get_value() && data.fiscal_year) this.fiscal_year.set_value(data.fiscal_year);
 				this.render(data.sections);
@@ -85,7 +86,22 @@ class NepalComplianceAnalytics {
 		$(`<div class="nc-analytics-card ${indicator}">
 			<div class="nc-analytics-card-label">${frappe.utils.escape_html(card.label)}</div>
 			<div class="nc-analytics-card-value">${this.format(card.value, card.format)}</div>
+			${this.change(card)}
 		</div>`).appendTo($parent);
+	}
+
+	change(card) {
+		if (!this.comparison || !card.previous) return "";
+		const pct = ((card.value - card.previous) / Math.abs(card.previous)) * 100;
+		const arrow = pct > 0 ? "▲" : pct < 0 ? "▼" : "";
+		const title = __("{0} from {1} to {2}", [
+			this.format(card.previous, card.format),
+			frappe.datetime.str_to_user(this.comparison.start),
+			frappe.datetime.str_to_user(this.comparison.end),
+		]);
+		return `<div class="nc-analytics-card-change" title="${frappe.utils.escape_html(title)}">
+			${arrow} ${format_number(Math.abs(pct), null, 1)}% ${__("vs last year")}
+		</div>`;
 	}
 
 	add_chart($parent, widget) {
