@@ -13,7 +13,7 @@
 
 .nc-analytics-tabs {
 	display: flex;
-	gap: var(--padding-lg);
+	gap: var(--padding-sm);
 	overflow-x: auto;
 	border-bottom: 1px solid var(--border-color);
 	margin-bottom: calc(-1 * var(--padding-md));
@@ -21,7 +21,7 @@
 
 .nc-analytics-tab {
 	flex: none;
-	padding: var(--padding-sm) 0;
+	padding: var(--padding-sm) var(--padding-xs);
 	border: 0;
 	border-bottom: 2px solid transparent;
 	background: none;
@@ -37,6 +37,18 @@
 .nc-analytics-tab[aria-selected="true"] {
 	border-bottom-color: var(--text-color);
 	color: var(--text-color);
+}
+
+.nc-analytics-tab:focus-visible {
+	outline: 2px solid var(--blue-500);
+	outline-offset: -2px;
+	border-radius: var(--border-radius-sm);
+}
+
+.nc-analytics-section:focus-visible {
+	outline: 2px solid var(--blue-500);
+	outline-offset: var(--padding-xs);
+	border-radius: var(--border-radius-md);
 }
 
 .nc-analytics-cards,
