@@ -1,0 +1,12 @@
+.nc-nepali-date {
+	position: fixed;
+	left: 50%;
+	transform: translateX(-50%);
+	white-space: nowrap;
+	font-size: var(--text-sm);
+	color: var(--text-color);
+}
+
+.nc-nepali-date[hidden] {
+	display: none !important;
+}

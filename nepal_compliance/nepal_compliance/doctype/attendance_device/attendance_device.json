@@ -1,0 +1,254 @@
+{
+ "actions": [],
+ "creation": "2026-12-11 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "device_id",
+  "device_name",
+  "company",
+  "enabled",
+  "column_break_status",
+  "sync_status",
+  "last_sync",
+  "last_punch",
+  "last_error",
+  "serial_number",
+  "connection_section",
+  "ip",
+  "port",
+  "column_break_connection",
+  "comm_key",
+  "punch_direction",
+  "rules_section",
+  "ignore_repeat_within",
+  "alert_after",
+  "column_break_rules",
+  "latitude",
+  "longitude",
+  "shifts_section",
+  "shift_types"
+ ],
+ "fields": [
+  {
+   "fieldname": "device_id",
+   "fieldtype": "Data",
+   "label": "Device ID",
+   "reqd": 1,
+   "unique": 1,
+   "set_only_once": 1,
+   "description": "The number set on the device under Comm. or PC Connection settings, e.g. 1. Every device needs its own number.",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "device_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Device Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "remember_last_selected_value": 1,
+   "description": "HR users limited to a company see only that company's devices, punches and alerts."
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "column_break_status",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Waiting",
+   "fieldname": "sync_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Sync Status",
+   "options": "Waiting\nSyncing\nNot Syncing",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "last_sync",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Last Sync",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "last_punch",
+   "fieldtype": "Datetime",
+   "label": "Last Punch",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "depends_on": "last_error",
+   "description": "What the sync tool saw the last time it couldn't read this device. Cleared by the next good sync.",
+   "fieldname": "last_error",
+   "fieldtype": "Small Text",
+   "label": "Last Error",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "serial_number",
+   "fieldtype": "Data",
+   "label": "Serial Number",
+   "description": "Filled in from the device on its first sync. Syncs from a device with a different serial number are refused. Clear it after replacing the device.",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "connection_section",
+   "fieldtype": "Section Break",
+   "label": "Connection",
+   "description": "The sync tool reads these each time it runs, so changes here need no change on the sync tool's computer."
+  },
+  {
+   "fieldname": "ip",
+   "fieldtype": "Data",
+   "label": "IP",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "The device's IP on the office network, e.g. 192.168.1.201. Give the device a static IP."
+  },
+  {
+   "default": "4370",
+   "fieldname": "port",
+   "fieldtype": "Int",
+   "label": "Port",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_connection",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "comm_key",
+   "fieldtype": "Password",
+   "label": "Comm Key",
+   "description": "The device's Comm Key, set under PC Connection. Leave empty if it is 0."
+  },
+  {
+   "fieldname": "punch_direction",
+   "fieldtype": "Select",
+   "label": "Punch Direction",
+   "options": "\nAuto\nIN\nOUT",
+   "description": "Auto uses the IN or OUT key staff press. IN or OUT marks every punch on this device that way, e.g. for an entry or exit device. Leave empty to pair check-ins by time."
+  },
+  {
+   "fieldname": "rules_section",
+   "fieldtype": "Section Break",
+   "label": "Rules"
+  },
+  {
+   "default": "60",
+   "fieldname": "ignore_repeat_within",
+   "fieldtype": "Int",
+   "label": "Ignore Repeat Punches Within (Seconds)",
+   "non_negative": 1,
+   "description": "A punch by the same employee this close to an existing check-in is kept as Duplicate instead of creating another check-in."
+  },
+  {
+   "default": "60",
+   "fieldname": "alert_after",
+   "fieldtype": "Int",
+   "label": "Alert After (Minutes)",
+   "non_negative": 1,
+   "description": "Notify HR Managers when this device has not synced for this long. 0 turns the alert off."
+  },
+  {
+   "fieldname": "column_break_rules",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "latitude",
+   "fieldtype": "Float",
+   "label": "Latitude",
+   "precision": "6",
+   "description": "Needed when Allow Geolocation Tracking is on in HR Settings."
+  },
+  {
+   "fieldname": "longitude",
+   "fieldtype": "Float",
+   "label": "Longitude",
+   "precision": "6"
+  },
+  {
+   "fieldname": "shifts_section",
+   "fieldtype": "Section Break",
+   "label": "Shifts"
+  },
+  {
+   "fieldname": "shift_types",
+   "fieldtype": "Table",
+   "label": "Shift Types",
+   "options": "Attendance Device Shift Type",
+   "description": "Auto attendance for these shifts waits until every linked device has synced past the shift's end."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-14 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Nepal Compliance",
+ "name": "Attendance Device",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1
+  },
+  {
+   "role": "HR User",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "field:device_id",
+ "naming_rule": "By fieldname",
+ "title_field": "device_name",
+ "show_title_field_in_link": 1,
+ "track_changes": 1,
+ "allow_rename": 1
+}

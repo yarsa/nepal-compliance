@@ -9,6 +9,8 @@ from nepal_compliance import onboarding
 
 MODULE_DIR = Path(frappe.get_app_path("nepal_compliance", "nepal_compliance"))
 
+test_dependencies = ["Company"]
+
 
 def step_files():
     return {
@@ -19,8 +21,12 @@ def step_files():
 
 class TestOnboardingDefinition(unittest.TestCase):
     def test_module_onboarding_lists_every_step_file(self):
-        module = json.loads((MODULE_DIR / "module_onboarding/nepal_compliance/nepal_compliance.json").read_text())
-        self.assertEqual({s["step"] for s in module["steps"]}, set(step_files()))
+        steps = {
+            s["step"]
+            for path in MODULE_DIR.glob("module_onboarding/*/*.json")
+            for s in json.loads(path.read_text())["steps"]
+        }
+        self.assertEqual(steps, set(step_files()))
 
     def test_every_step_has_a_check(self):
         self.assertEqual(set(step_files()), set(onboarding.get_checks()))
@@ -33,10 +39,11 @@ class TestOnboardingDefinition(unittest.TestCase):
                 if d["action"] != "Go to Page":
                     self.assertTrue(frappe.db.exists("DocType", d["reference_document"]))
 
-    def test_guide_links_point_at_the_getting_started_page(self):
+    def test_guide_links_point_at_the_guides(self):
         for name, d in step_files().items():
+            guide = "/docs/biometric-attendance.md#" if name in onboarding.BIOMETRIC_STEPS else "/wiki/Getting-Started#"
             with self.subTest(step=name):
-                self.assertIn("/wiki/Getting-Started#", d["description"])
+                self.assertIn(guide, d["description"])
 
 
 def make_step(name):
@@ -69,6 +76,24 @@ class TestOnboardingChecks(unittest.TestCase):
             frappe.db.set_value("Company", company, "tax_id", "123456789")
         frappe.get_doc("Company", companies[0]).save()
         self.assertEqual(frappe.db.get_value("Onboarding Step", "NC Company PAN", "is_complete"), 1)
+
+    def test_biometric_steps_tick_after_the_main_card_is_done(self):
+        frappe.db.set_value("Module Onboarding", onboarding.ONBOARDING, "is_complete", 1)
+        frappe.db.set_value("Module Onboarding", onboarding.BIOMETRIC_ONBOARDING, "is_complete", 0)
+        frappe.db.value_cache.clear()
+        frappe.db.set_value("Onboarding Step", {"name": ["in", onboarding.BIOMETRIC_STEPS]}, "is_complete", 0)
+        frappe.db.delete("Attendance Device")
+
+        settings = frappe.get_single("Biometric Settings")
+        settings.enabled = 1
+        settings.api_user = None
+        settings.save()
+        frappe.get_doc(doctype="Attendance Device", device_id="9904", device_name="Gate", company="_Test Company", ip="10.0.0.4").insert()
+
+        complete = dict(frappe.get_all("Onboarding Step", {"name": ["in", onboarding.BIOMETRIC_STEPS]}, ["name", "is_complete"], as_list=True))
+        self.assertEqual(complete["NC Biometric Enable"], 1)
+        self.assertEqual(complete["NC Biometric Device"], 1)
+        self.assertEqual(complete["NC Biometric API User"], 0)
 
     def test_sync_ticks_done_steps_and_never_unticks(self):
         frappe.db.set_value("Onboarding Step", "NC Salary Structure", "is_complete", 0)

@@ -1,0 +1,29 @@
+import frappe
+from frappe import _
+from frappe.model.document import Document
+
+from nepal_compliance.biometric_attendance import can_sync
+
+
+class BiometricSettings(Document):
+    def validate(self):
+        if self.api_user and self.has_value_changed("api_user"):
+            validate_api_user(self.api_user)
+
+
+def validate_api_user(user):
+    if user in ("Administrator", "Guest"):
+        frappe.throw(_("Use a separate user for the sync tool, not {0}.").format(user))
+    enabled, email = frappe.db.get_value("User", user, ["enabled", "email"])
+    if not enabled:
+        frappe.throw(_("User {0} is disabled.").format(user))
+    if other := frappe.db.exists("User", {"email": email, "name": ["!=", user]}):
+        frappe.throw(
+            _("User {0} has the same email as {1}. Use a user with its own email.").format(user, other),
+            title=_("Email Already Used"),
+        )
+    if not can_sync(user):
+        frappe.throw(
+            _("User {0} can't send punches. Give it the Biometric Sync Tool role.").format(user),
+            title=_("Missing Permission"),
+        )
