@@ -36,12 +36,21 @@ jobs:
         with:
           script: |
             const labelName = 'large-pr';
+            const description = 'Pull request with over 800 lines of code changed (not into staging or master).';
             try {
-              await github.rest.issues.getLabel({
+              const { data: label } = await github.rest.issues.getLabel({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 name: labelName,
               });
+              if (label.description !== description) {
+                await github.rest.issues.updateLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name: labelName,
+                  description,
+                });
+              }
             } catch (error) {
               if (error.status === 404) {
                 await github.rest.issues.createLabel({
@@ -49,7 +58,7 @@ jobs:
                   repo: context.repo.repo,
                   name: labelName,
                   color: 'BC5834',
-                  description: 'Pull request with over 300 LOC changed.',
+                  description,
                 });
               } else {
                 throw error;
