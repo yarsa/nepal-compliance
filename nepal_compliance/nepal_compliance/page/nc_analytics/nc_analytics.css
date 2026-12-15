@@ -121,6 +121,52 @@
 	white-space: nowrap;
 }
 
+.nc-analytics-card-change--good {
+	color: var(--text-on-green);
+}
+
+.nc-analytics-card-change--bad {
+	color: var(--text-on-red);
+}
+
+.nc-analytics-skeleton {
+	border-radius: var(--border-radius-md);
+	background: var(--skeleton-bg);
+	animation: nc-analytics-pulse 1.5s ease-in-out infinite;
+}
+
+.nc-analytics-skeleton--title {
+	width: 120px;
+	height: 20px;
+	margin-bottom: var(--padding-md);
+}
+
+.nc-analytics-skeleton--card {
+	height: 78px;
+}
+
+.nc-analytics-skeleton--chart {
+	grid-column: 1 / -1;
+	height: 300px;
+}
+
+@keyframes nc-analytics-pulse {
+	50% {
+		opacity: 0.5;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nc-analytics-skeleton {
+		animation: none;
+	}
+}
+
+.nc-analytics .y-regions rect {
+	fill: var(--red-100) !important;
+	stroke: var(--red-200) !important;
+}
+
 .nc-analytics-empty {
 	padding: var(--padding-xl) 0;
 	color: var(--text-muted);

@@ -6,6 +6,11 @@ frappe.pages["nc-analytics"].on_page_load = (wrapper) => {
 frappe.pages["nc-analytics"].on_page_show = (wrapper) => wrapper.nc_analytics?.load();
 
 const NC_ANALYTICS_COLORS = ["blue", "cyan", "orange", "green", "purple", "yellow", "pink", "red"];
+const NC_LABEL_SPACE = 0.9;
+const NC_BS_SHORT = {
+	Baishakh: "Bai", Jestha: "Jes", Ashadh: "Asa", Shrawan: "Shr", Bhadra: "Bha", Ashwin: "Asw",
+	Kartik: "Kar", Mangsir: "Man", Poush: "Pou", Magh: "Mag", Falgun: "Fal", Chaitra: "Cha",
+};
 
 class NepalComplianceAnalytics {
 	constructor(page) {
@@ -32,7 +37,8 @@ class NepalComplianceAnalytics {
 	load() {
 		const request = (this.request = {});
 		if (this.body.children(".nc-analytics-section").length) this.body.addClass("nc-analytics--loading");
-		else this.body.html(`<div class="nc-analytics-empty">${__("Loading...")}</div>`);
+		else this.body.html(this.placeholder());
+		this.body.attr("aria-busy", "true");
 		frappe
 			.xcall("nepal_compliance.analytics.get_dashboard", {
 				company: this.company.get_value(),
@@ -48,7 +54,7 @@ class NepalComplianceAnalytics {
 			})
 			.catch(() => {
 				if (request !== this.request) return;
-				this.body.removeClass("nc-analytics--loading");
+				this.body.removeClass("nc-analytics--loading").removeAttr("aria-busy");
 				this.body.html(`<div class="nc-analytics-empty">${__("Could not load analytics.")}
 					<button class="btn btn-default btn-xs nc-analytics-retry">${__("Retry")}</button></div>`);
 				this.body.find(".nc-analytics-retry").on("click", () => this.load());
@@ -56,7 +62,7 @@ class NepalComplianceAnalytics {
 	}
 
 	render(sections) {
-		this.body.removeClass("nc-analytics--loading").empty();
+		this.body.removeClass("nc-analytics--loading").removeAttr("aria-busy").empty();
 		if (!sections.length) {
 			this.body.html(`<div class="nc-analytics-empty">${__("Pick a company and fiscal year.")}</div>`);
 			return;
@@ -74,11 +80,28 @@ class NepalComplianceAnalytics {
 		}
 	}
 
+	placeholder() {
+		const block = (kind) => `<div class="nc-analytics-skeleton nc-analytics-skeleton--${kind}"></div>`;
+		const section = `<section class="nc-analytics-section">
+			${block("title")}
+			<div class="nc-analytics-cards">${block("card").repeat(4)}</div>
+			<div class="nc-analytics-charts">${block("chart")}</div>
+		</section>`;
+		return section.repeat(2);
+	}
+
 	format(value, fmt) {
+		if (value == null) return "–";
 		if (fmt === "Currency") return format_currency(value, this.currency, 0);
 		if (fmt === "Percent") return `${format_number(value, null, 1)}%`;
 		if (fmt === "Float") return format_number(value, null, 1);
 		return format_number(value, null, 0);
+	}
+
+	short(value) {
+		const abs = Math.abs(value);
+		const [size, unit] = abs >= 1e7 ? [1e7, __("Cr")] : abs >= 1e5 ? [1e5, __("L")] : abs >= 1e3 ? [1e3, __("K")] : [1, ""];
+		return `${+(value / size).toFixed(1)}${unit}`;
 	}
 
 	add_card($parent, card) {
@@ -91,15 +114,16 @@ class NepalComplianceAnalytics {
 	}
 
 	change(card) {
-		if (!this.comparison || !card.previous) return "";
+		if (!this.comparison || !card.previous || card.value == null) return "";
 		const pct = ((card.value - card.previous) / Math.abs(card.previous)) * 100;
 		const arrow = pct > 0 ? "▲" : pct < 0 ? "▼" : "";
+		const tone = arrow && card.better ? ((pct > 0) === (card.better === "up") ? "good" : "bad") : "";
 		const title = __("{0} from {1} to {2}", [
 			this.format(card.previous, card.format),
 			frappe.datetime.str_to_user(this.comparison.start),
 			frappe.datetime.str_to_user(this.comparison.end),
 		]);
-		return `<div class="nc-analytics-card-change" title="${frappe.utils.escape_html(title)}">
+		return `<div class="nc-analytics-card-change ${tone && `nc-analytics-card-change--${tone}`}" title="${frappe.utils.escape_html(title)}">
 			${arrow} ${format_number(Math.abs(pct), null, 1)}% ${__("vs last year")}
 		</div>`;
 	}
@@ -122,6 +146,9 @@ class NepalComplianceAnalytics {
 				height: 160,
 				data: { dataPoints: points, start: frappe.datetime.str_to_obj(widget.start), end: frappe.datetime.str_to_obj(widget.end) },
 				discreteDomains: 0,
+				colors: ["--control-bg", "--blue-200", "--blue-400", "--blue-600", "--blue-800"].map((name) =>
+					getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+				),
 			});
 		}
 
@@ -130,15 +157,36 @@ class NepalComplianceAnalytics {
 		if (widget.kind === "ranking") return this.add_ranking(target, widget);
 		const mixed = widget.datasets.some((d) => d.chartType);
 		const datasets = mixed ? widget.datasets.map((d) => ({ chartType: widget.kind, ...d })) : widget.datasets;
+		const labels = this.axis_labels(widget.labels, target.clientWidth);
+		const full = Object.fromEntries(labels.map((label, i) => [label, widget.labels[i]]));
+		const lowest = Math.min(...widget.datasets.flatMap((d) => d.values));
+		const data = { labels, datasets };
+		if (widget.below_zero && lowest < 0) data.yRegions = [{ label: widget.below_zero, start: lowest, end: 0 }];
 		new frappe.Chart(target, {
 			type: mixed ? "axis-mixed" : widget.kind,
 			height: widget.kind === "percentage" ? 200 : 260,
-			data: { labels: widget.labels, datasets },
+			data,
 			colors: widget.colors || NC_ANALYTICS_COLORS,
-			axisOptions: { xIsSeries: 1, shortenYAxisNumbers: 1 },
+			axisOptions: {
+				xIsSeries: 1,
+				seriesLabelSpaceRatio: NC_LABEL_SPACE,
+				shortenYAxisNumbers: 1,
+				numberFormatter: (value) => this.short(value),
+			},
 			barOptions: { spaceRatio: 0.4 },
-			tooltipOptions: { formatTooltipY: (value) => this.format(value, widget.format) },
+			tooltipOptions: {
+				formatTooltipX: (label) => full[label] ?? label,
+				formatTooltipY: (value) => this.format(value, widget.format),
+			},
 		});
+	}
+
+	axis_labels(labels, width) {
+		const months = labels.map((label) => label.split(" ")[0]);
+		if (!months.every((month) => NC_BS_SHORT[month]) || new Set(months).size < months.length) return labels;
+		// the chart blanks labels longer than its letter budget of 7px each
+		const letters = ((width / labels.length) * NC_LABEL_SPACE) / 7;
+		return letters >= Math.max(...months.map((m) => m.length)) ? months : months.map((m) => NC_BS_SHORT[m]);
 	}
 
 	add_ranking(target, widget) {

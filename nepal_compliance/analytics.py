@@ -38,13 +38,17 @@ class Period:
         return [field, "between", [self.start, self.end]]
 
 
-def card(label, value, fmt="Currency", indicator=None, previous=None):
+def card(label, value, fmt="Currency", indicator=None, previous=None, better=None):
+    # value None means there's nothing to measure, not zero
+    value = None if value is None else flt(value)
     previous = None if previous is None else flt(previous)
-    return {"type": "card", "label": label, "value": flt(value), "format": fmt, "indicator": indicator, "previous": previous}
+    return {"type": "card", "label": label, "value": value, "format": fmt, "indicator": indicator,
+            "previous": previous, "better": better}
 
 
-def chart(title, kind, labels, datasets, width=6, fmt="Currency", colors=None):
-    return {"type": "chart", "title": title, "kind": kind, "labels": labels, "datasets": datasets, "width": width, "format": fmt, "colors": colors}
+def chart(title, kind, labels, datasets, width=6, fmt="Currency", colors=None, below_zero=None):
+    return {"type": "chart", "title": title, "kind": kind, "labels": labels, "datasets": datasets, "width": width,
+            "format": fmt, "colors": colors, "below_zero": below_zero}
 
 
 def heatmap(title, points, period, width=12):
@@ -117,11 +121,11 @@ def sales(p):
     return {
         "title": _("Sales"),
         "widgets": [
-            card(_("Net Sales"), net, previous=earlier(p, "Sales Invoice", "sum(base_net_total)", base)),
+            card(_("Net Sales"), net, better="up", previous=earlier(p, "Sales Invoice", "sum(base_net_total)", base)),
             card(_("Output VAT"), total("Sales Invoice", in_base("vat_amount"), base),
                  previous=earlier(p, "Sales Invoice", in_base("vat_amount"), base)),
-            card(_("Invoices"), count, "Int", previous=earlier(p, "Sales Invoice", "count(name)", sales_only)),
-            card(_("Average Invoice"), net / count if count else 0),
+            card(_("Invoices"), count, "Int", better="up", previous=earlier(p, "Sales Invoice", "count(name)", sales_only)),
+            card(_("Average Invoice"), net / count if count else None),
             card(_("Returns"), abs(returns), indicator="orange" if returns else None),
             card(_("Cancelled Invoices"), cancelled, "Int", "red" if cancelled else None),
             card(_("Invoices Without Buyer PAN"), no_pan, "Int", "orange" if no_pan else None),
@@ -151,7 +155,7 @@ def cbms(p):
             card(_("Synced"), synced, "Int", "green"),
             card(_("Failed"), failed, "Int", "red" if failed else None),
             card(_("Not Sent"), pending, "Int", "orange" if pending else None),
-            card(_("Success Rate"), synced * 100 / sent if sent else 0, "Percent"),
+            card(_("Success Rate"), synced * 100 / sent if sent else None, "Percent"),
             chart(_("Sync Status"), "donut", [_("Synced"), _("Failed"), _("Not Sent")],
                   [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int", colors=["green", "red", "orange"]),
             chart(_("Failures by Month"), "bar", p.labels, [{"name": _("Failed"), "values": failures}], fmt="Int", colors=["red"]),
@@ -207,7 +211,8 @@ def vat_tds(p):
     widgets = [
         card(_("Output VAT"), sum(output), previous=output_before),
         card(_("Input VAT"), sum(inputs), previous=input_before),
-        card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green", previous=net_before),
+        card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green", previous=net_before,
+             better="down"),
         card(_("TDS Withheld on Purchases"), tds),
     ]
     if readable("Payment Entry"):
@@ -216,7 +221,7 @@ def vat_tds(p):
         {"name": _("Output VAT"), "values": output},
         {"name": _("Input VAT"), "values": inputs},
         {"name": _("Net Payable"), "values": net, "chartType": "line"},
-    ], 12))
+    ], 12, below_zero=_("VAT credit")))
     return {"title": _("VAT and TDS"), "widgets": widgets}
 
 
