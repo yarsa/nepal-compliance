@@ -16,6 +16,10 @@ class NepalComplianceAnalytics {
 	constructor(page) {
 		this.page = page;
 		this.body = $('<div class="nc-analytics"></div>').appendTo(page.main);
+		new MutationObserver(() => this.sections && this.render(this.sections)).observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ["data-theme"],
+		});
 		this.company = page.add_field({
 			fieldname: "company",
 			label: __("Company"),
@@ -62,31 +66,61 @@ class NepalComplianceAnalytics {
 	}
 
 	render(sections) {
+		const strip = this.body.find(".nc-analytics-tabs").scrollLeft();
+		// hold the height so a refresh doesn't scroll the page back to the top
+		this.body.css("min-height", this.body.outerHeight());
 		this.body.removeClass("nc-analytics--loading").removeAttr("aria-busy").empty();
 		if (!sections.length) {
-			this.body.html(`<div class="nc-analytics-empty">${__("Pick a company and fiscal year.")}</div>`);
+			this.body.css("min-height", "").html(`<div class="nc-analytics-empty">${__("Pick a company and fiscal year.")}</div>`);
 			return;
 		}
 		this.sections = sections;
 		if (!sections.some((section) => section.title === this.active)) this.active = sections[0].title;
-		const $tabs = $('<div class="nc-analytics-tabs" role="tablist"></div>').appendTo(this.body);
-		for (const section of sections) {
-			$('<button type="button" class="nc-analytics-tab" role="tab"></button>')
+		const $tabs = $('<div class="nc-analytics-tabs" role="tablist"></div>')
+			.attr("aria-label", __("Analytics sections"))
+			.appendTo(this.body);
+		sections.forEach((section, i) => {
+			$('<button type="button" class="nc-analytics-tab" role="tab" aria-controls="nc-analytics-tabpanel"></button>')
 				.text(section.title)
-				.attr("aria-selected", section.title === this.active)
-				.on("click", () => {
-					this.active = section.title;
-					this.render(this.sections);
-					this.body.find('.nc-analytics-tab[aria-selected="true"]').trigger("focus");
+				.on("click", () => this.select(section.title))
+				.on("keydown", (e) => {
+					const last = sections.length - 1;
+					const to = { ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i ? i - 1 : last, Home: 0, End: last }[e.key];
+					if (to === undefined) return;
+					e.preventDefault();
+					this.select(sections[to].title, true);
 				})
 				.appendTo($tabs);
-		}
-		const section = sections.find((s) => s.title === this.active);
-		const $section = $(`<section class="nc-analytics-section" role="tabpanel">
+		});
+		$tabs.scrollLeft(strip || 0);
+		this.select(this.active);
+		this.body.css("min-height", "");
+	}
+
+	select(title, focus) {
+		this.active = title;
+		const $tab = this.body
+			.find(".nc-analytics-tab")
+			.each((_, tab) => {
+				const selected = tab.textContent === title;
+				$(tab).attr({ "aria-selected": selected, tabindex: selected ? 0 : -1 });
+			})
+			.filter('[aria-selected="true"]');
+		if (focus) $tab.trigger("focus")[0].scrollIntoView({ block: "nearest", inline: "nearest" });
+		// arrowing through tabs only draws the one the user stops on
+		clearTimeout(this.panel_timer);
+		if (focus) this.panel_timer = setTimeout(() => this.show_panel(), 150);
+		else this.show_panel();
+	}
+
+	show_panel() {
+		const section = this.sections.find((s) => s.title === this.active);
+		this.body.children(".nc-analytics-section").remove();
+		const $section = $(`<section class="nc-analytics-section" role="tabpanel" tabindex="0">
 			<div class="nc-analytics-cards"></div>
 			<div class="nc-analytics-charts"></div>
 		</section>`)
-			.attr("aria-label", section.title)
+			.attr({ id: "nc-analytics-tabpanel", "aria-label": section.title })
 			.appendTo(this.body);
 		for (const widget of section.widgets) {
 			if (widget.type === "card") this.add_card($section.find(".nc-analytics-cards"), widget);
@@ -112,7 +146,9 @@ class NepalComplianceAnalytics {
 
 	short(value) {
 		const abs = Math.abs(value);
-		const [size, unit] = abs >= 1e7 ? [1e7, __("Cr")] : abs >= 1e5 ? [1e5, __("L")] : abs >= 1e3 ? [1e3, __("K")] : [1, ""];
+		// 0.9995 so a value that rounds up to the next unit uses it
+		const units = [[1e7, __("Cr")], [1e5, __("L")], [1e3, __("K")]];
+		const [size, unit] = units.find(([size]) => abs >= size * 0.9995) || [1, ""];
 		return `${+(value / size).toFixed(1)}${unit}`;
 	}
 
