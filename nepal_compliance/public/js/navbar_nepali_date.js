@@ -17,12 +17,12 @@
 	};
 
 	function setup() {
-		const bar = document.querySelector(".navbar .navbar-collapse");
-		if (!bar || !lib() || bar.querySelector(".nc-nepali-date")) return;
+		const logo = document.querySelector(".navbar .navbar-brand");
+		if (!logo || !lib() || document.querySelector(".nc-nepali-date")) return;
 
 		const el = document.createElement("div");
 		el.className = "nc-nepali-date";
-		bar.prepend(el);
+		logo.after(el);
 		const search = document.querySelector(".navbar .search-bar");
 
 		const place = () => {

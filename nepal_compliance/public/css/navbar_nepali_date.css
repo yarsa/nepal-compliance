@@ -1,7 +1,5 @@
 .nc-nepali-date {
-	position: fixed;
-	left: 50%;
-	transform: translateX(-50%);
+	margin-left: var(--padding-md);
 	white-space: nowrap;
 	font-size: var(--text-sm);
 	color: var(--text-color);

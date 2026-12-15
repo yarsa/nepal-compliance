@@ -1,21 +1,17 @@
 name: Greet First-Time Contributor
 
+# A merge pushes to this repo, so this runs our own workflow file with our token,
+# never code from the contributor's fork, and needs no pull_request_target.
 on:
-  pull_request_target:
-    types: [closed]
+  push:
 
-# Least privilege: only needs to comment on the PR.
 permissions:
   contents: read
   pull-requests: write
 
 jobs:
   greet:
-    # Only on merge (any base branch), and only a contributor's first merged PR.
-    if: >-
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR' &&
-      github.event.pull_request.user.type != 'Bot'
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
@@ -23,15 +19,42 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
-            const pr = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+            const marker = '<!-- first-contribution-greeting -->';
+
+            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner,
+              repo,
+              commit_sha: context.sha,
+            });
+            const pr = prs.find((p) => p.merged_at);
+            if (!pr || pr.user.type === 'Bot') return;
+
+            // The search index can lag behind the merge, so count only their other merged PRs.
+            const { data: merged } = await github.rest.search.issuesAndPullRequests({
+              q: `repo:${owner}/${repo} is:pr is:merged author:${pr.user.login}`,
+              per_page: 5,
+            });
+            if (merged.items.some((item) => item.number !== pr.number)) return;
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: pr.number,
+              per_page: 100,
+            });
+            if (comments.some((c) => c.body?.includes(marker))) return;
+
             await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
+              owner,
+              repo,
               issue_number: pr.number,
               body: [
                 `🎉 Thank you for your contribution, @${pr.user.login}!`,
                 ``,
                 `Your first pull request has just been merged into \`${pr.base.ref}\`. `
                   + `We appreciate you helping improve Nepal Compliance, and we hope to see more from you. Welcome aboard! 🙌`,
+                ``,
+                marker,
               ].join('\n'),
             });
