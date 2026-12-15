@@ -67,27 +67,39 @@ class NepalComplianceAnalytics {
 			this.body.html(`<div class="nc-analytics-empty">${__("Pick a company and fiscal year.")}</div>`);
 			return;
 		}
+		this.sections = sections;
+		if (!sections.some((section) => section.title === this.active)) this.active = sections[0].title;
+		const $tabs = $('<div class="nc-analytics-tabs" role="tablist"></div>').appendTo(this.body);
 		for (const section of sections) {
-			const $section = $(`<section class="nc-analytics-section">
-				<h5 class="nc-analytics-title">${frappe.utils.escape_html(section.title)}</h5>
-				<div class="nc-analytics-cards"></div>
-				<div class="nc-analytics-charts"></div>
-			</section>`).appendTo(this.body);
-			for (const widget of section.widgets) {
-				if (widget.type === "card") this.add_card($section.find(".nc-analytics-cards"), widget);
-				else this.add_chart($section.find(".nc-analytics-charts"), widget);
-			}
+			$('<button type="button" class="nc-analytics-tab" role="tab"></button>')
+				.text(section.title)
+				.attr("aria-selected", section.title === this.active)
+				.on("click", () => {
+					this.active = section.title;
+					this.render(this.sections);
+					this.body.find('.nc-analytics-tab[aria-selected="true"]').trigger("focus");
+				})
+				.appendTo($tabs);
+		}
+		const section = sections.find((s) => s.title === this.active);
+		const $section = $(`<section class="nc-analytics-section" role="tabpanel">
+			<div class="nc-analytics-cards"></div>
+			<div class="nc-analytics-charts"></div>
+		</section>`)
+			.attr("aria-label", section.title)
+			.appendTo(this.body);
+		for (const widget of section.widgets) {
+			if (widget.type === "card") this.add_card($section.find(".nc-analytics-cards"), widget);
+			else this.add_chart($section.find(".nc-analytics-charts"), widget);
 		}
 	}
 
 	placeholder() {
 		const block = (kind) => `<div class="nc-analytics-skeleton nc-analytics-skeleton--${kind}"></div>`;
-		const section = `<section class="nc-analytics-section">
-			${block("title")}
+		return `${block("tabs")}<section class="nc-analytics-section">
 			<div class="nc-analytics-cards">${block("card").repeat(4)}</div>
 			<div class="nc-analytics-charts">${block("chart")}</div>
 		</section>`;
-		return section.repeat(2);
 	}
 
 	format(value, fmt) {
@@ -105,12 +117,28 @@ class NepalComplianceAnalytics {
 	}
 
 	add_card($parent, card) {
-		const indicator = card.indicator ? `nc-analytics-card--${card.indicator}` : "";
-		$(`<div class="nc-analytics-card ${indicator}">
-			<div class="nc-analytics-card-label">${frappe.utils.escape_html(card.label)}</div>
+		const note = card.note
+			? `<span class="indicator-pill ${card.indicator}">${frappe.utils.escape_html(card.note)}</span>`
+			: "";
+		$(`<div class="nc-analytics-card">
+			<div class="nc-analytics-card-head">
+				<div class="nc-analytics-card-label">${frappe.utils.escape_html(card.label)}</div>
+				${note}
+			</div>
 			<div class="nc-analytics-card-value">${this.format(card.value, card.format)}</div>
 			${this.change(card)}
+			${this.sparkline(card.trend)}
 		</div>`).appendTo($parent);
+	}
+
+	sparkline(values) {
+		if (!values || values.length < 2 || !values.some((v) => v)) return "";
+		const low = Math.min(...values, 0);
+		const span = Math.max(...values) - low || 1;
+		const points = values.map((v, i) => `${(i / (values.length - 1)) * 100},${29 - ((v - low) / span) * 28}`);
+		return `<svg class="nc-analytics-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+			<polyline points="${points.join(" ")}" />
+		</svg>`;
 	}
 
 	change(card) {

@@ -11,11 +11,32 @@
 	pointer-events: none;
 }
 
-.nc-analytics-title {
-	margin: 0 0 var(--padding-md);
-	color: var(--heading-color);
-	font-size: var(--text-lg);
-	font-weight: 600;
+.nc-analytics-tabs {
+	display: flex;
+	gap: var(--padding-lg);
+	overflow-x: auto;
+	border-bottom: 1px solid var(--border-color);
+	margin-bottom: calc(-1 * var(--padding-md));
+}
+
+.nc-analytics-tab {
+	flex: none;
+	padding: var(--padding-sm) 0;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: var(--text-muted);
+	font-size: var(--text-base);
+	font-weight: 500;
+}
+
+.nc-analytics-tab:hover {
+	color: var(--text-color);
+}
+
+.nc-analytics-tab[aria-selected="true"] {
+	border-bottom-color: var(--text-color);
+	color: var(--text-color);
 }
 
 .nc-analytics-cards,
@@ -45,13 +66,32 @@
 	padding: var(--padding-md);
 }
 
-.nc-analytics-card {
-	border-left-width: 3px;
+.nc-analytics-card-head {
+	display: flex;
+	align-items: flex-start;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--padding-xs);
 }
 
-.nc-analytics-card--green { border-left-color: var(--green-500); }
-.nc-analytics-card--orange { border-left-color: var(--orange-500); }
-.nc-analytics-card--red { border-left-color: var(--red-500); }
+.nc-analytics-card-head .indicator-pill {
+	flex: none;
+}
+
+.nc-analytics-spark {
+	display: block;
+	width: 100%;
+	height: 24px;
+	margin-top: var(--padding-sm);
+	overflow: visible;
+}
+
+.nc-analytics-spark polyline {
+	fill: none;
+	stroke: var(--blue-500);
+	stroke-width: 1.5;
+	vector-effect: non-scaling-stroke;
+}
 
 .nc-analytics-card-label {
 	color: var(--text-muted);
@@ -122,11 +162,19 @@
 }
 
 .nc-analytics-card-change--good {
-	color: var(--text-on-green);
+	color: var(--green-800);
 }
 
 .nc-analytics-card-change--bad {
-	color: var(--text-on-red);
+	color: var(--red-600);
+}
+
+[data-theme="dark"] .nc-analytics-card-change--good {
+	color: var(--green-400);
+}
+
+[data-theme="dark"] .nc-analytics-card-change--bad {
+	color: var(--red-400);
 }
 
 .nc-analytics-skeleton {
@@ -135,10 +183,10 @@
 	animation: nc-analytics-pulse 1.5s ease-in-out infinite;
 }
 
-.nc-analytics-skeleton--title {
-	width: 120px;
-	height: 20px;
-	margin-bottom: var(--padding-md);
+.nc-analytics-skeleton--tabs {
+	width: 360px;
+	max-width: 100%;
+	height: 28px;
 }
 
 .nc-analytics-skeleton--card {

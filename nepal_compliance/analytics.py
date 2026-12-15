@@ -31,6 +31,13 @@ class Period:
             self._days[day] = self._months[key]
             day += timedelta(days=1)
 
+    def so_far(self, series):
+        # months up to today, so a year in progress doesn't trail off to zero
+        today = getdate(nowdate())
+        if today < self.start:
+            return None
+        return series[: self.month_of(min(today, self.end)) + 1]
+
     def month_of(self, day):
         return self._days.get(getdate(day))
 
@@ -38,12 +45,12 @@ class Period:
         return [field, "between", [self.start, self.end]]
 
 
-def card(label, value, fmt="Currency", indicator=None, previous=None, better=None):
+def card(label, value, fmt="Currency", indicator=None, previous=None, better=None, note=None, trend=None):
     # value None means there's nothing to measure, not zero
     value = None if value is None else flt(value)
     previous = None if previous is None else flt(previous)
     return {"type": "card", "label": label, "value": value, "format": fmt, "indicator": indicator,
-            "previous": previous, "better": better}
+            "previous": previous, "better": better, "note": note if indicator else None, "trend": trend}
 
 
 def chart(title, kind, labels, datasets, width=6, fmt="Currency", colors=None, below_zero=None):
@@ -121,14 +128,15 @@ def sales(p):
     return {
         "title": _("Sales"),
         "widgets": [
-            card(_("Net Sales"), net, better="up", previous=earlier(p, "Sales Invoice", "sum(base_net_total)", base)),
+            card(_("Net Sales"), net, better="up", previous=earlier(p, "Sales Invoice", "sum(base_net_total)", base),
+                 trend=p.so_far(net_series)),
             card(_("Output VAT"), total("Sales Invoice", in_base("vat_amount"), base),
-                 previous=earlier(p, "Sales Invoice", in_base("vat_amount"), base)),
+                 previous=earlier(p, "Sales Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
             card(_("Invoices"), count, "Int", better="up", previous=earlier(p, "Sales Invoice", "count(name)", sales_only)),
             card(_("Average Invoice"), net / count if count else None),
-            card(_("Returns"), abs(returns), indicator="orange" if returns else None),
-            card(_("Cancelled Invoices"), cancelled, "Int", "red" if cancelled else None),
-            card(_("Invoices Without Buyer PAN"), no_pan, "Int", "orange" if no_pan else None),
+            card(_("Returns"), abs(returns), indicator="orange" if returns else None, note=_("Review")),
+            card(_("Cancelled Invoices"), cancelled, "Int", indicator="red" if cancelled else None, note=_("Review")),
+            card(_("Invoices Without Buyer PAN"), no_pan, "Int", indicator="orange" if no_pan else None, note=_("Review")),
             chart(_("Sales and Output VAT by Month"), "bar", p.labels,
                   [{"name": _("Net Sales"), "values": net_series}, {"name": _("Output VAT"), "values": vat_series}], 12),
             chart(_("Top Customers"), "ranking", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
@@ -152,9 +160,9 @@ def cbms(p):
     return {
         "title": _("IRD CBMS"),
         "widgets": [
-            card(_("Synced"), synced, "Int", "green"),
-            card(_("Failed"), failed, "Int", "red" if failed else None),
-            card(_("Not Sent"), pending, "Int", "orange" if pending else None),
+            card(_("Synced"), synced, "Int", indicator="green" if synced and not (failed or pending) else None, note=_("All sent")),
+            card(_("Failed"), failed, "Int", indicator="red" if failed else None, note=_("Resend")),
+            card(_("Not Sent"), pending, "Int", indicator="orange" if pending else None, note=_("Pending")),
             card(_("Success Rate"), synced * 100 / sent if sent else None, "Percent"),
             chart(_("Sync Status"), "donut", [_("Synced"), _("Failed"), _("Not Sent")],
                   [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int", colors=["green", "red", "orange"]),
@@ -176,9 +184,9 @@ def purchases(p):
         "title": _("Purchases"),
         "widgets": [
             card(_("Net Purchases"), total("Purchase Invoice", "sum(base_net_total)", base),
-                 previous=earlier(p, "Purchase Invoice", "sum(base_net_total)", base)),
+                 previous=earlier(p, "Purchase Invoice", "sum(base_net_total)", base), trend=p.so_far(net_series)),
             card(_("Input VAT"), total("Purchase Invoice", in_base("vat_amount"), base),
-                 previous=earlier(p, "Purchase Invoice", in_base("vat_amount"), base)),
+                 previous=earlier(p, "Purchase Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
             card(_("Imports"), total("Purchase Invoice", "count(name)", bills + [["customs_declaration_number", "is", "set"]]), "Int"),
             card(_("From Non-VAT Suppliers"),
                  total("Purchase Invoice", "sum(base_net_total)", base + [["supplier", "in", non_vat]]) if non_vat else 0),
@@ -209,10 +217,10 @@ def vat_tds(p):
     input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base)
     net_before = None if output_before is None else output_before - input_before
     widgets = [
-        card(_("Output VAT"), sum(output), previous=output_before),
-        card(_("Input VAT"), sum(inputs), previous=input_before),
-        card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green", previous=net_before,
-             better="down"),
+        card(_("Output VAT"), sum(output), previous=output_before, trend=p.so_far(output)),
+        card(_("Input VAT"), sum(inputs), previous=input_before, trend=p.so_far(inputs)),
+        card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green" if sum(net) < 0 else None,
+             note=_("Due") if sum(net) > 0 else _("Credit"), previous=net_before, better="down", trend=p.so_far(net)),
         card(_("TDS Withheld on Purchases"), tds),
     ]
     if readable("Payment Entry"):
@@ -240,11 +248,13 @@ def payroll(p):
     ssf = monthly(p, "Salary Slip", [detail], base + components(SSF), "start_date")[0]
     departments = grouped("Salary Slip", "department", "sum(base_gross_pay)", base)
     widgets = [
-        card(_("Gross Pay"), sum(gross), previous=earlier(p, "Salary Slip", "sum(base_gross_pay)", base, "start_date")),
-        card(_("Net Pay"), sum(net_pay), previous=earlier(p, "Salary Slip", "sum(base_net_pay)", base, "start_date")),
+        card(_("Gross Pay"), sum(gross), previous=earlier(p, "Salary Slip", "sum(base_gross_pay)", base, "start_date"),
+             trend=p.so_far(gross)),
+        card(_("Net Pay"), sum(net_pay), previous=earlier(p, "Salary Slip", "sum(base_net_pay)", base, "start_date"),
+             trend=p.so_far(net_pay)),
         card(_("Taxable Salary"), total("Salary Slip", "sum(taxable_salary)", base)),
-        card(_("Income Tax Deducted"), sum(tax)),
-        card(_("SSF Contributions"), sum(ssf)),
+        card(_("Income Tax Deducted"), sum(tax), trend=p.so_far(tax)),
+        card(_("SSF Contributions"), sum(ssf), trend=p.so_far(ssf)),
     ]
     if readable("Employee"):
         widgets.append(card(_("Active Employees"), count("Employee", [["company", "=", p.company], ["status", "=", "Active"]]), "Int"))
