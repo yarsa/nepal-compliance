@@ -9,6 +9,8 @@ from nepal_compliance import onboarding
 
 MODULE_DIR = Path(frappe.get_app_path("nepal_compliance", "nepal_compliance"))
 
+test_dependencies = ["Company"]
+
 
 def step_files():
     return {
@@ -84,6 +86,7 @@ class TestOnboardingChecks(unittest.TestCase):
 
         settings = frappe.get_single("Biometric Settings")
         settings.enabled = 1
+        settings.api_user = None
         settings.save()
         frappe.get_doc(doctype="Attendance Device", device_id="9904", device_name="Gate", company="_Test Company", ip="10.0.0.4").insert()
 

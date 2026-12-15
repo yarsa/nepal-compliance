@@ -111,8 +111,10 @@ Start with Biometric Settings. **Sync Tool Last Seen** shows when the sync tool 
 | `417: … turned off` | Enable Biometric Attendance |
 | `no enabled Attendance Devices` | Add a device, or enable it |
 | `417: … belongs to the device with serial number …` | Wrong IP on that Attendance Device, or clear its Serial Number after a replacement |
+| `417: … couldn't read the serial number …` | The sync tool tries again on the next sync. If it keeps failing, check the device's connection |
 | `timed out` or `… not connected` | The device can't be reached. Check its power, Ethernet cable and its IP in the site |
 | `Unauthenticated` | Wrong Comm Key on the Attendance Device |
 | Unmapped | Set the employee's Biometric ID |
-| Failed: punch time is in the future | Fix the device clock, then Retry |
-| Failed: Log Type is required | Set **Punch Direction** on the device, or change the shift's check-in rule |
+| Failed: punch time is in the future | Fix the device clock. Those punches keep their wrong time, so delete them instead of retrying. The sync tool picks up new punches by itself |
+| Failed: Log Type is required | Set **Punch Direction** on the device for new punches. Logs that already failed keep their empty Log Type, so set the shift's **Determine Check-in and Check-out** to **Alternating entries as IN and OUT during the same shift**, then Retry |
+| Auto Attendance doesn't run for a shift | An enabled device on that shift has never synced. Fix that device, or disable it |

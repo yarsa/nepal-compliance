@@ -10,11 +10,12 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 
 API = "/api/method/nepal_compliance.biometric_attendance."
 BATCH_SIZE = 500
 DEVICE_TIMEOUT = 10
+CLOCK_TOLERANCE = timedelta(minutes=10)
 IN_STATES, OUT_STATES = {0, 3, 4}, {1, 2, 5}
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 DATE_FORMAT = "%Y-%m-%d"
@@ -114,8 +115,12 @@ def get_devices(site):
     return call(site, "get_sync_tool_devices")
 
 
-def send(site, device_id, punches, serial_number=None):
-    return call(site, "receive_punches", {"device_id": device_id, "punches": punches, "serial_number": serial_number})
+def send(site, device_id, punches, serial_number=None, complete=True):
+    return call(
+        site,
+        "receive_punches",
+        {"device_id": device_id, "punches": punches, "serial_number": serial_number, "complete": complete},
+    )
 
 
 def report_error(site, device_id, message):
@@ -127,16 +132,23 @@ def report_error(site, device_id, message):
 
 def sync_device(site, device, state, state_path):
     device_id = device["device_id"]
+    latest_valid = (datetime.now() + CLOCK_TOLERANCE).strftime(TIME_FORMAT)
     since = parse_start(state.get(device_id) or site.get("import_start_date"))
+    if since.strftime(TIME_FORMAT) > latest_valid:
+        # saved from a device clock that was ahead; start over, the site ignores punches it already has
+        log.warning("%s: saved position %s is in the future, reading from the start date again", device_id, since)
+        since = parse_start(site.get("import_start_date"))
     serial_number, records = read_device(device)
     punches = to_punches(records, since, device.get("punch_direction"))
 
     # an empty batch still tells the site the device is reachable
     for start in range(0, max(len(punches), 1), BATCH_SIZE):
         batch = punches[start : start + BATCH_SIZE]
-        result = send(site, device_id, batch, serial_number)
-        if batch:
-            state[device_id] = batch[-1]["timestamp"]
+        result = send(site, device_id, batch, serial_number, complete=start + BATCH_SIZE >= len(punches))
+        # a punch from a clock that is ahead must not move the position past today's punches
+        valid = [p["timestamp"] for p in batch if p["timestamp"] <= latest_valid]
+        if valid:
+            state[device_id] = valid[-1]
             save_state(state_path, state)
         log.info("%s: sent %d punches, %s", device_id, len(batch), result)
 

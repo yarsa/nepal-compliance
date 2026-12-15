@@ -45,7 +45,7 @@ def _biometric_shifts():
     shifts = frappe.get_all(
         "Attendance Device Shift Type", filters={"parenttype": "Attendance Device"}, pluck="shift_type"
     )
-    return bool(shifts) and bool(frappe.db.exists("Shift Type", {"name": ["in", shifts], "enable_auto_attendance": 1}))
+    return bool(shifts) and not frappe.db.exists("Shift Type", {"name": ["in", shifts], "enable_auto_attendance": 0})
 
 
 def _biometric_api_user():

@@ -9,6 +9,8 @@ from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 from nepal_compliance.biometric_attendance import check_device_sync, delete_old_logs, receive_punches, retry_logs, create_api_user, get_sync_tool_config, get_sync_tool_devices
 
+test_dependencies = ["Company"]
+
 
 def make_device(device_id, **kwargs):
     if frappe.db.exists("Attendance Device", device_id):
@@ -219,7 +221,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertRaisesRegex(frappe.ValidationError, "same email as Administrator", settings.save)
 
     def test_sync_tool_config_always_has_the_secret(self):
-        bot = make_user("bio-existing-bot@example.com", ["HR Manager"])
+        bot = make_user("bio-existing-bot@example.com", ["Biometric Sync Tool"])
         frappe.db.set_value("User", bot, "api_key", "existing-key")
         set_encrypted_password("User", bot, "existing-secret", "api_secret")
         settings = frappe.get_single("Biometric Settings")
@@ -333,7 +335,7 @@ class TestBiometricAttendance(FrappeTestCase):
 
         self.assertRaisesRegex(frappe.ValidationError, "SN-B", receive_punches, self.device, [], serial_number="SN-B")
         receive_punches(self.device, [], serial_number="SN-A")
-        receive_punches(self.device, [])
+        self.assertRaisesRegex(frappe.ValidationError, "couldn't read the serial number", receive_punches, self.device, [])
 
     def test_rename_moves_the_device_id_and_its_logs(self):
         receive_punches(self.device, [punch("_BIO-NOBODY", self.time)])

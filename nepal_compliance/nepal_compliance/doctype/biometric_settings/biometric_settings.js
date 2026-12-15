@@ -22,6 +22,10 @@ frappe.ui.form.on("Biometric Settings", {
     },
 
     create_api_user(frm) {
+        if (frm.is_dirty()) {
+            frappe.msgprint(__("Save the settings first."));
+            return;
+        }
         const dialog = new frappe.ui.Dialog({
             title: __("Create API User"),
             fields: [

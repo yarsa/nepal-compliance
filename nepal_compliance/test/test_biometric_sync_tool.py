@@ -63,7 +63,7 @@ class TestBiometricSyncTool(unittest.TestCase):
     def sync(self, records, serial_number="SN-1", state=None, sent=None, fail_on=None):
         sent = [] if sent is None else sent
 
-        def fake_send(site, device_id, punches, serial_number=None):
+        def fake_send(site, device_id, punches, serial_number=None, complete=True):
             if fail_on is not None and len(sent) == fail_on:
                 raise OSError("site down")
             sent.append((device_id, punches, serial_number))
