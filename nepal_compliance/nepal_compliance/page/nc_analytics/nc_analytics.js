@@ -5,6 +5,8 @@ frappe.pages["nc-analytics"].on_page_load = (wrapper) => {
 
 frappe.pages["nc-analytics"].on_page_show = (wrapper) => wrapper.nc_analytics?.load();
 
+const NC_ANALYTICS_COLORS = ["blue", "cyan", "orange", "green", "purple", "yellow", "pink", "red"];
+
 class NepalComplianceAnalytics {
 	constructor(page) {
 		this.page = page;
@@ -29,7 +31,8 @@ class NepalComplianceAnalytics {
 
 	load() {
 		const request = (this.request = {});
-		this.body.html(`<div class="nc-analytics-empty">${__("Loading...")}</div>`);
+		if (this.body.children(".nc-analytics-section").length) this.body.addClass("nc-analytics--loading");
+		else this.body.html(`<div class="nc-analytics-empty">${__("Loading...")}</div>`);
 		frappe
 			.xcall("nepal_compliance.analytics.get_dashboard", {
 				company: this.company.get_value(),
@@ -44,6 +47,7 @@ class NepalComplianceAnalytics {
 			})
 			.catch(() => {
 				if (request !== this.request) return;
+				this.body.removeClass("nc-analytics--loading");
 				this.body.html(`<div class="nc-analytics-empty">${__("Could not load analytics.")}
 					<button class="btn btn-default btn-xs nc-analytics-retry">${__("Retry")}</button></div>`);
 				this.body.find(".nc-analytics-retry").on("click", () => this.load());
@@ -51,7 +55,7 @@ class NepalComplianceAnalytics {
 	}
 
 	render(sections) {
-		this.body.empty();
+		this.body.removeClass("nc-analytics--loading").empty();
 		if (!sections.length) {
 			this.body.html(`<div class="nc-analytics-empty">${__("Pick a company and fiscal year.")}</div>`);
 			return;
@@ -107,16 +111,32 @@ class NepalComplianceAnalytics {
 
 		const has_data = widget.datasets.some((d) => d.values.some((v) => v));
 		if (!widget.labels.length || !has_data) return this.no_data(target);
+		if (widget.kind === "ranking") return this.add_ranking(target, widget);
 		const mixed = widget.datasets.some((d) => d.chartType);
 		const datasets = mixed ? widget.datasets.map((d) => ({ chartType: widget.kind, ...d })) : widget.datasets;
 		new frappe.Chart(target, {
 			type: mixed ? "axis-mixed" : widget.kind,
-			height: widget.kind === "percentage" ? 160 : 260,
+			height: widget.kind === "percentage" ? 200 : 260,
 			data: { labels: widget.labels, datasets },
+			colors: widget.colors || NC_ANALYTICS_COLORS,
 			axisOptions: { xIsSeries: 1, shortenYAxisNumbers: 1 },
 			barOptions: { spaceRatio: 0.4 },
 			tooltipOptions: { formatTooltipY: (value) => this.format(value, widget.format) },
 		});
+	}
+
+	add_ranking(target, widget) {
+		const values = widget.datasets[0].values;
+		const max = Math.max(...values);
+		const rows = widget.labels.map((label, i) => {
+			const name = frappe.utils.escape_html(label);
+			return `<div class="nc-analytics-rank-row">
+				<div class="nc-analytics-rank-name" title="${name}">${name}</div>
+				<div class="nc-analytics-rank-value">${this.format(values[i], widget.format)}</div>
+				<div class="nc-analytics-rank-bar"><span style="width: ${max > 0 ? Math.max((values[i] / max) * 100, 0) : 0}%"></span></div>
+			</div>`;
+		});
+		$(target).html(`<div class="nc-analytics-rank">${rows.join("")}</div>`);
 	}
 
 	no_data(target) {

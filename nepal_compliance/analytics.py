@@ -42,8 +42,8 @@ def card(label, value, fmt="Currency", indicator=None):
     return {"type": "card", "label": label, "value": flt(value), "format": fmt, "indicator": indicator}
 
 
-def chart(title, kind, labels, datasets, width=6, fmt="Currency"):
-    return {"type": "chart", "title": title, "kind": kind, "labels": labels, "datasets": datasets, "width": width, "format": fmt}
+def chart(title, kind, labels, datasets, width=6, fmt="Currency", colors=None):
+    return {"type": "chart", "title": title, "kind": kind, "labels": labels, "datasets": datasets, "width": width, "format": fmt, "colors": colors}
 
 
 def heatmap(title, points, period, width=12):
@@ -119,10 +119,10 @@ def sales(p):
             card(_("Invoices Without Buyer PAN"), no_pan, "Int", "orange" if no_pan else None),
             chart(_("Sales and Output VAT by Month"), "bar", p.labels,
                   [{"name": _("Net Sales"), "values": net_series}, {"name": _("Output VAT"), "values": vat_series}], 12),
+            chart(_("Top Customers"), "ranking", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
             chart(_("Taxable vs Non-Taxable"), "donut", [_("Taxable"), _("Non-Taxable"), _("Excise")],
                   [{"name": _("Amount"), "values": split}]),
-            chart(_("Top Customers"), "bar", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
-            chart(_("Sales by Country"), "percentage", countries[0], [{"name": _("Net Sales"), "values": countries[1]}]),
+            chart(_("Sales by Country"), "percentage", countries[0], [{"name": _("Net Sales"), "values": countries[1]}], 12),
             heatmap(_("Invoices per Day"), daily("Sales Invoice", sales_only), p),
         ],
     }
@@ -145,8 +145,8 @@ def cbms(p):
             card(_("Not Sent"), pending, "Int", "orange" if pending else None),
             card(_("Success Rate"), synced * 100 / sent if sent else 0, "Percent"),
             chart(_("Sync Status"), "donut", [_("Synced"), _("Failed"), _("Not Sent")],
-                  [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int"),
-            chart(_("Failures by Month"), "bar", p.labels, [{"name": _("Failed"), "values": failures}], fmt="Int"),
+                  [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int", colors=["green", "red", "orange"]),
+            chart(_("Failures by Month"), "bar", p.labels, [{"name": _("Failed"), "values": failures}], fmt="Int", colors=["red"]),
         ],
     }
 
@@ -175,7 +175,7 @@ def purchases(p):
                   [{"name": _("Net Purchases"), "values": net_series}, {"name": _("Input VAT"), "values": vat_series}], 12),
             chart(_("Taxable vs Non-Taxable"), "donut", [_("Taxable"), _("Non-Taxable"), _("Excise")],
                   [{"name": _("Amount"), "values": split}]),
-            chart(_("Top Suppliers"), "bar", suppliers[0], [{"name": _("Net Purchases"), "values": suppliers[1]}]),
+            chart(_("Top Suppliers"), "ranking", suppliers[0], [{"name": _("Net Purchases"), "values": suppliers[1]}]),
         ],
     }
 

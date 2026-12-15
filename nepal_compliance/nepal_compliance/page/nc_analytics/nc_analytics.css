@@ -1,13 +1,21 @@
 .nc-analytics {
 	display: flex;
 	flex-direction: column;
-	gap: var(--padding-xl);
-	padding-bottom: var(--padding-xl);
+	gap: var(--padding-2xl);
+	padding: var(--padding-md) 0 var(--padding-xl);
+	transition: opacity 0.2s;
+}
+
+.nc-analytics--loading {
+	opacity: 0.5;
+	pointer-events: none;
 }
 
 .nc-analytics-title {
-	margin: 0 0 var(--padding-sm);
+	margin: 0 0 var(--padding-md);
 	color: var(--heading-color);
+	font-size: var(--text-lg);
+	font-weight: 600;
 }
 
 .nc-analytics-cards,
@@ -17,7 +25,7 @@
 }
 
 .nc-analytics-cards {
-	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 	margin-bottom: var(--padding-md);
 }
 
@@ -45,17 +53,64 @@
 .nc-analytics-card--orange { border-left-color: var(--orange-500); }
 .nc-analytics-card--red { border-left-color: var(--red-500); }
 
-.nc-analytics-card-label,
-.nc-analytics-panel-title {
+.nc-analytics-card-label {
 	color: var(--text-muted);
 	font-size: var(--text-sm);
+}
+
+.nc-analytics-panel-title {
+	margin-bottom: var(--padding-sm);
+	color: var(--heading-color);
+	font-weight: 500;
 }
 
 .nc-analytics-card-value {
 	margin-top: var(--padding-xs);
 	color: var(--text-color);
-	font-size: var(--text-2xl);
+	font-size: var(--text-xl);
 	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.nc-analytics-rank {
+	display: flex;
+	flex-direction: column;
+	gap: var(--padding-sm);
+	padding-top: var(--padding-xs);
+}
+
+.nc-analytics-rank-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 4px var(--padding-md);
+	font-size: var(--text-sm);
+}
+
+.nc-analytics-rank-name {
+	overflow: hidden;
+	color: var(--text-color);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.nc-analytics-rank-value {
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.nc-analytics-rank-bar {
+	grid-column: 1 / -1;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--control-bg);
+}
+
+.nc-analytics-rank-bar span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--blue-500);
 }
 
 .nc-analytics-empty {
