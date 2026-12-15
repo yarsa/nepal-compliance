@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.core.doctype.user.user import generate_keys
 from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-from frappe.utils import add_days, cint, format_datetime, get_datetime, get_url, now, now_datetime, nowdate, strip_html
+from frappe.utils import add_days, cint, flt, format_datetime, get_datetime, get_url, now, now_datetime, nowdate, strip_html
 from frappe.utils.password import get_decrypted_password
 from frappe.utils.user import get_users_with_role
 
@@ -62,7 +62,11 @@ def get_sync_tool_devices() -> list[dict]:
 
 @frappe.whitelist(methods=["POST"])
 def receive_punches(
-    device_id: str, punches: list | str | None = None, serial_number: str | None = None, complete: bool | int = 1
+    device_id: str,
+    punches: list | str | None = None,
+    serial_number: str | None = None,
+    complete: bool | int = 1,
+    read_age: float | int = 0,
 ) -> dict:
     check_sync_tool_access()
     punches = frappe.parse_json(punches) or []
@@ -101,7 +105,7 @@ def receive_punches(
         result[log.status] = result.get(log.status, 0) + 1
         latest = max(latest, punch_time) if latest else punch_time
 
-    mark_synced(device.name, latest, complete=cint(complete))
+    mark_synced(device.name, latest, complete=cint(complete), read_age=flt(read_age))
     return result
 
 
@@ -208,11 +212,12 @@ def _set_status(log, status, employee=None, employee_checkin=None, error=None):
     log.db_set({"status": status, "employee": employee, "employee_checkin": employee_checkin, "error": error})
 
 
-def mark_synced(device_name, latest_punch=None, complete=True):
+def mark_synced(device_name, latest_punch=None, complete=True, read_age=0):
     values = {"last_error": None}
-    # a read sent in batches counts as a sync only once its last batch arrives
+    # a read sent in batches counts as a sync only once its last batch arrives,
+    # and only up to when the device was read, so later punches aren't skipped
     if complete:
-        values.update(last_sync=now_datetime(), sync_status="Syncing")
+        values.update(last_sync=now_datetime() - timedelta(seconds=max(read_age, 0)), sync_status="Syncing")
     last_punch = frappe.db.get_value("Attendance Device", device_name, "last_punch")
     if latest_punch and (not last_punch or latest_punch > get_datetime(last_punch)):
         values["last_punch"] = latest_punch
