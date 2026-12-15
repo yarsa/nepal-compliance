@@ -1,14 +1,14 @@
 frappe.provide("frappe.widget.widget_factory");
 
 (() => {
-	const ONBOARDING = "Nepal Compliance";
+	const ONBOARDINGS = ["Nepal Compliance", "Biometric Attendance"];
 	const Base = frappe.widget.widget_factory.onboarding;
 	if (!Base) return;
 
 	frappe.widget.widget_factory.onboarding = class NepalComplianceOnboarding extends Base {
 		is_nepal_compliance() {
 			const name = this.onboarding_name || this.label;
-			return [ONBOARDING, __(ONBOARDING)].includes(name);
+			return ONBOARDINGS.some((o) => [o, __(o)].includes(name));
 		}
 
 		async refresh() {
