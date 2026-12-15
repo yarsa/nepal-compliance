@@ -21,6 +21,12 @@ def is_enabled():
     return bool(frappe.db.get_single_value("Biometric Settings", "enabled"))
 
 
+def ensure_sync_role():
+    # no doctype grants this role, so nothing else creates it on a new site
+    if not frappe.db.exists("Role", SYNC_ROLE):
+        frappe.get_doc({"doctype": "Role", "role_name": SYNC_ROLE, "desk_access": 1}).insert(ignore_permissions=True)
+
+
 def can_sync(user=None):
     return SYNC_ROLE in frappe.get_roles(user)
 

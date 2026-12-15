@@ -126,6 +126,7 @@ jinja = {
 # ------------
 after_install = "nepal_compliance.install.install"
 after_migrate = [
+    "nepal_compliance.biometric_attendance.ensure_sync_role",
     "nepal_compliance.form_layout.apply_form_layout",
     "nepal_compliance.onboarding.sync_all",
 ]
