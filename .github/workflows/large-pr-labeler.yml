@@ -4,8 +4,6 @@ on:
   workflow_run:
     workflows: ["PR Size Check"]
     types: [completed]
-  pull_request_target:
-    types: [opened, synchronize, reopened]
 
 permissions:
   issues: write
