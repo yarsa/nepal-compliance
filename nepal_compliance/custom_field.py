@@ -296,6 +296,7 @@ def create_custom_fields(quiet=False):
             {"fieldname": "nepali_date", "label": "Nepali Date", "fieldtype": "Data", "insert_after": "date", "allow_on_submit": 1}
         ],
         "Payroll Entry": [
+            {"fieldname": "nepali_payroll_month", "label": "Payroll Month (BS)", "fieldtype": "Select", "options": "\nBaishakh (बैशाख)\nJestha (जेष्ठ)\nAshadh (आषाढ)\nShrawan (श्रावण)\nBhadra (भाद्र)\nAshwin (आश्विन)\nKartik (कार्तिक)\nMangsir (मंसिर)\nPoush (पौष)\nMagh (माघ)\nFalgun (फाल्गुन)\nChaitra (चैत्र)", "insert_after": "payroll_frequency", "depends_on": "eval:doc.payroll_frequency == 'Monthly'", "description": "Sets Start Date and End Date to the whole Nepali month."},
             {"fieldname": "nepali_start_date", "label": "Start Date BS", "fieldtype": "Data", "insert_after": "start_date", "allow_on_submit": 1},
             {"fieldname": "nepali_end_date", "label": "End Date BS", "fieldtype": "Data", "insert_after": "end_date", "allow_on_submit": 1}
         ],

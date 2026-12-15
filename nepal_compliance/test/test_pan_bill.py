@@ -1,10 +1,10 @@
 import json
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import frappe
 
-from nepal_compliance import default_tax_template, pan_supplier, utils
+from nepal_compliance import pan_supplier, utils
 from nepal_compliance.nepal_compliance.report.purchase_register_ird import (
     purchase_register_ird,
 )
@@ -213,47 +213,6 @@ class TestPanBill(unittest.TestCase):
             get_all.call_args.kwargs["filters"]["title"],
             "VAT Exempt (Sales)",
         )
-
-    @patch("nepal_compliance.default_tax_template.frappe.get_doc")
-    @patch("nepal_compliance.default_tax_template.frappe.db.exists")
-    def test_company_nepal_tax_becomes_purchase_default(self, exists, get_doc):
-        exists.side_effect = [True, None]
-        template = frappe._dict(
-            is_default=0,
-            company="Yarsa Tech Pvt. Ltd.",
-        )
-        template.save = Mock()
-        get_doc.return_value = template
-
-        default_tax_template.set_default_purchase_tax_template()
-
-        self.assertEqual(
-            exists.call_args_list[1].args,
-            (
-                "Purchase Taxes and Charges Template",
-                {
-                    "company": "Yarsa Tech Pvt. Ltd.",
-                    "is_default": 1,
-                    "disabled": 0,
-                },
-            ),
-        )
-        template.save.assert_called_once_with(ignore_permissions=True)
-
-    @patch("nepal_compliance.default_tax_template.frappe.get_doc")
-    @patch("nepal_compliance.default_tax_template.frappe.db.exists")
-    def test_existing_purchase_default_is_preserved(self, exists, get_doc):
-        exists.side_effect = [True, "Existing Purchase Tax - YT"]
-        template = frappe._dict(
-            is_default=0,
-            company="Yarsa Tech Pvt. Ltd.",
-        )
-        template.save = Mock()
-        get_doc.return_value = template
-
-        default_tax_template.set_default_purchase_tax_template()
-
-        template.save.assert_not_called()
 
 
 if __name__ == "__main__":

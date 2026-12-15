@@ -15,7 +15,7 @@ if "frappe" not in sys.modules:
 		sys.modules["frappe.utils"] = MagicMock()
 		sys.modules["frappe.utils.data"] = MagicMock()
 
-from nepal_compliance.nepali_num2words import _nepali_in_words, in_words
+from nepal_compliance.nepali_num2words import _nepali_in_words
 
 
 class TestNepaliInWordsBasic(unittest.TestCase):
@@ -290,116 +290,6 @@ class TestNepaliInWordsNegatives(unittest.TestCase):
 		for num, word in expected.items():
 			with self.subTest(num=num):
 				self.assertEqual(_nepali_in_words(num), word)
-
-
-class TestInWordsWrapper(unittest.TestCase):
-	"""
-	Unit tests for the public in_words function, which overrides Frappe's
-	in_words implementation based on currency, country, and mode.
-	"""
-
-	@patch("nepal_compliance.nepali_num2words.frappe.get_cached_doc")
-	def test_in_words_npr_currency(self, mock_get_cached_doc):
-		"""When currency is NPR, in_words(..., in_million=False) uses Nepali system."""
-		mock_settings = MagicMock()
-		mock_settings.currency = "NPR"
-		mock_settings.country = "India"
-		mock_get_cached_doc.return_value = mock_settings
-
-		result = in_words(100000, in_million=False)
-		self.assertEqual(result, "One Lakh")
-
-	@patch("nepal_compliance.nepali_num2words.frappe.get_cached_doc")
-	def test_in_words_nepal_country(self, mock_get_cached_doc):
-		"""When country is Nepal, in_words(..., in_million=False) uses Nepali system."""
-		mock_settings = MagicMock()
-		mock_settings.currency = "USD"
-		mock_settings.country = "Nepal"
-		mock_get_cached_doc.return_value = mock_settings
-
-		result = in_words(10000000, in_million=False)
-		self.assertEqual(result, "One Crore")
-
-	@patch("nepal_compliance.nepali_num2words.frappe.get_cached_doc")
-	def test_in_words_decimal_float_input(self, mock_get_cached_doc):
-		"""Decimal/float input is safely truncated to int and converted."""
-		mock_settings = MagicMock()
-		mock_settings.currency = "NPR"
-		mock_settings.country = "Nepal"
-		mock_get_cached_doc.return_value = mock_settings
-
-		result = in_words(1234.56, in_million=False)
-		self.assertEqual(result, "One Thousand Two Hundred Thirty Four")
-
-	@patch("nepal_compliance.nepali_num2words.frappe.get_cached_doc")
-	def test_in_words_string_input(self, mock_get_cached_doc):
-		"""Numeric string input is safely cast to integer and converted."""
-		mock_settings = MagicMock()
-		mock_settings.currency = "NPR"
-		mock_settings.country = "Nepal"
-		mock_get_cached_doc.return_value = mock_settings
-
-		result = in_words("500000", in_million=False)
-		self.assertEqual(result, "Five Lakh")
-
-	@patch("nepal_compliance.nepali_num2words.frappe.get_cached_doc")
-	def test_in_words_negative_decimal_input(self, mock_get_cached_doc):
-		"""Negative float/decimal input is converted with 'Minus' prefix."""
-		mock_settings = MagicMock()
-		mock_settings.currency = "NPR"
-		mock_settings.country = "Nepal"
-		mock_get_cached_doc.return_value = mock_settings
-
-		result = in_words(-25000.75, in_million=False)
-		self.assertEqual(result, "Minus Twenty Five Thousand")
-
-	@patch("nepal_compliance.nepali_num2words.frappe.get_cached_doc")
-	def test_in_words_non_nepal_defaults_to_indian_locale(self, mock_get_cached_doc):
-		"""When currency is not NPR and country is not Nepal, falls back to en_IN."""
-		mock_settings = MagicMock()
-		mock_settings.currency = "USD"
-		mock_settings.country = "United States"
-		mock_get_cached_doc.return_value = mock_settings
-
-		result = in_words(100000, in_million=False)
-		self.assertIn("lakh", result.lower())
-
-	@patch("nepal_compliance.nepali_num2words.frappe.log_error")
-	@patch("nepal_compliance.nepali_num2words.frappe.get_cached_doc")
-	def test_in_words_system_settings_exception_handling(self, mock_get_cached_doc, mock_log_error):
-		"""If get_cached_doc fails, error is logged and fallback en_IN is used."""
-		mock_get_cached_doc.side_effect = RuntimeError("Database connection failure")
-
-		result = in_words(5000, in_million=False)
-		mock_log_error.assert_called_once()
-		self.assertIn("five thousand", result.lower())
-
-	@patch("nepal_compliance.nepali_num2words.frappe.local")
-	def test_in_words_in_million_default(self, mock_local):
-		"""When in_million=True (default), uses million format."""
-		mock_local.lang = "en"
-		result = in_words(1000000, in_million=True)
-		self.assertIn("million", result.lower())
-
-	@patch("nepal_compliance.nepali_num2words.frappe.local")
-	@patch("num2words.num2words")
-	def test_in_words_fallback_on_unsupported_locale(self, mock_num2words, mock_local):
-		"""
-		When num2words raises NotImplementedError for a locale,
-		it falls back to 'en'.
-		"""
-		mock_local.lang = "unsupported"
-
-		def side_effect(val, lang="en"):
-			if lang != "en":
-				raise NotImplementedError("Locale not implemented")
-			return "one hundred"
-
-		mock_num2words.side_effect = side_effect
-		result = in_words(100, in_million=True)
-		self.assertEqual(result, "one hundred")
-		mock_num2words.assert_any_call(100, lang="unsupported")
-		mock_num2words.assert_called_with(100, lang="en")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ app_license = "GNU General Public License (v3)"
 source_link = "https://github.com/yarsa/nepal-compliance"
 app_logo_url = "/assets/nepal_compliance/icon/app-icon.svg"
 app_home = "/desk/nepal-compliance"
+required_apps = ["frappe/erpnext", "frappe/hrms"]
 
 
 # Each item in the list will be shown as an app in the apps page
@@ -25,25 +26,25 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 app_include_css = [
-    "/assets/nepal_compliance/css/nepali_calendar.css?v=bs-ad-toggle-1",
-    "/assets/nepal_compliance/css/date.css?v=ird-checks-1"]
+    "/assets/nepal_compliance/css/nepali_calendar.css?v=sheet-2",
+    "/assets/nepal_compliance/css/date.css?v=bs-calendar-2",
+    "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2"]
 
 app_include_js = [
-    "https://unpkg.com/react@18.3.1/umd/react.production.min.js",
-    "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js",
     "/assets/nepal_compliance/js/nepali_date_lib.js",
-    "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=bs-ad-switch-2",
-    "/assets/nepal_compliance/js/nepali_date_override.js?v=bs-ad-toggle-3",
+    "/assets/nepal_compliance/js/nepali_calendar_lib.js?v=sheet-5",
+    "/assets/nepal_compliance/js/nepali_date_override.js?v=popover-1",
     "/assets/nepal_compliance/js/filter_patch.js",
     "/assets/nepal_compliance/js/formatter.js",
-    "/assets/nepal_compliance/js/report_filter.js?v=bs-ad-switch-2",
+    "/assets/nepal_compliance/js/report_filter.js?v=popover-1",
     "/assets/nepal_compliance/js/ird_bs_dates.js?v=bs-ad-switch-1",
     "/assets/nepal_compliance/js/ird_month_picker.js",
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/ird_bridge.js?v=lookup-1",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
-    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-4"]
+    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-5",
+    "/assets/nepal_compliance/js/navbar_nepali_date.js?v=2"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 
@@ -82,7 +83,10 @@ doctype_list_js = {
     "Purchase Invoice": "public/js/bill_scan.js"
 }
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
-# doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
+doctype_calendar_js = {
+    "Attendance": "public/js/bs_calendar_view.js",
+    "Leave Application": "public/js/bs_calendar_view.js",
+}
 
 # Svg Icons
 # ------------------
@@ -114,6 +118,7 @@ jinja = {
     "methods": ["nepal_compliance.nepali_date_utils.nepali_date.format_bs",
                 "nepal_compliance.nepali_date_utils.nepali_date.format_bs_datetime",
                 "nepal_compliance.nepali_date_utils.utils.bs_date",
+                "nepal_compliance.amount_in_words.nepali_money_in_words",
                 "nepal_compliance.print_seal.get_print_seal",
                 "nepal_compliance.invoice_pdf.get_print_count",
                 "nepal_compliance.utils.vat_free_item_keys",
@@ -124,6 +129,7 @@ jinja = {
 # ------------
 after_install = "nepal_compliance.install.install"
 after_migrate = [
+    "nepal_compliance.biometric_attendance.ensure_sync_role",
     "nepal_compliance.form_layout.apply_form_layout",
     "nepal_compliance.onboarding.sync_all",
 ]
@@ -191,6 +197,9 @@ doc_events = {
     "*": {
         "validate": "nepal_compliance.backdated_doctype_restriction.validate_backdate_and_sequence",
         "on_change": "nepal_compliance.onboarding.on_change",
+    },
+    "Employee": {
+        "on_update": "nepal_compliance.biometric_attendance.on_employee_update",
     },
     "Item": {
         "validate": "nepal_compliance.utils.ensure_side_specific_item_tax_mappings",
@@ -272,8 +281,12 @@ doc_events = {
 # ---------------
 scheduler_events = {
     "daily": [
-        "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks"
-    ]
+        "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks",
+        "nepal_compliance.biometric_attendance.delete_old_logs",
+    ],
+    "cron": {
+        "*/15 * * * *": ["nepal_compliance.biometric_attendance.check_device_sync"],
+    },
 }
 
 # Testing
@@ -285,7 +298,8 @@ before_tests = "nepal_compliance.install.before_tests"
 # ------------------------------
 
 override_whitelisted_methods = {
-    "frappe.desk.desktop.update_onboarding_step": "nepal_compliance.onboarding.update_onboarding_step"
+    "frappe.desk.desktop.update_onboarding_step": "nepal_compliance.onboarding.update_onboarding_step",
+    "hrms.payroll.doctype.payroll_entry.payroll_entry.get_end_date": "nepal_compliance.overrides.payroll_dates.get_end_date",
 }
 
 # each overriding function accepts a `data` argument;
@@ -357,3 +371,17 @@ purchase_sales = ["Purchase Invoice", "Sales Invoice"]
 doctype_lists = ["Asset","Asset Capitalization","Asset Repair","Dunning","Invoice Discounting","Journal Entry",
                  "Landed Cost Voucher","Payment Entry","Period Closing Voucher","Process Deferred Accounting","Purchase Invoice",
                  "Purchase Receipt","POS Invoice","Sales Invoice","Stock Entry","Stock Reconciliation"]
+
+# amount in words with lakh, crore, arba and kharba, after ERPNext sets it
+AMOUNT_IN_WORDS_DOCTYPES = (
+    "Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
+    "Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Subcontracting Receipt",
+    "Payment Entry", "Journal Entry", "Salary Slip",
+)
+for _doctype in AMOUNT_IN_WORDS_DOCTYPES:
+    _events = doc_events.setdefault(_doctype, {})
+    for _event in ("validate", "before_update_after_submit"):
+        _existing = _events.get(_event) or []
+        _events[_event] = ([_existing] if isinstance(_existing, str) else list(_existing)) + [
+            "nepal_compliance.amount_in_words.set_amount_in_words"
+        ]

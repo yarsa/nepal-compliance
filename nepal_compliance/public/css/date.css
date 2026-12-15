@@ -209,4 +209,22 @@
     z-index: 1021;
 }
 
+.fc .nc-cal-secondary {
+    margin-inline-start: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
 
+.fc .nc-cal-day {
+    display: flex;
+    align-items: center;
+    margin-left: 10px;
+}
+
+.fc .nc-cal-day .fc-day {
+    margin-left: 0;
+}
+
+.fc .nc-cal-day .fc-day-number {
+    float: none !important;
+}

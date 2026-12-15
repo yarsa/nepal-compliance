@@ -67,7 +67,7 @@ The HR and payroll module from Frappe HR is expected to fully comply with the La
 - [x] CIT, Insurance & other optional contributions calculation
 - [x] Compliance for Employee's Provident Fund (EPF)
 - [x] Compliance for Social Security Fund (SSF)
-- [ ] Compatible with Biometric attendance systems
+- [x] Compatible with Biometric attendance systems ([setup](/docs/biometric-attendance.md))
 
 ## Contributing
 Nepal Compliance is an open source project that everyone is welcome to contribute to.

@@ -15,7 +15,7 @@ jobs:
 
     steps:
       - name: Calculate PR size
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
             const files = await github.paginate(github.rest.pulls.listFiles, {
@@ -24,19 +24,31 @@ jobs:
               pull_number: context.payload.pull_request.number,
               per_page: 100,
             });
-            const totalChanges = files.reduce((sum, file) => {
-              return sum + file.additions + file.deletions;
-            }, 0);
+            // Generated or bulky files that don't need line-by-line review.
+            const ignored = [
+              /\/doctype\/.+\.json$/,
+              /\/(onboarding_step|module_onboarding|workspace)\//,
+              /(^|\/)test_[^/]+\.py$/,
+              /^docs\//,
+              /\.md$/,
+              /(^|\/)nepali_date_lib\.js$/,
+              /(^|\/)(package-lock\.json|yarn\.lock|poetry\.lock|uv\.lock)$/,
+            ];
+            const totalChanges = files
+              .filter((file) => !ignored.some((pattern) => pattern.test(file.filename)))
+              .reduce((sum, file) => sum + file.additions + file.deletions, 0);
 
-            const isLarge = totalChanges > 300;
+            // Release PRs into staging and master only bundle reviewed work.
+            const base = context.payload.pull_request.base.ref;
+            const isLarge = !['staging', 'master'].includes(base) && totalChanges > 800;
             const prNumber = context.payload.pull_request.number;
 
             const fs = require('fs');
             fs.writeFileSync('pr-size.json', JSON.stringify({ prNumber, isLarge }));
-            console.log(`PR #${prNumber}: ${totalChanges} lines changed, isLarge=${isLarge}`);
+            console.log(`PR #${prNumber} into ${base}: ${totalChanges} lines of code changed, isLarge=${isLarge}`);
 
       - name: Upload size result
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pr-size
           path: pr-size.json

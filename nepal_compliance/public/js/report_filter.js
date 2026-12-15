@@ -56,62 +56,20 @@ const DatePickerConfig = {
     },
 
     setupCalendarPopover($input) {
-        $input.on("focus", () => {
-            if ($input.data("nepali-popover")) return;
+        NepaliCalendarLib.bind($input[0], () => {
+            let initialBS = $input.val() || (NepaliFunctions?.getToday?.() ?? "");
+            if (typeof initialBS === "string") initialBS = initialBS.replace(/\./g, "-");
 
-            const rect = $input[0].getBoundingClientRect();
-            const pop = document.createElement("div");
-
-            Object.assign(pop.style, {
-                position: "absolute",
-                top: rect.bottom + window.scrollY + "px",
-                left: rect.left + window.scrollX + "px",
-                zIndex: 999999,
-                background: "white",
-                border: "1px solid #ddd",
-                borderRadius: "6px",
-                boxShadow: "0 2px 10px rgba(0,0,0,0.2)",
-            });
-
-            document.body.appendChild(pop);
-            $input.data("nepali-popover", pop);
-
-            const close = () => {
-                NepaliCalendarLib.unmount?.(pop);
-                pop.remove();
-                $input.removeData("nepali-popover");
-                document.removeEventListener("mousedown", handleOutside);
-            };
-
-            const handleOutside = (e) => {
-                if (!pop.contains(e.target) && e.target !== $input[0]) close();
-            };
-            document.addEventListener("mousedown", handleOutside);
-
-            const currentValue = $input.val();
-            let initialBS = currentValue || (NepaliFunctions?.getToday?.() ?? '');
-            if (initialBS && typeof initialBS === "string") {
-                initialBS = initialBS.replace(/\./g, "-");
-            }
-            if (typeof NepaliCalendarLib?.render !== "function") {
-                console.warn("NepaliCalendarLib.render is not available");
-                close();
-                return;
-            }
-
-            NepaliCalendarLib.render(pop, {
+            const popover = NepaliCalendarLib.open($input[0], {
                 selectedDateBS: initialBS,
                 onSelect: (dateObj) => {
                     const bs = dateObj.format({ format: "YYYY-MM-DD", calendar: "BS" });
                     const ad = NepaliCalendarLib.toADString(dateObj);
-
-                    // $input.val(bs).trigger("change");
                     const bsDisplay = NepaliFunctions?.AD2BS?.(ad) || bs;
                     $input.data("ad-value", ad);
                     $input.attr("data-ird-ad-value", ad);
                     $input.val(bsDisplay).trigger("change");
-
-                    close();
+                    popover.close();
                 }
             });
         });
