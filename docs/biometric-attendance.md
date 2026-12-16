@@ -51,13 +51,13 @@ In **Biometric Settings** (workspace → Settings), tick **Enable Biometric Atte
 Create an **Attendance Device** for each device:
 
 - **Device ID**: the number set on the device under PC Connection, e.g. `1`. Must be unique. Use **Rename** to change it later.
-- **IP**, **Port** (default 4370) and **Comm Key** (empty if 0). The IP must be the device's private address on the office network, e.g. `192.168.1.201`. The sync tool reads these from the site on every run, so a new IP needs no change on the sync tool's computer.
+- **IP**, **Port** (default 4370) and **Comm Key** (empty if 0). The IP must be the device's private IPv4 address on the office network, e.g. `192.168.1.201`. The sync tool reads these from the site on every run, so a new IP needs no change on the sync tool's computer, unless it is outside `allowed_networks`; then add its network there too.
 - **Punch Direction**: **Auto** uses the IN or OUT key staff press; **IN** or **OUT** marks every punch on that device, e.g. separate entry and exit devices; empty pairs check-ins by time.
 - **Company** and the **Shift Types** whose staff punch on it.
 - **Alert After**: HR Managers are alerted when it hasn't synced for this long. Default 60 minutes.
 - **Latitude and Longitude**: only if **Allow Geolocation Tracking** is on in HR Settings.
 
-**Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device; the next sync then reads the new device from `import_start_date` again.
+**Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device; the next sync then reads the new device from `import_start_date` again. Its shifts wait for that read before Auto Attendance runs.
 
 <img src="images/attendance-device.png" alt="Attendance Device form" width="800">
 
@@ -96,9 +96,9 @@ cd /opt/biometric_sync_tool && sudo -u biometric-sync python3 -m venv env && sud
 
 Save **Sync Tool Config** as `/opt/biometric_sync_tool/local_config.ini` and keep it private. It holds the site URL, API Key and API Secret, `pull_frequency` (minutes) and `import_start_date` (the first sync sends punch logs from this date on); the devices come from the site. The URL must start with `https://`, so the keys aren't sent in plain text.
 
-The sync tool only connects to devices in `allowed_networks`, which defaults to the private ranges. Set it to the office subnet, e.g. `allowed_networks = 192.168.1.0/24`, so a device record can't point it anywhere else.
+The sync tool only connects to devices in `allowed_networks`, which defaults to the private IPv4 ranges. Set it to the office subnet, e.g. `allowed_networks = 192.168.1.0/24`, so a device record can't point it anywhere else.
 
-The sync tool remembers each device's position in `sync_state.json`, but reads from the site's latest punch for that device when that is earlier. After restoring the site from a backup, the next sync sends the missing punches again, as long as the devices still hold them.
+The sync tool remembers each device's position in `sync_state.json`, but reads from the site's latest punch for that device when that is earlier. After restoring the site from a backup, the next sync sends the missing punches again, as long as the devices still hold them. Punches dated in the future don't count as the site's latest punch. To check, open **Punch Logs** for each device and look for punches from the time of the backup up to the restore.
 
 ```bash
 sudo chown biometric-sync /opt/biometric_sync_tool/local_config.ini && sudo chmod 600 /opt/biometric_sync_tool/local_config.ini

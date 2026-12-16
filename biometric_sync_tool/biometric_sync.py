@@ -24,7 +24,7 @@ IN_STATES, OUT_STATES = {0, 3, 4}, {1, 2, 5}
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 DATE_FORMAT = "%Y-%m-%d"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-PRIVATE_NETWORKS = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7"
+PRIVATE_NETWORKS = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"
 
 log = logging.getLogger("biometric_sync")
 

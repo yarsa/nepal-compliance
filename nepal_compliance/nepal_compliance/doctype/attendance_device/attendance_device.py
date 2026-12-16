@@ -27,6 +27,8 @@ class AttendanceDevice(Document):
         if not self.is_new() and self.has_value_changed("serial_number") and not self.serial_number:
             # a replacement device may hold older punches, so the sync tool reads it from the start date again
             self.last_punch = None
+            # pauses the device's shifts until the replacement is read, so nobody is marked Absent early
+            self.last_sync = None
 
     def on_update(self):
         if not is_enabled():
@@ -57,6 +59,7 @@ def is_office_address(ip):
         address = ipaddress.ip_address(ip)
     except ValueError:
         return False
-    return address.is_private and not (
+    # pyzk only connects over IPv4
+    return address.version == 4 and address.is_private and not (
         address.is_loopback or address.is_link_local or address.is_unspecified or address.is_multicast or address.is_reserved
     )
