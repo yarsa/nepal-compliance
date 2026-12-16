@@ -1,0 +1,14 @@
+[Unit]
+Description=Biometric attendance sync tool
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=biometric-sync
+WorkingDirectory=/opt/biometric_sync_tool
+ExecStart=/opt/biometric_sync_tool/env/bin/python biometric_sync.py --config local_config.ini
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

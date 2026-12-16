@@ -1,3 +1,7 @@
 [type.json]
 extend-glob = ["*.json"]
 check-file = false
+
+[default.extend-identifiers]
+# pyzk's own parameter name
+ommit_ping = "ommit_ping"

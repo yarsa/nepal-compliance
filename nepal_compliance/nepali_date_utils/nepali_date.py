@@ -100,10 +100,7 @@ def load_calendar() -> None:
                         _throw(f"Invalid day count in year {year}: {months}")
 
                     total = sum(months)
-                    if year == 2096:
-                        if total != 364:
-                            _throw(f"BS year 2096 has {total} days (expected 364): {months}")
-                    elif total not in (365, 366):
+                    if total not in (365, 366):
                         _throw(f"BS year {year} has {total} days (must be 365 or 366): {months}")
 
                     parsed[year] = months

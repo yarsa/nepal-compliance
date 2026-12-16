@@ -1,0 +1,10 @@
+.nc-nepali-date {
+	margin-left: var(--padding-md);
+	white-space: nowrap;
+	font-size: var(--text-sm);
+	color: var(--text-color);
+}
+
+.nc-nepali-date[hidden] {
+	display: none !important;
+}

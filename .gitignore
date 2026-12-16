@@ -163,3 +163,7 @@ cython_debug/
 .idea/
 # Local asset symlink (absolute path; do not track)
 nepal_compliance/public/node_modules
+
+# biometric sync tool config holds API secrets
+biometric_sync_tool/local_config.ini
+biometric_sync_tool/sync_state.json*

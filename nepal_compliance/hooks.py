@@ -27,7 +27,8 @@ add_to_apps_screen = [
 # include js, css files in header of desk.html
 app_include_css = [
     "/assets/nepal_compliance/css/nepali_calendar.css?v=sheet-2",
-    "/assets/nepal_compliance/css/date.css?v=bs-calendar-2"]
+    "/assets/nepal_compliance/css/date.css?v=bs-calendar-2",
+    "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2"]
 
 app_include_js = [
     "/assets/nepal_compliance/js/nepali_date_lib.js",
@@ -41,7 +42,8 @@ app_include_js = [
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
-    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-4"]
+    "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-5",
+    "/assets/nepal_compliance/js/navbar_nepali_date.js?v=2"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 
@@ -124,6 +126,7 @@ jinja = {
 # ------------
 after_install = "nepal_compliance.install.install"
 after_migrate = [
+    "nepal_compliance.biometric_attendance.ensure_sync_role",
     "nepal_compliance.form_layout.apply_form_layout",
     "nepal_compliance.onboarding.sync_all",
 ]
@@ -191,6 +194,9 @@ doc_events = {
     "*": {
         "validate": "nepal_compliance.backdated_doctype_restriction.validate_backdate_and_sequence",
         "on_change": "nepal_compliance.onboarding.on_change",
+    },
+    "Employee": {
+        "on_update": "nepal_compliance.biometric_attendance.on_employee_update",
     },
     "Item": {
         "validate": "nepal_compliance.utils.ensure_side_specific_item_tax_mappings",
@@ -272,8 +278,13 @@ doc_events = {
 # ---------------
 scheduler_events = {
     "daily": [
-        "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks"
-    ]
+        "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks",
+        "nepal_compliance.biometric_attendance.delete_old_logs",
+    ],
+    "hourly": ["nepal_compliance.biometric_attendance.retry_mapped_logs"],
+    "cron": {
+        "*/15 * * * *": ["nepal_compliance.biometric_attendance.check_device_sync"],
+    },
 }
 
 # Testing
