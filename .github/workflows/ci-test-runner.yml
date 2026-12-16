@@ -238,6 +238,23 @@ jobs:
         working-directory: frappe-bench
         run: |
           bench get-app --skip-assets --soft-link "${GITHUB_WORKSPACE}/src/nepal_compliance"
+          # Frappe 16 checks each Vue Component field's island in assets.json, which
+          # --skip-assets never writes. List the islands the installed apps use.
+          if [ ! -f sites/assets/assets.json ]; then
+            mkdir -p sites/assets
+            env/bin/python - <<'PY'
+          import json, pathlib
+          islands = {}
+          for path in pathlib.Path("apps").glob("*/*/*/doctype/*/*.json"):
+              doc = json.loads(path.read_text())
+              for field in doc.get("fields", []) if isinstance(doc, dict) else []:
+                  name = field.get("options") if field.get("fieldtype") == "Vue Component" else None
+                  if name:
+                      islands[f"{name}.island.js"] = f"/assets/{name.split('.')[0]}/dist/island/{name}.island.js"
+          pathlib.Path("sites/assets/assets.json").write_text(json.dumps(islands))
+          print("Island stubs:", sorted(islands))
+          PY
+          fi
           bench --site test_site install-app nepal_compliance
           bench --site test_site set-config allow_tests true
 
