@@ -59,6 +59,7 @@ def is_office_address(ip):
         address = ipaddress.ip_address(ip)
     except ValueError:
         return False
-    return address.is_private and not (
+    # pyzk only connects over IPv4
+    return address.version == 4 and address.is_private and not (
         address.is_loopback or address.is_link_local or address.is_unspecified or address.is_multicast or address.is_reserved
     )
