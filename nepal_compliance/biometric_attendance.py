@@ -14,6 +14,7 @@ CLOCK_TOLERANCE = timedelta(minutes=10)
 RETRY_STATUSES = ("Unmapped", "Failed")
 SYNC_ROLE = "Biometric Sync Tool"
 DEFAULT_RETENTION_DAYS = 90
+DEFAULT_STALE_MINUTES = 60
 CLEARED_STATUSES = ("Processed", "Duplicate")
 
 
@@ -69,6 +70,7 @@ def receive_punches(
     read_age: float | int = 0,
 ) -> dict:
     check_sync_tool_access()
+    received_at = now_datetime()
     punches = frappe.parse_json(punches) or []
     if len(punches) > MAX_PUNCHES:
         frappe.throw(_("Send at most {0} punches per request.").format(MAX_PUNCHES))
@@ -105,7 +107,7 @@ def receive_punches(
         result[log.status] = result.get(log.status, 0) + 1
         latest = max(latest, punch_time) if latest else punch_time
 
-    mark_synced(device.name, latest, complete=cint(complete), read_age=flt(read_age))
+    mark_synced(device.name, latest, complete=cint(complete), read_age=flt(read_age), received_at=received_at)
     return result
 
 
@@ -160,7 +162,7 @@ def process_log(log):
         return
 
     employee = frappe.db.get_value(
-        "Employee", {"attendance_device_id": log.device_user_id}, ["name", "company"], as_dict=True
+        "Employee", {"attendance_device_id": log.device_user_id}, ["name", "company"], as_dict=True, for_update=True
     )
     if not employee:
         _set_status(log, "Unmapped")
@@ -212,12 +214,13 @@ def _set_status(log, status, employee=None, employee_checkin=None, error=None):
     log.db_set({"status": status, "employee": employee, "employee_checkin": employee_checkin, "error": error})
 
 
-def mark_synced(device_name, latest_punch=None, complete=True, read_age=0):
+def mark_synced(device_name, latest_punch=None, complete=True, read_age=0, received_at=None):
     values = {"last_error": None}
     # a read sent in batches counts as a sync only once its last batch arrives,
     # and only up to when the device was read, so later punches aren't skipped
     if complete:
-        values.update(last_sync=now_datetime() - timedelta(seconds=max(read_age, 0)), sync_status="Syncing")
+        read_at = (received_at or now_datetime()) - timedelta(seconds=max(read_age, 0))
+        values.update(last_sync=read_at, sync_status="Syncing")
     last_punch = frappe.db.get_value("Attendance Device", device_name, "last_punch")
     if latest_punch and (not last_punch or latest_punch > get_datetime(last_punch)):
         values["last_punch"] = latest_punch
@@ -232,7 +235,13 @@ def update_shift_checkpoints(device_name):
         filters={"parenttype": "Attendance Device", "parent": device_name},
         pluck="shift_type",
     )
+    update_checkpoints(shift_types)
+
+
+def update_checkpoints(shift_types):
     for shift_type in set(shift_types):
+        if not frappe.db.exists("Shift Type", shift_type):
+            continue
         devices = frappe.get_all(
             "Attendance Device Shift Type",
             filters={"parenttype": "Attendance Device", "shift_type": shift_type},
@@ -240,10 +249,23 @@ def update_shift_checkpoints(device_name):
         )
         synced = frappe.get_all(
             "Attendance Device", filters={"name": ["in", devices], "enabled": 1}, pluck="last_sync"
-        )
+        ) if devices else []
+        if not synced:
+            continue
         # auto attendance only processes check-ins before this, so wait for the slowest device;
         # a device that never synced pauses it, or its punches would be marked Absent
-        checkpoint = min(synced) if synced and all(synced) else None
+        checkpoint = min(synced) if all(synced) else None
+        if checkpoint:
+            # an employee's failed punch holds it too, so a retry isn't blocked by an Absent already marked
+            first_failed = frappe.get_all(
+                "Attendance Device Log",
+                filters={"device": ["in", devices], "status": "Failed", "employee": ["is", "set"]},
+                order_by="punch_time asc",
+                limit=1,
+                pluck="punch_time",
+            )
+            if first_failed:
+                checkpoint = min(checkpoint, get_datetime(first_failed[0]))
         frappe.db.set_value("Shift Type", shift_type, "last_sync_of_checkin", checkpoint, update_modified=False)
 
 
@@ -288,13 +310,16 @@ def check_device_sync():
     now = now_datetime()
     devices = frappe.get_all(
         "Attendance Device",
-        filters={"enabled": 1, "sync_status": "Syncing", "alert_after": [">", 0]},
+        filters={"enabled": 1, "sync_status": "Syncing"},
         fields=["name", "device_name", "last_sync", "alert_after", "last_error"],
     )
     for device in devices:
-        if get_datetime(device.last_sync) > now - timedelta(minutes=device.alert_after):
+        stale_after = cint(device.alert_after) if cint(device.alert_after) > 0 else DEFAULT_STALE_MINUTES
+        if get_datetime(device.last_sync) > now - timedelta(minutes=stale_after):
             continue
         frappe.db.set_value("Attendance Device", device.name, "sync_status", "Not Syncing", update_modified=False)
+        if cint(device.alert_after) <= 0:
+            continue
         users = [
             user
             for user in get_users_with_role("HR Manager")

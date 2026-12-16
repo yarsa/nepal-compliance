@@ -168,7 +168,7 @@
    "fieldtype": "Int",
    "label": "Alert After (Minutes)",
    "non_negative": 1,
-   "description": "Notify HR Managers when this device has not synced for this long. 0 turns the alert off."
+   "description": "Notify HR Managers when this device has not synced for this long. 0 turns the alert off, and the device shows Not Syncing after 60 minutes."
   },
   {
    "fieldname": "column_break_rules",
@@ -201,7 +201,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 16:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Attendance Device",

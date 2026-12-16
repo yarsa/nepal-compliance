@@ -16,7 +16,8 @@ class NepalComplianceAnalytics {
 	constructor(page) {
 		this.page = page;
 		this.body = $('<div class="nc-analytics"></div>').appendTo(page.main);
-		new MutationObserver(() => this.sections && this.render(this.sections)).observe(document.documentElement, {
+		this.charts = [];
+		new MutationObserver(() => this.sections && !this.body.attr("aria-busy") && this.render(this.sections)).observe(document.documentElement, {
 			attributes: true,
 			attributeFilter: ["data-theme"],
 		});
@@ -58,6 +59,7 @@ class NepalComplianceAnalytics {
 			})
 			.catch(() => {
 				if (request !== this.request) return;
+				this.clear();
 				this.body.removeClass("nc-analytics--loading").removeAttr("aria-busy");
 				this.body.html(`<div class="nc-analytics-empty">${__("Could not load analytics.")}
 					<button class="btn btn-default btn-xs nc-analytics-retry">${__("Retry")}</button></div>`);
@@ -69,6 +71,7 @@ class NepalComplianceAnalytics {
 		const strip = this.body.find(".nc-analytics-tabs").scrollLeft();
 		// hold the height so a refresh doesn't scroll the page back to the top
 		this.body.css("min-height", this.body.outerHeight());
+		this.clear();
 		this.body.removeClass("nc-analytics--loading").removeAttr("aria-busy").empty();
 		if (!sections.length) {
 			this.body.css("min-height", "").html(`<div class="nc-analytics-empty">${__("Pick a company and fiscal year.")}</div>`);
@@ -97,6 +100,17 @@ class NepalComplianceAnalytics {
 		this.body.css("min-height", "");
 	}
 
+	clear() {
+		clearTimeout(this.panel_timer);
+		this.destroy_charts();
+		this.sections = null;
+	}
+
+	destroy_charts() {
+		this.charts.forEach((chart) => chart.destroy());
+		this.charts = [];
+	}
+
 	select(title, focus) {
 		this.active = title;
 		const $tab = this.body
@@ -115,6 +129,7 @@ class NepalComplianceAnalytics {
 
 	show_panel() {
 		const section = this.sections.find((s) => s.title === this.active);
+		this.destroy_charts();
 		this.body.children(".nc-analytics-section").remove();
 		const $section = $(`<section class="nc-analytics-section" role="tabpanel" tabindex="0">
 			<div class="nc-analytics-cards"></div>
@@ -205,7 +220,7 @@ class NepalComplianceAnalytics {
 				points[frappe.datetime.str_to_obj(day).getTime() / 1000] = count;
 			}
 			if (!Object.keys(points).length) return this.no_data(target);
-			return new frappe.Chart(target, {
+			return this.charts.push(new frappe.Chart(target, {
 				type: "heatmap",
 				height: 160,
 				data: { dataPoints: points, start: frappe.datetime.str_to_obj(widget.start), end: frappe.datetime.str_to_obj(widget.end) },
@@ -213,7 +228,7 @@ class NepalComplianceAnalytics {
 				colors: ["--control-bg", "--blue-200", "--blue-400", "--blue-600", "--blue-800"].map((name) =>
 					getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 				),
-			});
+			}));
 		}
 
 		const has_data = widget.datasets.some((d) => d.values.some((v) => v));
@@ -226,7 +241,7 @@ class NepalComplianceAnalytics {
 		const lowest = Math.min(...widget.datasets.flatMap((d) => d.values));
 		const data = { labels, datasets };
 		if (widget.below_zero && lowest < 0) data.yRegions = [{ label: widget.below_zero, start: lowest, end: 0 }];
-		new frappe.Chart(target, {
+		this.charts.push(new frappe.Chart(target, {
 			type: mixed ? "axis-mixed" : widget.kind,
 			height: widget.kind === "percentage" ? 200 : 260,
 			data,
@@ -242,7 +257,7 @@ class NepalComplianceAnalytics {
 				formatTooltipX: (label) => full[label] ?? label,
 				formatTooltipY: (value) => this.format(value, widget.format),
 			},
-		});
+		}));
 	}
 
 	axis_labels(labels, width) {

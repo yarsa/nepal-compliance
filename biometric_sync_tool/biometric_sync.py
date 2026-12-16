@@ -7,18 +7,22 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
 
 API = "/api/method/nepal_compliance.biometric_attendance."
 BATCH_SIZE = 500
 DEVICE_TIMEOUT = 10
+READ_DEADLINE = 120
 CLOCK_TOLERANCE = timedelta(minutes=10)
 IN_STATES, OUT_STATES = {0, 3, 4}, {1, 2, 5}
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 DATE_FORMAT = "%Y-%m-%d"
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 log = logging.getLogger("biometric_sync")
 
@@ -47,7 +51,22 @@ def save_state(path, state):
     os.replace(tmp, path)
 
 
-def read_device(device):
+class EOFGuard:
+    # pyzk 0.9 loops forever when a device closes the connection mid-reply
+    def __init__(self, sock):
+        self._sock = sock
+
+    def recv(self, *args):
+        data = self._sock.recv(*args)
+        if not data:
+            raise ConnectionError("the device closed the connection")
+        return data
+
+    def __getattr__(self, name):
+        return getattr(self._sock, name)
+
+
+def read_device(device, deadline=READ_DEADLINE):
     from zk import ZK
 
     conn = ZK(
@@ -57,12 +76,32 @@ def read_device(device):
         password=int(device.get("comm_key") or 0),
         ommit_ping=True,
     ).connect()
-    try:
+    sock = getattr(conn, "_ZK__sock", None)
+    if sock is not None and getattr(conn, "tcp", False):
+        sock = conn._ZK__sock = EOFGuard(sock)
+    result = {}
+
+    def read():
         try:
-            serial_number = conn.get_serialnumber()
-        except Exception:
-            serial_number = None
-        return serial_number, conn.get_attendance() or []
+            try:
+                serial_number = conn.get_serialnumber()
+            except Exception:
+                serial_number = None
+            result["value"] = serial_number, conn.get_attendance() or []
+        except Exception as e:
+            result["error"] = e
+
+    worker = threading.Thread(target=read, daemon=True)
+    worker.start()
+    worker.join(deadline)
+    if worker.is_alive():
+        if sock is not None:
+            sock.close()
+        raise TimeoutError(f"the device didn't send its punches within {deadline} seconds")
+    try:
+        if "error" in result:
+            raise result["error"]
+        return result["value"]
     finally:
         conn.disconnect()
 
@@ -83,7 +122,6 @@ def parse_start(value):
 def to_punches(records, since, punch_direction=None):
     punches = []
     for record in records:
-        # the boundary second is sent again in case a punch landed after the last read; the site ignores repeats
         if record.timestamp < since:
             continue
         punches.append(
@@ -96,7 +134,23 @@ def to_punches(records, since, punch_direction=None):
     return sorted(punches, key=lambda p: p["timestamp"])
 
 
+def is_secure(url):
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" or (parts.scheme == "http" and (host in LOCAL_HOSTS or host.endswith(".localhost")))
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.URLError(f"the site redirected to {newurl}; set url to the site's https:// address")
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def call(site, method, payload=None):
+    if not is_secure(site["url"]):
+        raise ValueError(f"url must start with https:// so the API Key and API Secret aren't sent in plain text: {site['url']}")
     request = urllib.request.Request(
         site["url"].rstrip("/") + API + method,
         data=json.dumps(payload).encode() if payload is not None else None,
@@ -107,7 +161,7 @@ def call(site, method, payload=None):
             "Authorization": f"token {site['api_key']}:{site['api_secret']}",
         },
     )
-    with urllib.request.urlopen(request, timeout=int(site.get("timeout", 60))) as response:
+    with OPENER.open(request, timeout=int(site.get("timeout", 60))) as response:
         return json.load(response).get("message")
 
 
@@ -144,8 +198,11 @@ def sync_device(site, device, state, state_path):
         # saved from a device clock that was ahead; start over, the site ignores punches it already has
         log.warning("%s: saved position %s is in the future, reading from the start date again", device_id, since)
         since = parse_start(site.get("import_start_date"))
+    elif state.get(device_id):
+        # a clock corrected back within the tolerance puts new punches before the saved position; the site ignores repeats
+        since -= CLOCK_TOLERANCE
     read_started = time.monotonic()
-    serial_number, records = read_device(device)
+    serial_number, records = read_device(device, int(site.get("read_timeout", READ_DEADLINE)))
     punches = to_punches(records, since, device.get("punch_direction"))
 
     # an empty batch still tells the site the device is reachable
