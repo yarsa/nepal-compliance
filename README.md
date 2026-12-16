@@ -28,6 +28,17 @@ This project is an app developed on top of <a href="https://github.com/frappe/fr
 ## Key Features
 This app aims to customize the HR, Payroll and Accounting modules to make your installation of ERPNext compliant with the existing laws of Nepal. We plan to slowly roll out the compliance framework. This list may or may not sync with this repository's projects.
 
+<table>
+  <tr>
+    <td><img src="docs/images/workspace.png" alt="Nepal Compliance workspace with sales, VAT and CBMS cards"></td>
+    <td><img src="docs/images/onboarding.png" alt="Guided Nepal Compliance setup"></td>
+  </tr>
+  <tr>
+    <td align="center">Workspace with sales, VAT and CBMS at a glance</td>
+    <td align="center">Guided Onboarding</td>
+  </tr>
+</table>
+
 ## Installation
 * [Manual Install](/docs/manual-install.md)
 * [Install with Docker](/docs/docker-install.md)
@@ -101,7 +112,7 @@ The HR and payroll module from Frappe HR is expected to fully comply with the La
 <table>
   <tr>
     <td><img src="docs/images/salary-slip.png" alt="Salary slip with SSF and income tax"></td>
-    <td><img src="docs/images/biometric-settings.png" alt="Biometric device health"></td>
+    <td><img src="docs/images/biometric-settings.png" alt="Biometric Settings"></td>
   </tr>
   <tr>
     <td align="center">Salary slip with SSF and income tax</td>
