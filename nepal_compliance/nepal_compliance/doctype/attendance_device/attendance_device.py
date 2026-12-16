@@ -27,6 +27,8 @@ class AttendanceDevice(Document):
         if not self.is_new() and self.has_value_changed("serial_number") and not self.serial_number:
             # a replacement device may hold older punches, so the sync tool reads it from the start date again
             self.last_punch = None
+            # pauses the device's shifts until the replacement is read, so nobody is marked Absent early
+            self.last_sync = None
 
     def on_update(self):
         if not is_enabled():

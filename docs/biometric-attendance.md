@@ -57,7 +57,7 @@ Create an **Attendance Device** for each device:
 - **Alert After**: HR Managers are alerted when it hasn't synced for this long. Default 60 minutes.
 - **Latitude and Longitude**: only if **Allow Geolocation Tracking** is on in HR Settings.
 
-**Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device; the next sync then reads the new device from `import_start_date` again.
+**Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device; the next sync then reads the new device from `import_start_date` again. Its shifts wait for that read before Auto Attendance runs.
 
 <img src="images/attendance-device.png" alt="Attendance Device form" width="800">
 
@@ -98,7 +98,7 @@ Save **Sync Tool Config** as `/opt/biometric_sync_tool/local_config.ini` and kee
 
 The sync tool only connects to devices in `allowed_networks`, which defaults to the private ranges. Set it to the office subnet, e.g. `allowed_networks = 192.168.1.0/24`, so a device record can't point it anywhere else.
 
-The sync tool remembers each device's position in `sync_state.json`, but reads from the site's latest punch for that device when that is earlier. After restoring the site from a backup, the next sync sends the missing punches again, as long as the devices still hold them.
+The sync tool remembers each device's position in `sync_state.json`, but reads from the site's latest punch for that device when that is earlier. After restoring the site from a backup, the next sync sends the missing punches again, as long as the devices still hold them. Punches dated in the future don't count as the site's latest punch. To check, open **Punch Logs** for each device and look for punches from the time of the backup up to the restore.
 
 ```bash
 sudo chown biometric-sync /opt/biometric_sync_tool/local_config.ini && sudo chmod 600 /opt/biometric_sync_tool/local_config.ini

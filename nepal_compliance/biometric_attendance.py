@@ -59,10 +59,29 @@ def get_sync_tool_devices() -> list[dict]:
             "comm_key": cint(get_decrypted_password("Attendance Device", d.name, "comm_key", raise_exception=False)),
             "punch_direction": d.punch_direction or None,
             # the sync tool reads from here when its own position is ahead, e.g. after a restore from backup
-            "last_punch": get_datetime(d.last_punch).strftime("%Y-%m-%d %H:%M:%S") if d.last_punch else None,
+            "last_punch": replay_position(d.name, d.last_punch),
         }
         for d in devices
     ]
+
+
+def replay_position(device, last_punch):
+    limit = now_datetime() + CLOCK_TOLERANCE
+    if last_punch and get_datetime(last_punch) > limit:
+        # stored before future-dated punches were left out of it
+        last_punch = next(
+            iter(
+                frappe.get_all(
+                    "Attendance Device Log",
+                    filters={"device": device, "punch_time": ["<=", limit]},
+                    order_by="punch_time desc",
+                    limit=1,
+                    pluck="punch_time",
+                )
+            ),
+            None,
+        )
+    return get_datetime(last_punch).strftime("%Y-%m-%d %H:%M:%S") if last_punch else None
 
 
 @frappe.whitelist(methods=["POST"])
@@ -109,7 +128,9 @@ def receive_punches(
         process_log(log)
         result["received"] += 1
         result[log.status] = result.get(log.status, 0) + 1
-        latest = max(latest, punch_time) if latest else punch_time
+        # a punch from a clock that is ahead must not move the position the sync tool replays from
+        if punch_time <= received_at + CLOCK_TOLERANCE:
+            latest = max(latest, punch_time) if latest else punch_time
 
     mark_synced(device.name, latest, complete=cint(complete), read_age=flt(read_age), received_at=received_at)
     return result
