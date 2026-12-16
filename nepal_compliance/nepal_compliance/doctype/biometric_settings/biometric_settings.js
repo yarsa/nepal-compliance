@@ -176,7 +176,7 @@ function render_devices(frm) {
                         ? `<span title="${esc(frappe.datetime.str_to_user(d.last_sync))}">${frappe.datetime.prettyDate(d.last_sync)}</span>`
                         : `<span class="text-muted">${__("Never")}</span>`;
                     return `<tr data-name="${esc(d.name)}">
-                        <td><div class="bold">${esc(d.device_name)}</div><div class="text-muted small">${__("ID")} ${esc(d.name)} · ${esc(d.ip || "")}</div></td>
+                        <td><a class="bold" href="/app/${frappe.router.slug("Attendance Device")}/${encodeURIComponent(d.name)}">${esc(d.device_name)}</a><div class="text-muted small">${__("ID")} ${esc(d.name)} · ${esc(d.ip || "")}</div></td>
                         <td>${esc(d.company || "")}</td>
                         <td><span class="indicator-pill ${colors[status] || "gray"}">${__(status)}</span>${error}</td>
                         <td>${last_sync}</td>
@@ -195,6 +195,9 @@ function render_devices(frm) {
             wrapper.html(`${STYLE}${devices.length ? table : empty}
                 <button class="btn btn-xs btn-default add-device">${frappe.utils.icon("add", "xs")} ${__("Add Device")}</button>${more}`);
             wrapper.find(".add-device").on("click", () => frappe.new_doc("Attendance Device"));
-            wrapper.find("tbody tr").on("click", (e) => frappe.set_route("Form", "Attendance Device", $(e.currentTarget).attr("data-name")));
+            wrapper.find("tbody tr").on("click", (e) => {
+                if ($(e.target).closest("a").length) return;
+                frappe.set_route("Form", "Attendance Device", $(e.currentTarget).attr("data-name"));
+            });
         });
 }

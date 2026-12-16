@@ -1,5 +1,5 @@
 {
- "action": "Update Settings",
+ "action": "Go to Page",
  "action_label": "Open Biometric Settings",
  "creation": "2026-12-11 12:00:00.000000",
  "description": "Choose the ERPNext user the sync tool signs in as, with its API Key and API Secret. A System Manager does this once.\n\n- Already have a bot user with an API Key? Select it in **API User** and save\n- Otherwise click **Create API User**\n- Open **Sync Tool Config** any time to copy the sync tool's config\n\n[Read the guide](https://github.com/yarsa/nepal-compliance/blob/master/docs/biometric-attendance.md#set-up-the-api-user)",
@@ -7,9 +7,9 @@
  "doctype": "Onboarding Step",
  "idx": 0,
  "is_complete": 0,
- "is_single": 1,
+ "is_single": 0,
  "is_skipped": 0,
- "modified": "2026-12-14 14:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "name": "NC Biometric API User",
  "owner": "Administrator",
@@ -17,5 +17,5 @@
  "show_full_form": 0,
  "title": "Set Up the API User",
  "validate_action": 0,
- "reference_document": "Biometric Settings"
+ "path": "Form/Biometric Settings"
 }

@@ -21,8 +21,23 @@
 
 This project is an app developed on top of <a href="https://github.com/frappe/frappe"> Frappe Framework </a>, <a href="https://github.com/frappe/erpnext"> ERPNext</a> and <a href="https://github.com/frappe/hrms"> Frappe HR</a>, free and open source projects built by Frappe Technologies.
 
+<p align="center">
+  <img src="docs/images/analytics-vat.png" alt="Compliance analytics: VAT and TDS" width="900">
+</p>
+
 ## Key Features
 This app aims to customize the HR, Payroll and Accounting modules to make your installation of ERPNext compliant with the existing laws of Nepal. We plan to slowly roll out the compliance framework. This list may or may not sync with this repository's projects.
+
+<table>
+  <tr>
+    <td><img src="docs/images/workspace.png" alt="Nepal Compliance workspace with sales, VAT and CBMS cards"></td>
+    <td><img src="docs/images/onboarding.png" alt="Guided Nepal Compliance setup"></td>
+  </tr>
+  <tr>
+    <td align="center">Workspace with sales, VAT and CBMS at a glance</td>
+    <td align="center">Guided Onboarding</td>
+  </tr>
+</table>
 
 ## Installation
 * [Manual Install](/docs/manual-install.md)
@@ -35,6 +50,11 @@ This app aims to customize the HR, Payroll and Accounting modules to make your i
 - [x] Nepali Date support for lists, views, filters, sorting & searching
 - [x] Nepali Date support for reports
 - [x] Nepali Date support for print templates
+
+<p align="center">
+  <img src="docs/images/bs-date-picker.png" alt="Bikram Sambat date picker with BS and AD toggle" width="720">
+</p>
+
 ### Accounting & Billing
 The accounting module is expected to comply with the most recent directives of Nepal Rastra Bank (NRB) and the Inland Revenue Department (IRD).
 - [x] Invoice Cancellation (No Deletion)
@@ -55,6 +75,26 @@ The accounting module is expected to comply with the most recent directives of N
 - [x] Audit Trial Report
 - [x] SQL Query Audit Logs
 
+<table>
+  <tr>
+    <td><img src="docs/images/ird-sales-register.png" alt="IRD sales register"></td>
+    <td><img src="docs/images/analytics-cbms.png" alt="CBMS sync status"></td>
+  </tr>
+  <tr>
+    <td align="center">IRD sales register</td>
+    <td align="center">CBMS sync status</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/ird-purchase-register.png" alt="IRD purchase register"></td>
+    <td><img src="docs/images/analytics-sales.png" alt="Sales analytics"></td>
+  </tr>
+  <tr>
+    <td align="center">IRD purchase register</td>
+    <td align="center">Sales analytics</td>
+  </tr>
+</table>
+
+
 ### HR & Payroll
 The HR and payroll module from Frappe HR is expected to fully comply with the Labor Law 2074 BS, and the latest regulations of Nepal.
 - [x] Fiscal year allocation based on Nepali Date
@@ -68,6 +108,18 @@ The HR and payroll module from Frappe HR is expected to fully comply with the La
 - [x] Compliance for Employee's Provident Fund (EPF)
 - [x] Compliance for Social Security Fund (SSF)
 - [x] Compatible with Biometric attendance systems ([setup](/docs/biometric-attendance.md))
+
+<table>
+  <tr>
+    <td><img src="docs/images/salary-slip.png" alt="Salary slip with SSF and income tax"></td>
+    <td><img src="docs/images/biometric-settings.png" alt="Biometric Settings"></td>
+  </tr>
+  <tr>
+    <td align="center">Salary slip with SSF and income tax</td>
+    <td align="center">Biometric device health</td>
+  </tr>
+</table>
+
 
 ## Contributing
 Nepal Compliance is an open source project that everyone is welcome to contribute to.

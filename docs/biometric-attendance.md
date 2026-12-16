@@ -21,6 +21,8 @@ Every punch is saved as an **Attendance Device Log**:
 
 Resent punch logs are ignored, so check-ins are never doubled. Processed and Duplicate logs are deleted after 90 days (set under **Punch Logs** in Biometric Settings; 0 keeps them); their check-ins stay.
 
+<img src="images/punch-logs.png" alt="Attendance Device Log list" width="800">
+
 ## Roles
 
 | Role | Access |
@@ -36,9 +38,13 @@ HR users limited to a company see only that company's devices, punch logs and al
 
 The **Set Up Biometric Attendance** card on the Nepal Compliance workspace follows these steps.
 
+<img src="images/biometric-onboarding.png" alt="Set Up Biometric Attendance card" width="800">
+
 ### Turn it on
 
 In **Biometric Settings** (workspace → Settings), tick **Enable Biometric Attendance** and save. The page then shows device and punch log counts, and the device list.
+
+<img src="images/biometric-settings.png" alt="Biometric Settings with device health" width="800">
 
 ### Add the devices
 
@@ -52,6 +58,8 @@ Create an **Attendance Device** for each device:
 - **Latitude and Longitude**: only if **Allow Geolocation Tracking** is on in HR Settings.
 
 **Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device.
+
+<img src="images/attendance-device.png" alt="Attendance Device form" width="800">
 
 ### Map employees
 
@@ -84,7 +92,7 @@ sudo -u biometric-sync cp /tmp/nc/biometric_sync_tool/* /opt/biometric_sync_tool
 cd /opt/biometric_sync_tool && sudo -u biometric-sync python3 -m venv env && sudo -u biometric-sync env/bin/pip install -r requirements.txt
 ```
 
-Save **Sync Tool Config** as `/opt/biometric_sync_tool/local_config.ini` and keep it private. It holds the site URL, API Key and API Secret, `pull_frequency` (minutes) and `import_start_date` (the first sync sends punch logs from this date on); the devices come from the site.
+Save **Sync Tool Config** as `/opt/biometric_sync_tool/local_config.ini` and keep it private. It holds the site URL, API Key and API Secret, `pull_frequency` (minutes) and `import_start_date` (the first sync sends punch logs from this date on); the devices come from the site. The URL must start with `https://`, so the keys aren't sent in plain text.
 
 ```bash
 sudo chown biometric-sync /opt/biometric_sync_tool/local_config.ini && sudo chmod 600 /opt/biometric_sync_tool/local_config.ini
@@ -112,9 +120,10 @@ Start with Biometric Settings. **Sync Tool Last Seen** shows when the sync tool 
 | `no enabled Attendance Devices` | Add a device, or enable it |
 | `417: … belongs to the device with serial number …` | Wrong IP on that Attendance Device, or clear its Serial Number after a replacement |
 | `417: … couldn't read the serial number …` | The sync tool tries again on the next sync. If it keeps failing, check the device's connection |
+| `url must start with https://` or `the site redirected to …` | Set `url` to the site's `https://` address |
 | `timed out` or `… not connected` | The device can't be reached. Check its power, Ethernet cable and its IP in the site |
 | `Unauthenticated` | Wrong Comm Key on the Attendance Device |
 | Unmapped | Set the employee's Biometric ID |
-| Failed: punch time is in the future | Fix the device clock. Those punches keep their wrong time, so delete them instead of retrying. The sync tool picks up new punches by itself |
+| Failed: punch time is in the future | Fix the device clock. Those punches keep their wrong time, so don't retry them. Delete them from the device before deleting their Failed logs, or the next sync sends them again. Otherwise keep the Failed logs. The sync tool picks up new punches by itself |
 | Failed: Log Type is required | Set **Punch Direction** on the device for new punches. Logs that already failed keep their empty Log Type, so set the shift's **Determine Check-in and Check-out** to **Alternating entries as IN and OUT during the same shift**, then Retry |
-| Auto Attendance doesn't run for a shift | An enabled device on that shift has never synced. Fix that device, or disable it |
+| Auto Attendance doesn't run for a shift | An enabled device on that shift has never synced. Fix that device, or disable it. An employee's Failed punch on that shift's devices also holds it back from that punch on, so its day isn't marked Absent. Fix it and Retry, or delete it |

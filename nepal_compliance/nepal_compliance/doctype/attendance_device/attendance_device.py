@@ -3,6 +3,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint
 
+from nepal_compliance.biometric_attendance import update_checkpoints
+
 
 class AttendanceDevice(Document):
     def validate(self):
@@ -20,6 +22,16 @@ class AttendanceDevice(Document):
             if row.shift_type in seen:
                 frappe.throw(_("Row {0}: Shift Type {1} is listed twice.").format(row.idx, row.shift_type))
             seen.add(row.shift_type)
+
+    def on_update(self):
+        shift_types = {row.shift_type for row in self.shift_types}
+        before = self.get_doc_before_save()
+        if before:
+            shift_types |= {row.shift_type for row in before.shift_types}
+        update_checkpoints(shift_types)
+
+    def after_delete(self):
+        update_checkpoints({row.shift_type for row in self.shift_types})
 
     def before_rename(self, old, new, merge=False):
         if merge:

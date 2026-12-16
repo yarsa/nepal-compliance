@@ -123,8 +123,8 @@ class TestBiometricSyncTool(unittest.TestCase):
         with open(self.state_path) as f:
             self.assertEqual(json.load(f)["1"], (START + timedelta(seconds=499)).strftime(sync.TIME_FORMAT))
 
-    def test_next_sync_starts_from_the_saved_second(self):
-        state = {"1": (START + timedelta(seconds=2)).strftime(sync.TIME_FORMAT)}
+    def test_next_sync_replays_the_clock_tolerance_before_the_saved_second(self):
+        state = {"1": (START + sync.CLOCK_TOLERANCE + timedelta(seconds=2)).strftime(sync.TIME_FORMAT)}
         sent, _ = self.sync(self.records(5), state=state)
 
         self.assertEqual([p["timestamp"][-2:] for p in sent[0][1]], ["02", "03", "04"])
