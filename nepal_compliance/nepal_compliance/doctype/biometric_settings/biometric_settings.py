@@ -2,13 +2,22 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from nepal_compliance.biometric_attendance import can_sync
+from nepal_compliance.biometric_attendance import SYNC_ROLE, can_sync
 
 
 class BiometricSettings(Document):
     def validate(self):
         if self.api_user and self.has_value_changed("api_user"):
             validate_api_user(self.api_user)
+
+    def on_update(self):
+        before = self.get_doc_before_save()
+        former = before and before.api_user
+        if former and former != self.api_user and frappe.db.exists("User", former):
+            # the former account keeps its API keys, so take back what lets it sync
+            user = frappe.get_doc("User", former)
+            user.flags.ignore_permissions = True
+            user.remove_roles(SYNC_ROLE)
 
 
 def validate_api_user(user):

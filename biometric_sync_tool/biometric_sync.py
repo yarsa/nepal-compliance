@@ -3,6 +3,7 @@
 
 import argparse
 import configparser
+import ipaddress
 import json
 import logging
 import os
@@ -23,6 +24,7 @@ IN_STATES, OUT_STATES = {0, 3, 4}, {1, 2, 5}
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 DATE_FORMAT = "%Y-%m-%d"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+PRIVATE_NETWORKS = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7"
 
 log = logging.getLogger("biometric_sync")
 
@@ -190,15 +192,31 @@ def report_error(site, device_id, message):
         log.warning("%s: can't report the error to the site: %s", device_id, e)
 
 
+def check_address(ip, allowed):
+    # device addresses come from the site, so this computer decides which networks it will connect to
+    try:
+        address = ipaddress.ip_address(str(ip).strip())
+    except ValueError:
+        raise ValueError(f"{ip} isn't an IP address; set the device's IP on the site") from None
+    if not any(address in ipaddress.ip_network(n.strip()) for n in allowed.split(",") if n.strip()):
+        raise ValueError(f"{ip} is outside allowed_networks ({allowed}); the sync tool won't connect to it")
+
+
 def sync_device(site, device, state, state_path):
     device_id = device["device_id"]
+    check_address(device["ip"], site.get("allowed_networks") or PRIVATE_NETWORKS)
     latest_valid = (datetime.now() + CLOCK_TOLERANCE).strftime(TIME_FORMAT)
-    since = parse_start(state.get(device_id) or site.get("import_start_date"))
+    saved = state.get(device_id)
+    if "last_punch" in device:
+        # the site's latest punch wins when it is behind, e.g. after a restore from backup
+        site_last = device["last_punch"]
+        saved = min(saved, site_last) if saved and site_last else site_last
+    since = parse_start(saved or site.get("import_start_date"))
     if since.strftime(TIME_FORMAT) > latest_valid:
         # saved from a device clock that was ahead; start over, the site ignores punches it already has
         log.warning("%s: saved position %s is in the future, reading from the start date again", device_id, since)
         since = parse_start(site.get("import_start_date"))
-    elif state.get(device_id):
+    elif saved:
         # a clock corrected back within the tolerance puts new punches before the saved position; the site ignores repeats
         since -= CLOCK_TOLERANCE
     read_started = time.monotonic()

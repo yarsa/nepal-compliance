@@ -51,7 +51,7 @@ In **Biometric Settings** (workspace → Settings), tick **Enable Biometric Atte
 Create an **Attendance Device** for each device:
 
 - **Device ID**: the number set on the device under PC Connection, e.g. `1`. Must be unique. Use **Rename** to change it later.
-- **IP**, **Port** (default 4370) and **Comm Key** (empty if 0). The sync tool reads these from the site on every run, so a new IP needs no change on the sync tool's computer.
+- **IP**, **Port** (default 4370) and **Comm Key** (empty if 0). The IP must be the device's private address on the office network, e.g. `192.168.1.201`. The sync tool reads these from the site on every run, so a new IP needs no change on the sync tool's computer.
 - **Punch Direction**: **Auto** uses the IN or OUT key staff press; **IN** or **OUT** marks every punch on that device, e.g. separate entry and exit devices; empty pairs check-ins by time.
 - **Company** and the **Shift Types** whose staff punch on it.
 - **Alert After**: HR Managers are alerted when it hasn't synced for this long. Default 60 minutes.
@@ -75,6 +75,8 @@ In **Sync Tool**, a System Manager either selects an existing user with an API K
 
 **Sync Tool Config** gives a ready `local_config.ini` with the site URL, API Key and API Secret. **Generate New Keys** there replaces a leaked API Secret.
 
+Only the selected API User can sync. Selecting another one removes the Biometric Sync Tool role from the former account straight away; its API keys are left alone, so other integrations using it keep working. Comm Keys the former account already received can't be taken back, so change them on the devices and in the site if that account can't be trusted.
+
 ## Set up the device
 
 - Give it a static IP.
@@ -93,6 +95,10 @@ cd /opt/biometric_sync_tool && sudo -u biometric-sync python3 -m venv env && sud
 ```
 
 Save **Sync Tool Config** as `/opt/biometric_sync_tool/local_config.ini` and keep it private. It holds the site URL, API Key and API Secret, `pull_frequency` (minutes) and `import_start_date` (the first sync sends punch logs from this date on); the devices come from the site. The URL must start with `https://`, so the keys aren't sent in plain text.
+
+The sync tool only connects to devices in `allowed_networks`, which defaults to the private ranges. Set it to the office subnet, e.g. `allowed_networks = 192.168.1.0/24`, so a device record can't point it anywhere else.
+
+The sync tool remembers each device's position in `sync_state.json`, but reads from the site's latest punch for that device when that is earlier. After restoring the site from a backup, the next sync sends the missing punches again, as long as the devices still hold them.
 
 ```bash
 sudo chown biometric-sync /opt/biometric_sync_tool/local_config.ini && sudo chmod 600 /opt/biometric_sync_tool/local_config.ini
@@ -115,7 +121,7 @@ Start with Biometric Settings. **Sync Tool Last Seen** shows when the sync tool 
 |---|---|
 | Sync Tool Last Seen is old or Never | The sync tool or its computer is off, or it can't reach the site. Check `journalctl -u biometric-sync` |
 | `401` | Wrong API Key or API Secret, or the API User is disabled |
-| `403` | The API User lacks the Biometric Sync Tool role |
+| `403` | The API User lacks the Biometric Sync Tool role, or another user is selected as API User in Biometric Settings |
 | `417: … turned off` | Enable Biometric Attendance |
 | `no enabled Attendance Devices` | Add a device, or enable it |
 | `417: … belongs to the device with serial number …` | Wrong IP on that Attendance Device, or clear its Serial Number after a replacement |
@@ -123,6 +129,7 @@ Start with Biometric Settings. **Sync Tool Last Seen** shows when the sync tool 
 | `url must start with https://` or `the site redirected to …` | Set `url` to the site's `https://` address |
 | `timed out` or `… not connected` | The device can't be reached. Check its power, Ethernet cable and its IP in the site |
 | `Unauthenticated` | Wrong Comm Key on the Attendance Device |
+| `… is outside allowed_networks` or `… isn't an IP address` | Fix the device's IP in the site, or add its network to `allowed_networks` in `local_config.ini` |
 | Unmapped | Set the employee's Biometric ID |
 | Failed: punch time is in the future | Fix the device clock. Those punches keep their wrong time, so don't retry them. Delete them from the device before deleting their Failed logs, or the next sync sends them again. Otherwise keep the Failed logs. The sync tool picks up new punches by itself |
 | Failed: Log Type is required | Set **Punch Direction** on the device for new punches. Logs that already failed keep their empty Log Type, so set the shift's **Determine Check-in and Check-out** to **Alternating entries as IN and OUT during the same shift**, then Retry |
