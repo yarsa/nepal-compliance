@@ -48,7 +48,7 @@ class TestOnboardingDefinition(unittest.TestCase):
 
 def make_step(name):
     if not frappe.db.exists("Onboarding Step", name):
-        frappe.get_doc(doctype="Onboarding Step", name=name, title=name, action="Watch Video", video_url="https://example.com").insert()
+        frappe.get_doc(doctype="Onboarding Step", name=name, title=name, action="Go to Page", path="app").insert()
 
 
 class TestOnboardingChecks(unittest.TestCase):
