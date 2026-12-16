@@ -33,8 +33,10 @@ def can_sync(user=None):
 
 
 def check_sync_tool_access():
-    if not can_sync():
-        frappe.throw(_("Only a user with the {0} role can do this.").format(SYNC_ROLE), frappe.PermissionError)
+    user = frappe.session.user
+    # a former API User keeps its keys, so only the selected one may sync
+    if not can_sync() or user not in ("Administrator", frappe.db.get_single_value("Biometric Settings", "api_user")):
+        frappe.throw(_("Only the API User selected in Biometric Settings can do this."), frappe.PermissionError)
     if not is_enabled():
         frappe.throw(_("Biometric attendance is turned off in Biometric Settings."))
 
@@ -46,7 +48,7 @@ def get_sync_tool_devices() -> list[dict]:
     devices = frappe.get_all(
         "Attendance Device",
         filters={"enabled": 1},
-        fields=["name", "ip", "port", "punch_direction"],
+        fields=["name", "ip", "port", "punch_direction", "last_punch"],
         order_by="name asc",
     )
     return [
@@ -56,6 +58,8 @@ def get_sync_tool_devices() -> list[dict]:
             "port": cint(d.port) or 4370,
             "comm_key": cint(get_decrypted_password("Attendance Device", d.name, "comm_key", raise_exception=False)),
             "punch_direction": d.punch_direction or None,
+            # the sync tool reads from here when its own position is ahead, e.g. after a restore from backup
+            "last_punch": get_datetime(d.last_punch).strftime("%Y-%m-%d %H:%M:%S") if d.last_punch else None,
         }
         for d in devices
     ]

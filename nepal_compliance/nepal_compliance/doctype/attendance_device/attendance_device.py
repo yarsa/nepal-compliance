@@ -1,3 +1,5 @@
+import ipaddress
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -9,8 +11,8 @@ from nepal_compliance.biometric_attendance import update_checkpoints
 class AttendanceDevice(Document):
     def validate(self):
         self.ip = (self.ip or "").strip()
-        if not self.ip or any(c in self.ip for c in " /:"):
-            frappe.throw(_("IP must be the device's address only, e.g. 192.168.1.201."))
+        if not is_office_address(self.ip):
+            frappe.throw(_("IP must be the device's private address on the office network, e.g. 192.168.1.201."))
         if not 0 < cint(self.port) < 65536:
             frappe.throw(_("Port must be between 1 and 65535."))
         if self.comm_key and not str(self.get_password("comm_key", raise_exception=False) or "").isdigit():
@@ -41,3 +43,14 @@ class AttendanceDevice(Document):
 
     def after_rename(self, old, new, merge=False):
         self.db_set("device_id", new, update_modified=False)
+
+
+def is_office_address(ip):
+    # the sync tool connects from inside the office, so only private device addresses are allowed
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return address.is_private and not (
+        address.is_loopback or address.is_link_local or address.is_unspecified or address.is_multicast or address.is_reserved
+    )

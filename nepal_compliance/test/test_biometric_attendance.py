@@ -25,6 +25,8 @@ def make_user(email, roles):
         frappe.get_doc(
             {"doctype": "User", "email": email, "first_name": email, "send_welcome_email": 0, "roles": [{"role": r} for r in roles]}
         ).insert()
+    else:
+        frappe.get_doc("User", email).add_roles(*roles)
     return email
 
 
@@ -137,6 +139,7 @@ class TestBiometricAttendance(FrappeTestCase):
         employee = make_user("bio-employee@example.com", ["Employee"])
         hr_user = make_user("bio-hr-user@example.com", ["HR User"])
         sync_user = make_user("bio-sync@example.com", ["Biometric Sync Tool"])
+        frappe.db.set_single_value("Biometric Settings", "api_user", sync_user)
 
         frappe.set_user(employee)
         self.assertRaises(frappe.PermissionError, receive_punches, self.device, [])
@@ -358,13 +361,14 @@ class TestBiometricAttendance(FrappeTestCase):
         make_device("9907", ip="10.0.0.7", port=4371, comm_key="1234", punch_direction="Auto")
         make_device("9908", enabled=0)
         sync_user = make_user("bio-sync-devices@example.com", ["Biometric Sync Tool"])
+        frappe.db.set_single_value("Biometric Settings", "api_user", sync_user)
 
         frappe.set_user(sync_user)
         devices = {d["device_id"]: d for d in get_sync_tool_devices()}
         self.assertNotIn("9908", devices)
         self.assertEqual(
             devices["9907"],
-            {"device_id": "9907", "ip": "10.0.0.7", "port": 4371, "comm_key": 1234, "punch_direction": "Auto"},
+            {"device_id": "9907", "ip": "10.0.0.7", "port": 4371, "comm_key": 1234, "punch_direction": "Auto", "last_punch": None},
         )
         self.assertEqual(
             (devices[self.device]["port"], devices[self.device]["comm_key"], devices[self.device]["punch_direction"]), (4370, 0, None)
