@@ -38,6 +38,8 @@ HR users limited to a company see only that company's devices, punch logs and al
 
 The **Set Up Biometric Attendance** card on the Nepal Compliance workspace follows these steps.
 
+<img src="images/biometric-onboarding.png" alt="Set Up Biometric Attendance card" width="800">
+
 ### Turn it on
 
 In **Biometric Settings** (workspace → Settings), tick **Enable Biometric Attendance** and save. The page then shows device and punch log counts, and the device list.
