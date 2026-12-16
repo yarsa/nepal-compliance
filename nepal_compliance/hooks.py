@@ -46,6 +46,8 @@ app_include_js = [
     "/assets/nepal_compliance/js/navbar_nepali_date.js?v=2"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
+extend_bootinfo = "nepal_compliance.boot.set_app_logo"
+update_website_context = "nepal_compliance.boot.set_login_logo"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/nepal_compliance/css/nepal_compliance.css"
