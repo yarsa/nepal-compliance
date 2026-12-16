@@ -1,0 +1,34 @@
+name: Label Core Team
+
+# no checkout, so pull_request_target never runs fork code
+on:
+  pull_request_target:
+    types: [opened]
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  label:
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ github.event.repository.url }}
+          URL: ${{ github.event.pull_request.issue_url || github.event.issue.url }}
+          REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+          AUTHOR: ${{ github.event.sender.login }}
+        run: |
+          gh() { curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" "$@"; }
+          # CORE_TEAM isn't on master until the next release
+          team=$(gh -f "$API/contents/.github/CORE_TEAM?ref=$REF") || exit 0
+          grep -qixF "$AUTHOR" <<< "$team" || exit 0
+          # 422 when the label already exists
+          gh -o /dev/null -X POST "$API/labels" -d '{"name":"Core Team","color":"5319E7","description":"Opened by the Nepal Compliance core team"}'
+          gh -f -o /dev/null -X POST "$URL/labels" -d '{"labels":["Core Team"]}'
