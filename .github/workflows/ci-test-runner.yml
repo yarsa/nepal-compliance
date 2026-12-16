@@ -66,6 +66,8 @@ jobs:
       FRAPPE_BRANCH: version-16
       ERPNEXT_BRANCH: version-16
       HRMS_BRANCH: version-16
+      # ERPNext links to Payment Gateway, which lives in payments; frappe/erpnext CI uses develop too.
+      PAYMENTS_BRANCH: develop
       TZ: Asia/Kathmandu
 
     services:
@@ -127,7 +129,7 @@ jobs:
           restore-keys: ${{ runner.os }}-pip-
 
       # Reuse the bench and test site from an earlier run.
-      # The key changes when frappe, erpnext or hrms get a new commit.
+      # The key changes when frappe, erpnext, hrms or payments get a new commit.
       - name: Resolve bench cache key
         id: upstream
         env:
@@ -142,7 +144,8 @@ jobs:
           frappe=$(tip frappe "$FRAPPE_BRANCH")
           erpnext=$(tip erpnext "$ERPNEXT_BRANCH")
           hrms=$(tip hrms "$HRMS_BRANCH")
-          key="bench-${ImageOS}-py${PY}-${frappe}-${erpnext}-${hrms}-$(sha256sum "$WORKFLOW" | cut -c1-8)"
+          payments=$(tip payments "$PAYMENTS_BRANCH")
+          key="bench-${ImageOS}-py${PY}-${frappe}-${erpnext}-${hrms}-${payments}-$(sha256sum "$WORKFLOW" | cut -c1-8)"
           echo "$key"
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
@@ -189,10 +192,11 @@ jobs:
           bench set-config -g db_host 127.0.0.1
           bench set-config -g db_port 3306
 
-      - name: Get dependent apps (erpnext, hrms)
+      - name: Get dependent apps (payments, erpnext, hrms)
         if: steps.bench-cache.outputs.cache-hit != 'true'
         working-directory: frappe-bench
         run: |
+          bench get-app --skip-assets --branch "${PAYMENTS_BRANCH}" payments https://github.com/frappe/payments
           bench get-app --skip-assets --branch "${ERPNEXT_BRANCH}" erpnext https://github.com/frappe/erpnext
           bench get-app --skip-assets --branch "${HRMS_BRANCH}" hrms https://github.com/frappe/hrms
 
@@ -206,7 +210,8 @@ jobs:
             --no-mariadb-socket \
             --db-host 127.0.0.1 \
             --db-port 3306
-          # Install order matters: erpnext, then hrms.
+          # Install order matters: payments, erpnext, then hrms.
+          bench --site test_site install-app payments
           bench --site test_site install-app erpnext
           bench --site test_site install-app hrms
           # Save the database so later runs can load it.
