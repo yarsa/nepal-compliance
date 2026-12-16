@@ -27,7 +27,7 @@ add_to_apps_screen = [
 # include js, css files in header of desk.html
 app_include_css = [
     "/assets/nepal_compliance/css/nepali_calendar.css?v=sheet-2",
-    "/assets/nepal_compliance/css/date.css?v=bs-calendar-2",
+    "/assets/nepal_compliance/css/date.css?v=fiscal-year-1",
     "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2"]
 
 app_include_js = [
@@ -39,6 +39,7 @@ app_include_js = [
     "/assets/nepal_compliance/js/report_filter.js?v=popover-1",
     "/assets/nepal_compliance/js/ird_bs_dates.js?v=bs-ad-switch-1",
     "/assets/nepal_compliance/js/ird_month_picker.js",
+    "/assets/nepal_compliance/js/fiscal_year_filter.js?v=1",
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
