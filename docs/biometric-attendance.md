@@ -16,7 +16,7 @@ Every punch is saved as an **Attendance Device Log**:
 |---|---|
 | Processed | An Employee Checkin was created |
 | Duplicate | The employee already has a check-in within the device's repeat window |
-| Unmapped | No employee has this device User ID yet. Processed automatically once you set it |
+| Unmapped | No employee has this device User ID yet. Processed automatically once you set it, or within the hour |
 | Failed | The check-in couldn't be created. The Error field says why. Fix it, then **Retry** |
 
 Resent punch logs are ignored, so check-ins are never doubled. Processed and Duplicate logs are deleted after 90 days (set under **Punch Logs** in Biometric Settings; 0 keeps them); their check-ins stay.
@@ -27,7 +27,7 @@ Resent punch logs are ignored, so check-ins are never doubled. Processed and Dup
 
 | Role | Access |
 |---|---|
-| System Manager | Everything below, plus Create API User, Sync Tool Config and a new API Key and API Secret |
+| System Manager | Everything below, plus choosing or creating the API User, Sync Tool Config and a new API Key and API Secret |
 | HR Manager | Biometric Settings, devices, retry punch logs, sync alerts |
 | HR User | Read devices and punch logs |
 | Biometric Sync Tool | Send punch logs only. For the sync tool's API User |
@@ -57,7 +57,7 @@ Create an **Attendance Device** for each device:
 - **Alert After**: HR Managers are alerted when it hasn't synced for this long. Default 60 minutes.
 - **Latitude and Longitude**: only if **Allow Geolocation Tracking** is on in HR Settings.
 
-**Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device.
+**Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device; the next sync then reads the new device from `import_start_date` again.
 
 <img src="images/attendance-device.png" alt="Attendance Device form" width="800">
 

@@ -7,8 +7,11 @@ from nepal_compliance.biometric_attendance import SYNC_ROLE, can_sync
 
 class BiometricSettings(Document):
     def validate(self):
-        if self.api_user and self.has_value_changed("api_user"):
-            validate_api_user(self.api_user)
+        if self.has_value_changed("api_user"):
+            if "System Manager" not in frappe.get_roles():
+                frappe.throw(_("Only a System Manager can change the API User."), frappe.PermissionError)
+            if self.api_user:
+                validate_api_user(self.api_user)
 
     def on_update(self):
         before = self.get_doc_before_save()
