@@ -38,3 +38,16 @@ def get_boot_info(bootinfo):
             "sales_invoice_print_formats": {},
             "vat_accounts": {},
         }
+
+
+def use_app_logo(logo):
+    return frappe.get_hooks("app_logo_url", app_name="nepal_compliance")[0] if logo == frappe.get_hooks("app_logo_url")[0] else logo
+
+
+def set_app_logo(bootinfo):
+    bootinfo.app_logo_url = use_app_logo(bootinfo.get("app_logo_url"))
+
+
+def set_login_logo(context):
+    if context.get("logo"):
+        context.logo = use_app_logo(context.logo)
