@@ -21,6 +21,8 @@ Every punch is saved as an **Attendance Device Log**:
 
 Resent punch logs are ignored, so check-ins are never doubled. Processed and Duplicate logs are deleted after 90 days (set under **Punch Logs** in Biometric Settings; 0 keeps them); their check-ins stay.
 
+<img src="images/punch-logs.png" alt="Attendance Device Log list" width="800">
+
 ## Roles
 
 | Role | Access |
@@ -40,6 +42,8 @@ The **Set Up Biometric Attendance** card on the Nepal Compliance workspace follo
 
 In **Biometric Settings** (workspace → Settings), tick **Enable Biometric Attendance** and save. The page then shows device and punch log counts, and the device list.
 
+<img src="images/biometric-settings.png" alt="Biometric Settings with device health" width="800">
+
 ### Add the devices
 
 Create an **Attendance Device** for each device:
@@ -52,6 +56,8 @@ Create an **Attendance Device** for each device:
 - **Latitude and Longitude**: only if **Allow Geolocation Tracking** is on in HR Settings.
 
 **Serial Number** fills in on the first sync; punch logs from another device are then refused. Clear it after replacing the device.
+
+<img src="images/attendance-device.png" alt="Attendance Device form" width="800">
 
 ### Map employees
 
