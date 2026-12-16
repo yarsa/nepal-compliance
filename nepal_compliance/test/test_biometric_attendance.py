@@ -56,7 +56,7 @@ class TestBiometricAttendance(FrappeTestCase):
         return user
 
     def test_punch_creates_checkin(self):
-        employee = make_employee("bio1@example.com", attendance_device_id="_BIO-1")
+        employee = make_employee("bio1@example.com", company="_Test Company", attendance_device_id="_BIO-1")
         result = receive_punches(self.device, [punch("_BIO-1", self.time, "IN")])
 
         self.assertEqual(result["Processed"], 1)
@@ -67,7 +67,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertEqual(get_datetime(frappe.db.get_value("Attendance Device", self.device, "last_punch")), self.time)
 
     def test_resent_punch_is_ignored(self):
-        make_employee("bio2@example.com", attendance_device_id="_BIO-2")
+        make_employee("bio2@example.com", company="_Test Company", attendance_device_id="_BIO-2")
         receive_punches(self.device, [punch("_BIO-2", self.time)])
         result = receive_punches(self.device, [punch("_BIO-2", self.time)])
 
@@ -75,7 +75,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertEqual(frappe.db.count("Employee Checkin", {"employee": log_for(self.device, "_BIO-2", self.time).employee}), 1)
 
     def test_repeat_punch_within_window_is_duplicate(self):
-        make_employee("bio3@example.com", attendance_device_id="_BIO-3")
+        make_employee("bio3@example.com", company="_Test Company", attendance_device_id="_BIO-3")
         receive_punches(
             self.device,
             [
@@ -92,7 +92,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertEqual(repeat.employee_checkin, first.employee_checkin)
 
     def test_unmapped_punch_is_processed_once_employee_gets_the_id(self):
-        employee = make_employee("bio4@example.com")
+        employee = make_employee("bio4@example.com", company="_Test Company")
         receive_punches(self.device, [punch("_BIO-4", self.time)])
         self.assertEqual(log_for(self.device, "_BIO-4", self.time).status, "Unmapped")
 
@@ -104,14 +104,14 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertEqual((log.status, log.employee), ("Processed", employee))
 
     def test_future_punch_fails(self):
-        make_employee("bio6@example.com", attendance_device_id="_BIO-6")
+        make_employee("bio6@example.com", company="_Test Company", attendance_device_id="_BIO-6")
         future = add_to_date(now_datetime(), hours=3)
         receive_punches(self.device, [punch("_BIO-6", future)])
 
         self.assertEqual(log_for(self.device, "_BIO-6", future).status, "Failed")
 
     def test_checkin_validation_error_is_kept_and_retried(self):
-        make_employee("bio7@example.com", attendance_device_id="_BIO-7")
+        make_employee("bio7@example.com", company="_Test Company", attendance_device_id="_BIO-7")
         frappe.db.set_single_value("HR Settings", "allow_geolocation_tracking", 1)
         receive_punches(self.device, [punch("_BIO-7", self.time)])
         log = log_for(self.device, "_BIO-7", self.time)
@@ -211,14 +211,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertRaises(frappe.ValidationError, create_api_user, "BIO-ADMIN@example.com")
         self.assertEqual(frappe.db.count("User", {"email": "bio-admin@example.com"}), 1)
         self.assertRaises(frappe.ValidationError, create_api_user, "  ")
-
-        # a user created elsewhere with the same email is refused as API User
-        frappe.get_doc(
-            {"doctype": "User", "email": "bio-admin@example.com", "first_name": "Dup", "send_welcome_email": 0, "roles": [{"role": "Biometric Sync Tool"}]}
-        ).insert()
-        settings = frappe.get_single("Biometric Settings")
-        settings.api_user = "bio-admin@example.com"
-        self.assertRaisesRegex(frappe.ValidationError, "same email as Administrator", settings.save)
+        # Frappe 16 keeps User.email unique, so no second user can share Administrator's email.
 
     def test_sync_tool_config_always_has_the_secret(self):
         bot = make_user("bio-existing-bot@example.com", ["Biometric Sync Tool"])
@@ -291,7 +284,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertEqual(remaining(unresolved), unresolved)
 
     def test_resent_punch_after_cleanup_does_not_double_the_checkin(self):
-        employee = make_employee("bio-ret@example.com", attendance_device_id="_BIO-RET")
+        employee = make_employee("bio-ret@example.com", company="_Test Company", attendance_device_id="_BIO-RET")
         old = add_to_date(now_datetime(), days=-100).replace(microsecond=0)
         receive_punches(self.device, [punch("_BIO-RET", old)])
         frappe.db.set_single_value("Biometric Settings", "log_retention_days", 90)
