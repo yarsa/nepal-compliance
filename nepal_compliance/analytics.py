@@ -321,8 +321,7 @@ def previous_period(start, end):
         return None
     dates = frappe.db.get_value("Fiscal Year", {"year_end_date": add_days(start, -1)}, ["year_start_date", "year_end_date"])
     prev_start, prev_end = (getdate(d) for d in dates) if dates else (add_years(start, -1), add_days(start, -1))
-    if today < end:
-        prev_end = min(prev_end, add_days(prev_start, date_diff(today, start)))
+    prev_end = min(prev_end, add_days(prev_start, date_diff(min(today, getdate(end)), start)))
     return prev_start, prev_end
 
 

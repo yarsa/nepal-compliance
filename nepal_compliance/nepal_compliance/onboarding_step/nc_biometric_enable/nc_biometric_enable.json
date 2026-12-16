@@ -9,13 +9,15 @@
  "is_complete": 0,
  "is_single": 1,
  "is_skipped": 0,
- "modified": "2026-12-14 11:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "name": "NC Biometric Enable",
  "owner": "Administrator",
  "show_form_tour": 0,
  "show_full_form": 0,
  "title": "Turn on Biometric Attendance",
- "validate_action": 0,
- "reference_document": "Biometric Settings"
+ "validate_action": 1,
+ "reference_document": "Biometric Settings",
+ "field": "enabled",
+ "value_to_validate": "1"
 }

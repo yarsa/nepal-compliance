@@ -29,7 +29,8 @@
 			el.hidden = frappe.get_route()?.[0] !== "Workspaces";
 			if (el.hidden) return;
 			el.textContent = today();
-			const fits = !search || el.getBoundingClientRect().right + 16 < search.getBoundingClientRect().left;
+			const box = search?.getBoundingClientRect();
+			const fits = !box?.width || el.getBoundingClientRect().right + 16 < box.left;
 			el.style.visibility = fits ? "visible" : "hidden";
 		};
 
