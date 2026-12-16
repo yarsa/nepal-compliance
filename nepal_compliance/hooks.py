@@ -281,6 +281,7 @@ scheduler_events = {
         "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks",
         "nepal_compliance.biometric_attendance.delete_old_logs",
     ],
+    "hourly": ["nepal_compliance.biometric_attendance.retry_mapped_logs"],
     "cron": {
         "*/15 * * * *": ["nepal_compliance.biometric_attendance.check_device_sync"],
     },

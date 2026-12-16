@@ -9,6 +9,7 @@ frappe.ui.form.on("Biometric Settings", {
 
     refresh(frm) {
         const is_system_manager = frappe.user.has_role("System Manager");
+        frm.set_df_property("api_user", "read_only", !is_system_manager);
         frm.toggle_display("create_api_user", is_system_manager);
         frm.toggle_display("show_sync_tool_config", is_system_manager && !!frm.doc.api_user);
         if (frm.doc.enabled) {

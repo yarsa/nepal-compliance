@@ -165,11 +165,12 @@ def process_log(log):
         _set_status(log, "Failed", error=_("Punch time is in the future. Check the device clock."))
         return
 
-    employee = frappe.db.get_value(
-        "Employee", {"attendance_device_id": log.device_user_id}, ["name", "company"], as_dict=True, for_update=True
-    )
+    employee = find_employee(log)
     if not employee:
-        _set_status(log, "Unmapped")
+        if log.employee:
+            _set_status(log, "Failed", employee=log.employee, error=_("Employee {0} no longer exists.").format(log.employee))
+        else:
+            _set_status(log, "Unmapped")
         return
     # the employee's HR team sees the punch, even on another company's device
     log.db_set("company", employee.company, update_modified=False)
@@ -212,6 +213,12 @@ def process_log(log):
         return
 
     _set_status(log, "Processed", employee=employee, employee_checkin=checkin.name)
+
+
+def find_employee(log):
+    # a punch already attributed to an employee stays theirs even if the Biometric ID moves on
+    filters = log.employee or {"attendance_device_id": log.device_user_id}
+    return frappe.db.get_value("Employee", filters, ["name", "company"], as_dict=True, for_update=True)
 
 
 def _set_status(log, status, employee=None, employee_checkin=None, error=None):
@@ -281,17 +288,23 @@ def retry_logs(names: list | str) -> dict:
         log.check_permission("write")
         if log.status not in RETRY_STATUSES:
             continue
+        employee = find_employee(log)
+        if employee and not frappe.has_permission("Employee", "read", doc=employee.name):
+            frappe.throw(
+                _("You can't create check-ins for Employee {0}.").format(employee.name), frappe.PermissionError
+            )
         process_log(log)
         result[log.status] = result.get(log.status, 0) + 1
     return result
 
 
-def retry_unmapped(device_user_id):
-    if not is_enabled():
+def retry_unmapped(device_user_id, employee):
+    # the ID may have moved to someone else since this was queued
+    if not is_enabled() or frappe.db.get_value("Employee", employee, "attendance_device_id", for_update=True) != device_user_id:
         return
     for name in frappe.get_all(
         "Attendance Device Log",
-        filters={"device_user_id": device_user_id, "status": ["in", RETRY_STATUSES]},
+        filters={"device_user_id": device_user_id, "status": ["in", RETRY_STATUSES], "employee": ["is", "not set"]},
         order_by="punch_time asc",
         pluck="name",
     ):
@@ -303,9 +316,23 @@ def on_employee_update(doc, method=None):
         frappe.enqueue(
             retry_unmapped,
             device_user_id=doc.attendance_device_id,
+            employee=doc.name,
             enqueue_after_commit=True,
             now=frappe.flags.in_test,
         )
+
+
+def retry_mapped_logs():
+    # catches mappings whose queued retry was lost
+    if not is_enabled():
+        return
+    user_ids = frappe.get_all("Attendance Device Log", filters={"status": "Unmapped"}, pluck="device_user_id", distinct=True)
+    if not user_ids:
+        return
+    for employee in frappe.get_all(
+        "Employee", filters={"attendance_device_id": ["in", user_ids]}, fields=["name", "attendance_device_id"]
+    ):
+        retry_unmapped(employee.attendance_device_id, employee.name)
 
 
 def check_device_sync():
