@@ -3,6 +3,11 @@ from frappe import _
 from frappe.utils import cint
 
 
+def _repeated_fieldnames(doctype):
+    fieldnames = frappe.get_all("DocField", filters={"parent": doctype}, pluck="fieldname")
+    return sorted({f for f in fieldnames if fieldnames.count(f) > 1})
+
+
 def create_custom_fields(quiet=False):
     """Create Nepal Compliance custom fields on standard doctypes (idempotent)."""
     custom_fields = {
@@ -416,6 +421,13 @@ def create_custom_fields(quiet=False):
         if not frappe.db.exists("DocType", doctype_name):
             frappe.logger("nepal_compliance").info(
                 f"Skipping custom fields for missing DocType {doctype_name!r}"
+            )
+            continue
+        # HRMS v16 ships Leave Control Panel with "company" twice; while a DocType repeats
+        # a fieldname, every Custom Field save on it fails with UniqueFieldnameError.
+        if repeated := _repeated_fieldnames(doctype_name):
+            frappe.logger("nepal_compliance").warning(
+                f"Skipping custom fields for {doctype_name!r}: repeated fields {repeated}"
             )
             continue
         for field in fields:

@@ -165,10 +165,11 @@ def apply_runtime_patches():
             except Exception:
                 return original()
 
-        def patched_make_xlsx(data, sheet_name, *args, **kwargs):
-            # pass extra args through (newer frappe adds `styles`)
+        def patched_make_xlsx(data, *args, **kwargs):
+            # Only the rows are changed. Every other argument goes through as given,
+            # so arguments Frappe adds (styles in version 16) keep working.
             if not is_bs_enabled():
-                return _orig_make_xlsx(data, sheet_name, *args, **kwargs)
+                return _orig_make_xlsx(data, *args, **kwargs)
 
             converted = []
             for row in data:
@@ -182,7 +183,7 @@ def apply_runtime_patches():
                     new_row.append(val)
                 converted.append(new_row)
 
-            return _orig_make_xlsx(converted, sheet_name, *args, **kwargs)
+            return _orig_make_xlsx(converted, *args, **kwargs)
 
         def patched_to_csv(data):
             if not is_bs_enabled():

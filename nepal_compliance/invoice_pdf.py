@@ -68,6 +68,9 @@ def attach_invoice_pdf(doc, method=None):
         )
         return
 
+    # Frappe 16 ignores a full commit or rollback inside a document hook, but
+    # rolling back to a savepoint still works there, so one failed file takes
+    # the other one with it.
     frappe.db.savepoint("attach_invoice_pdf")
     try:
         urls = {field: _save_file(doc, field, suffix, part) for (field, suffix), part in zip(fields, parts)}

@@ -40,8 +40,18 @@ class TestAnalytics(unittest.TestCase):
 
     def test_vat_is_converted_to_company_currency(self):
         self.assertEqual(analytics.in_base("vat_amount"), "sum(vat_amount * conversion_rate)")
-        rows = frappe.get_list("Sales Invoice", fields=[f"{analytics.in_base('vat_amount')} as value"], limit=1)
-        self.assertEqual(len(rows), 1)
+        rows = [frappe._dict(conversion_rate=1, v0=10), frappe._dict(conversion_rate=133.5, v0=2)]
+        with patch.object(analytics.frappe, "get_list", return_value=rows) as get_list:
+            self.assertEqual(analytics.total("Sales Invoice", analytics.in_base("vat_amount"), []), 277)
+        fields = get_list.call_args.kwargs["fields"]
+        self.assertIn({"SUM": "vat_amount", "as": "v0"}, fields)
+        self.assertEqual(get_list.call_args.kwargs["group_by"], "conversion_rate")
+
+    def test_month_ranges_cover_the_period(self):
+        period = analytics.Period("X", "2026-07-17", "2027-07-16")
+        ranges = period.month_ranges()
+        self.assertEqual(ranges[0], (date(2026, 7, 17), date(2026, 8, 16)))
+        self.assertEqual(ranges[-1][1], date(2027, 7, 16))
 
     def test_vat_cards_show_company_currency(self):
         company = frappe.get_all("Company", pluck="name", limit=1)[0]

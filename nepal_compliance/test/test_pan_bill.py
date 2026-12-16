@@ -199,9 +199,11 @@ class TestPanBill(unittest.TestCase):
         self.assertEqual(base, 1000)
         self.assertIsNone(reason)
 
+    # get_all/get_doc are patched on frappe itself, so keep settings lookups away from them.
+    @patch("nepal_compliance.utils.vat_accounts", return_value=())
     @patch("nepal_compliance.utils.frappe.get_all", return_value=["VAT Exempt (Sales) - ACME"])
     @patch("nepal_compliance.utils.frappe.get_doc")
-    def test_exempt_template_accepts_side(self, get_doc, get_all):
+    def test_exempt_template_accepts_side(self, get_doc, get_all, _vat_accounts):
         get_doc.return_value = frappe._dict(
             taxes=[frappe._dict(tax_type="VAT Payable", tax_rate=0)]
         )

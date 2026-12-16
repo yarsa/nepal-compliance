@@ -298,13 +298,13 @@ class TestSelectableTaxableSummary(unittest.TestCase):
     def test_refresh_endpoints_are_post_only(self):
         allowed = frappe.allowed_http_methods_for_whitelisted_func
         self.assertEqual(
-            allowed[taxable_summary.preview_taxable_summary_refresh], ["POST"]
+            list(allowed[taxable_summary.preview_taxable_summary_refresh]), ["POST"]
         )
         self.assertEqual(
-            allowed[taxable_summary.apply_taxable_summary_refresh], ["POST"]
+            list(allowed[taxable_summary.apply_taxable_summary_refresh]), ["POST"]
         )
         self.assertEqual(
-            allowed[taxable_summary.download_taxable_summary_csv], ["POST"]
+            list(allowed[taxable_summary.download_taxable_summary_csv]), ["POST"]
         )
 
     @patch("nepal_compliance.taxable_summary.frappe.db.commit")
