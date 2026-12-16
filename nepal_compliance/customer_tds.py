@@ -201,5 +201,8 @@ def calculate_customer_tds(doc: str | dict) -> dict:
     # a draft made from an invoice has no exchange rates until Paid To is set, and ERPNext's
     # set_amounts divides by them; the form recalculates the totals once the rates arrive
     if flt(doc.get("source_exchange_rate")) and flt(doc.get("target_exchange_rate")):
+        # ERPNext sets the party account fields on load only for a saved document, and
+        # set_amounts reads party_account_currency, so an unsaved receipt needs them set here
+        doc.setup_party_account_field()
         doc.set_amounts()
     return doc.as_dict()
