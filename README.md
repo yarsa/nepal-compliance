@@ -120,6 +120,15 @@ The HR and payroll module from Frappe HR is expected to fully comply with the La
   </tr>
 </table>
 
+### Roles & Permission Viewer
+Every feature follows ERPNext's roles, doctype permissions and user permissions, such as limiting a user to one company.
+- [x] **Permission Viewer** page for System Managers, under Settings in the Nepal Compliance workspace
+- [x] Who can open each report, page, workspace and chart
+- [x] Server methods the app exposes, which of them guests can call, and the permission checks in their code
+- [x] User permissions and documents shared through Share
+- [x] Check a user: their roles, rights, reports, user permissions and shared documents in one place
+- [x] Compare two users side by side, or only where they differ
+
 
 ## Contributing
 Nepal Compliance is an open source project that everyone is welcome to contribute to.
