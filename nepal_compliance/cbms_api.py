@@ -260,13 +260,16 @@ class CBMSIntegration:
             frappe.log_error(f"Unexpected error while sending data to CBMS: {str(e)}", "CBMS API")
             return {"message": _("Unexpected error occurred"), "status": "failed", "error": str(e)}
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = None) -> None:
     """Submit sales invoice or return to CBMS via background queue upon submission.
 
     Supports both Document instances (from Frappe on_submit doc_events hook)
     and string document names (from direct whitelisted RPC invocations).
     """
+    # outside the try, so a refusal isn't turned into an error log
+    if isinstance(doc_name, str):
+        frappe.has_permission("Sales Invoice", "submit", doc_name, throw=True)
     try:
         if isinstance(doc_name, Document) or hasattr(doc_name, "doctype") or hasattr(doc_name, "name"):
             doc = doc_name
@@ -311,6 +314,8 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
 @frappe.whitelist()
 def post_sales_invoice_status(doc_name: Any, method: Optional[str] = None) -> dict:
     """Check CBMS configuration status for a given Sales Invoice."""
+    if isinstance(doc_name, str) and frappe.db.exists("Sales Invoice", doc_name):
+        frappe.has_permission("Sales Invoice", "read", doc_name, throw=True)
     try:
         invoice_name = getattr(doc_name, "name", doc_name) if hasattr(doc_name, "doctype") or hasattr(doc_name, "name") else doc_name
         if not frappe.db.exists("Sales Invoice", invoice_name):

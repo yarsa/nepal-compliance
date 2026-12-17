@@ -4,11 +4,24 @@ from typing import Optional
 
 from nepal_compliance.print_seal import get_sales_invoice_print_format
 
+INVOICE_DOCTYPES = ("Sales Invoice", "Purchase Invoice")
+
+
+def get_invoice(doctype, docname, ptype):
+    if doctype not in INVOICE_DOCTYPES:
+        frappe.throw(_("Only Sales and Purchase Invoices are supported."))
+    doc = frappe.get_doc(doctype, docname)
+    doc.check_permission(ptype)
+    return doc
+
+
 @frappe.whitelist(methods=["POST"])
 def send_invoice_email(docname: str, doctype: str, auto_send: bool = False) -> None:
-    auto_send = frappe.utils.cint(auto_send)
-    doc = frappe.get_doc(doctype, docname)
+    queue_invoice_email(get_invoice(doctype, docname, "email"), frappe.utils.cint(auto_send))
 
+
+def queue_invoice_email(doc, auto_send=False):
+    doctype = doc.doctype
     if doc.docstatus != 1:
         frappe.throw(_("Email can only be sent after submission."))
 
@@ -105,7 +118,7 @@ def send_invoice_email(docname: str, doctype: str, auto_send: bool = False) -> N
 
 @frappe.whitelist()
 def check_email_setup(doctype: str, docname: str) -> Optional[str]:
-    doc = frappe.get_doc(doctype, docname)
+    doc = get_invoice(doctype, docname, "read")
     email = None
     if doctype == "Purchase Invoice":
         email = frappe.db.get_value("Supplier", doc.supplier, "supplier_email_address")
@@ -123,4 +136,5 @@ def check_email_setup(doctype: str, docname: str) -> Optional[str]:
     return True
 
 def send_email_on_submit(doc, method):
-    send_invoice_email(doc.name, doc.doctype, auto_send=True)
+    # runs on submit, which already checked the user's rights on the invoice
+    queue_invoice_email(doc, auto_send=True)
