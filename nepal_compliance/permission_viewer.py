@@ -1,7 +1,7 @@
 import importlib
 import inspect
-import pkgutil
 import re
+from pathlib import Path
 
 import frappe
 from frappe.core.doctype.custom_role.custom_role import get_custom_allowed_roles
@@ -164,12 +164,15 @@ def role_items(doctype, modules):
 
 
 def whitelisted_methods():
-    package = importlib.import_module(APP)
-    for module in pkgutil.walk_packages(package.__path__, f"{APP}."):
-        if ".test" in module.name or ".patches" in module.name:
+    # walk files, not packages: folders such as setup/ and api/ have no __init__.py
+    root = Path(importlib.import_module(APP).__file__).parent
+    for file in root.rglob("*.py"):
+        parts = file.relative_to(root).with_suffix("").parts
+        name = ".".join((APP, *parts)).removesuffix(".__init__")
+        if ".test" in name or ".patches" in name or any(p.startswith(".") for p in parts):
             continue
         try:
-            importlib.import_module(module.name)
+            importlib.import_module(name)
         except Exception:
             continue
     methods = []
@@ -190,6 +193,7 @@ def whitelisted_methods():
 
 def code_checks(fn):
     # the function's own code and the helpers it calls from the same module, one level deep
+    fn = inspect.unwrap(fn)
     try:
         source = inspect.getsource(fn)
     except (OSError, TypeError):
@@ -330,7 +334,8 @@ def explain_access(ref_doctype: str, user: str, ptype: str = "read", docname: st
         docname = ref_doctype
     elif docname and not frappe.db.exists(ref_doctype, docname):
         frappe.throw(frappe._("{0} {1} not found.").format(ref_doctype, docname))
-    # the same check Frappe runs on every request, with its reasons written down
     _pop_debug_log()
+    # debug=True is the point: it records Frappe's reasons, as Permission Inspector does
+    # nosemgrep: frappe-semgrep-rules.rules.frappe-query-debug-statement
     allowed = has_permission(ref_doctype, ptype=ptype, doc=docname or None, user=user, raise_exception=False, debug=True)
     return {"allowed": bool(allowed), "steps": [strip_html(step) for step in _pop_debug_log()]}
