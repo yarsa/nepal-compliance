@@ -8,6 +8,14 @@ from typing import Union, Optional
 def get_max_amount_eligible(employee: str, claim_date: Optional[Union[str, date]]) -> float:
     if not employee:
         return 0.0
+    # the amount is worked out from the employee's salary
+    frappe.has_permission("Employee", "read", employee, throw=True)
+    return max_amount_eligible(employee, claim_date)
+
+
+def max_amount_eligible(employee, claim_date):
+    if not employee:
+        return 0.0
 
     try:
         emp = frappe.get_doc("Employee", employee)
