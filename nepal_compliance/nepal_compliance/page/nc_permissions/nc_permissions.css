@@ -1,0 +1,172 @@
+.nc-perm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--padding-md);
+	padding: var(--padding-md) 0 var(--padding-xl);
+}
+
+.nc-perm-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+	gap: var(--padding-md);
+}
+
+.nc-perm-cards .widget {
+	margin: 0;
+}
+
+.nc-perm-red {
+	color: var(--red-600) !important;
+}
+
+.nc-perm-orange {
+	color: var(--orange-600) !important;
+}
+
+.nc-perm .form-tabs-list {
+	position: static;
+	/* Frappe's z-index still applies in a flex column and would cover the user dropdown */
+	z-index: auto;
+	padding-left: 0;
+	background: none;
+}
+
+.nc-perm-count {
+	margin-left: var(--margin-xs);
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+
+.nc-perm-filter {
+	display: flex;
+	align-items: center;
+	gap: var(--padding-sm);
+	margin-bottom: var(--padding-sm);
+}
+
+.nc-perm-block {
+	padding: var(--padding-md) 0;
+	border-bottom: 1px solid var(--border-color);
+}
+
+.nc-perm-block-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--padding-sm);
+	margin-bottom: var(--padding-sm);
+}
+
+.nc-perm-block-head h4 {
+	margin: 0;
+	font-size: var(--text-lg);
+	font-weight: var(--weight-semibold);
+}
+
+.nc-perm-block-head h4 a,
+.nc-perm-table a {
+	color: inherit;
+}
+
+.nc-perm-actions {
+	margin-left: auto;
+}
+
+.nc-perm-note {
+	margin: var(--padding-xs) 0;
+	color: var(--text-muted);
+	font-size: var(--text-sm);
+}
+
+.nc-perm-table {
+	margin-bottom: 0;
+	font-size: var(--text-sm);
+}
+
+.nc-perm-table th {
+	color: var(--text-muted);
+	font-weight: var(--weight-medium);
+}
+
+.nc-perm-table td {
+	vertical-align: top;
+}
+
+.nc-perm-table--matrix th,
+.nc-perm-table--matrix td {
+	white-space: nowrap;
+	text-align: center;
+}
+
+.nc-perm-table--matrix th:first-child,
+.nc-perm-table--matrix td:first-child {
+	text-align: left;
+}
+
+.nc-perm-table code {
+	overflow-wrap: anywhere;
+}
+
+.nc-perm-tick {
+	--icon-stroke: var(--green-600);
+}
+
+.nc-perm-empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 200px;
+}
+
+.nc-perm .indicator-pill {
+	white-space: nowrap;
+}
+
+.nc-perm-site {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--padding-sm);
+	font-size: var(--text-sm);
+}
+
+.nc-perm-why {
+	padding: 0 var(--padding-xs);
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.nc-perm-why:hover {
+	background: var(--subtle-fg);
+	border-radius: var(--border-radius-sm);
+}
+
+.nc-perm-no {
+	color: var(--text-light);
+}
+
+.nc-perm-explain ol {
+	padding-left: var(--padding-lg);
+	font-size: var(--text-sm);
+}
+
+.nc-perm-explain li {
+	margin-bottom: var(--padding-xs);
+}
+
+.nc-perm-limit {
+	max-width: 260px;
+	color: var(--orange-600);
+	font-size: var(--text-xs);
+	white-space: normal;
+}
+
+.nc-perm-split {
+	display: inline-flex;
+	gap: 2px;
+}
+
+.nc-perm-split .nc-perm-tick {
+	--icon-stroke: currentColor;
+}
