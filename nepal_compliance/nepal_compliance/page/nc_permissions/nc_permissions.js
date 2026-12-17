@@ -30,6 +30,7 @@ class NepalCompliancePermissions {
 	constructor(page) {
 		this.page = page;
 		this.body = $('<div class="nc-perm"></div>').appendTo(page.main);
+		this.requests = {};
 		this.search = page.add_field({
 			fieldname: "search",
 			label: __("Search"),
@@ -71,36 +72,58 @@ class NepalCompliancePermissions {
 		else this.load();
 	}
 
+	// a newer request for the same key makes older responses stale
+	request(key) {
+		const id = (this.requests[key] || 0) + 1;
+		this.requests[key] = id;
+		return () => this.requests[key] === id;
+	}
+
 	load() {
 		this.body.html(this.empty(__("Loading permissions…")));
-		frappe
-			.xcall("nepal_compliance.permission_viewer.get_permission_map")
-			.then((data) => {
+		const current = { map: this.request("map"), user: this.request("user"), compare: this.request("compare") };
+		const access = (field) => {
+			const user = field.get_value();
+			return user ? frappe.xcall("nepal_compliance.permission_viewer.get_user_access", { user }) : null;
+		};
+		Promise.all([
+			frappe.xcall("nepal_compliance.permission_viewer.get_permission_map"),
+			access(this.user),
+			access(this.compare),
+		])
+			.then(([data, user_access, compare_access]) => {
+				if (!current.map()) return;
 				this.data = data;
+				if (current.user()) this.user_access = user_access;
+				if (current.compare()) this.compare_access = compare_access;
 				this.render();
 			})
-			.catch(() => this.body.html(this.empty(__("Could not load permissions."))));
+			.catch(() => current.map() && this.body.html(this.empty(__("Could not load permissions."))));
 	}
 
 	load_user() {
+		const current = this.request("user");
 		const user = this.user.get_value();
 		if (!user) {
 			this.user_access = null;
 			return this.go(this.tab === "user" ? "roles" : this.tab);
 		}
 		frappe.xcall("nepal_compliance.permission_viewer.get_user_access", { user }).then((access) => {
+			if (!current()) return;
 			this.user_access = access;
 			this.go("user");
 		});
 	}
 
 	load_compare() {
+		const current = this.request("compare");
 		const user = this.compare.get_value();
 		if (!user) {
 			this.compare_access = null;
 			return this.go(this.tab === "compare" ? (this.user_access ? "user" : "roles") : this.tab);
 		}
 		frappe.xcall("nepal_compliance.permission_viewer.get_user_access", { user }).then((access) => {
+			if (!current()) return;
 			this.compare_access = access;
 			this.go(this.user_access ? "compare" : this.tab);
 		});
@@ -443,11 +466,12 @@ class NepalCompliancePermissions {
 		const run = () => {
 			const v = dialog.get_values(true);
 			if (!v?.ref_doctype || !v.right) return;
+			const current = this.request("explain");
 			const $out = dialog.get_field("result").$wrapper.html(this.empty(__("Checking…")));
 			frappe
 				.xcall("nepal_compliance.permission_viewer.explain_access", { ref_doctype: v.ref_doctype, user, ptype: v.right, docname: v.docname || null })
-				.then((r) => $out.html(explain_html(r)))
-				.catch(() => $out.html(this.empty(__("Could not run the check."))));
+				.then((r) => current() && $out.html(explain_html(r)))
+				.catch(() => current() && $out.html(this.empty(__("Could not run the check."))));
 		};
 		dialog.fields_dict.ref_doctype.df.onchange = () => {
 			dialog.set_value("docname", "");
