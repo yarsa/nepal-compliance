@@ -96,8 +96,9 @@ def get_deductions(ssf_compliance=False, deduction_type="unmarried"):
     
     return deductions
     
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_salary_structures():
+    frappe.has_permission("Salary Structure", "create", throw=True)
     companies = frappe.get_all("Company", fields=["name"])
     all_messages = []
     for company in companies:
