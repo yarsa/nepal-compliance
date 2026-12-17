@@ -23,6 +23,11 @@ class TestCustomsBillSupplierInvoice(unittest.TestCase):
         make_invoice().validate_supplier_invoice()
         erpnext_check.assert_called_once()
 
+    @patch.object(PurchaseInvoice, "validate_supplier_invoice")
+    def test_blank_customs_number_keeps_the_check(self, erpnext_check):
+        make_invoice("   ").validate_supplier_invoice()
+        erpnext_check.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

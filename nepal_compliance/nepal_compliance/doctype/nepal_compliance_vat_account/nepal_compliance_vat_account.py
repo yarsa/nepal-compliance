@@ -12,6 +12,11 @@ class NepalComplianceVATAccount(Document):
 
 		Accounts must be ledgers rather than groups, and all but the TDS Receivable Account must be Tax ledgers.
 		"""
+		if self.get("purchase_import_vat_account") and not self.get("purchase_vat_account"):
+			frappe.throw(
+				_("Row {0}: set the Purchase VAT Account before the Import VAT Account.").format(self.idx),
+				title=_("Missing Account"),
+			)
 		for fieldname, label in (
 			("sales_vat_account", _("Sales VAT Account")),
 			("purchase_vat_account", _("Purchase VAT Account")),

@@ -264,7 +264,10 @@ def get_data(filters, bucket="all"):
         # a pragyapan patra bill is an import even when booked to a Nepal customs office supplier
         pragyapan_import = not is_foreign and bool((inv.customs_declaration_number or "").strip())
         is_import = is_foreign or pragyapan_import
-        customs_bill = bool((inv.customs_declaration_number or "").strip())
+        # a customs bill's base is its net, unless VAT is charged on duty or excise (then VAT ÷ 13%)
+        customs_bill = bool((inv.customs_declaration_number or "").strip()) and not vat_breakup.get(
+            inv.invoice, {}
+        ).get("on_added_taxes")
 
         pan = inv.invoice_pan or inv.supplier_tax_id
 

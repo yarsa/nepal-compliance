@@ -565,7 +565,7 @@ def validate_duplicate_bill_no(doc, method):
         return
 
     # a customs bill carries the supplier's own invoice number (CI), so it always repeats one: not checked
-    if doc.get("customs_declaration_number"):
+    if (doc.get("customs_declaration_number") or "").strip():
         return
 
     normalized_bill_no = str(doc.bill_no).strip().lstrip("0") or "0"
@@ -833,6 +833,7 @@ def get_vat_breakup(invoice_doctype, invoice_company_map):
                     "tax_amount",
                     "tax_amount_after_discount_amount",
                     "item_wise_tax_detail",
+                    "charge_type",
                 ],
             )
         )
@@ -843,6 +844,7 @@ def get_vat_breakup(invoice_doctype, invoice_company_map):
             continue
 
         entry = result[row.parent]
+        entry["on_added_taxes"] = entry.get("on_added_taxes") or row.charge_type in PREVIOUS_ROW_VAT_CHARGE_TYPES
         entry["total_vat"] += flt(
             row.tax_amount_after_discount_amount
             if row.tax_amount_after_discount_amount is not None

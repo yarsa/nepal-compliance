@@ -143,8 +143,8 @@ def customs_rounded_vat(context, expected_vat, actual_vat):
     the VAT (at least one rupee). Never less than 13%."""
     if context.get("doctype") == "Sales Invoice" or not str(context.get("customs_declaration_number") or "").strip():
         return False
-    over = actual_vat - expected_vat
-    return -MONEY_TOLERANCE < over <= max(1.0, abs(expected_vat) * CUSTOMS_VAT_ROUNDING_SHARE)
+    over = flt(actual_vat - expected_vat, VAT_CHECK_PRECISION)
+    return 0 <= over <= max(1.0, abs(expected_vat) * CUSTOMS_VAT_ROUNDING_SHARE)
 
 
 def check_amounts(context, settings):

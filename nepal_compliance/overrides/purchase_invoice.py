@@ -25,7 +25,7 @@ class CustomPurchaseInvoice(PurchaseInvoice):
     def validate_supplier_invoice(self):
         """A customs bill carries the supplier's own invoice (CI) number, already on the
         supplier's invoice, so ERPNext's unique Supplier Invoice No check is skipped for it."""
-        if self.get("customs_declaration_number"):
+        if (self.get("customs_declaration_number") or "").strip():
             return
         super().validate_supplier_invoice()
 

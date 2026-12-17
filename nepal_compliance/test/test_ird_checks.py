@@ -138,6 +138,23 @@ class TestIrdChecks(unittest.TestCase):
         errors = ird_checks.check_amounts(context, self.settings)
         self.assertEqual([error["code"] for error in errors], ["vat_mismatch"])
 
+    def test_customs_vat_may_round_up_but_never_fall_short(self):
+        context = frappe._dict(
+            doctype="Purchase Invoice",
+            customs_declaration_number="M41921",
+            check_taxable_amount=1000,
+            check_non_taxable_amount=0,
+            check_vat_amount=130.6,
+            summary_grand_total=1130.6,
+            disable_rounded_total=1,
+        )
+        self.assertEqual(ird_checks.check_amounts(context, self.settings), [])
+
+        context.check_vat_amount = 129.99
+        context.summary_grand_total = 1129.99
+        errors = ird_checks.check_amounts(context, self.settings)
+        self.assertEqual([error["code"] for error in errors], ["vat_mismatch"])
+
     def test_report_taxable_base_preserves_added_tax_precision(self):
         item = frappe._dict(item_code="ITEM-1", net_amount=4849.5)
         vat_map = {"ITEM-1": [13, 661.95675]}
