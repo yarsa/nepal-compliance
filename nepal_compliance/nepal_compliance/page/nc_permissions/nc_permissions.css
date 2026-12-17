@@ -164,9 +164,9 @@
 
 .nc-perm-split {
 	display: inline-flex;
-	align-items: center;
 	gap: 2px;
-	padding: 0 var(--padding-xs);
-	background: var(--bg-orange);
-	border-radius: var(--border-radius-sm);
+}
+
+.nc-perm-split .nc-perm-tick {
+	--icon-stroke: currentColor;
 }

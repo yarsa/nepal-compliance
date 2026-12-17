@@ -496,7 +496,9 @@ class NepalCompliancePermissions {
 				const limits_differ = JSON.stringify(x.limited_to) !== JSON.stringify(y.limited_to);
 				const cells = NC_RIGHTS.map(([key]) => {
 					const [cx, cy] = [cell(x, key), cell(y, key)];
-					return cx === cy ? show[cx] : `<span class="nc-perm-split">${show[cx]}<span class="text-muted">/</span>${show[cy]}</span>`;
+					// only the user who has the right gets a mark, in their colour
+					const mark = (v, color) => (v ? `<span class="indicator-pill no-indicator-dot ${color}">${v === "yes" ? TICK : __("Own")}</span>` : "");
+					return cx === cy ? show[cx] : `<span class="nc-perm-split">${mark(cx, "blue")}${mark(cy, "purple")}</span>`;
 				});
 				const differs = limits_differ || cells.some((c) => c.includes("nc-perm-split"));
 				if (this.only_diff && !differs) return null;
@@ -513,7 +515,7 @@ class NepalCompliancePermissions {
 
 		return (
 			this.block(
-				`${who(a)} <span class="text-muted">${__("and")}</span> ${who(b)}`,
+				`${who(a)} <span class="text-muted">${__("vs.")}</span> ${who(b)}`,
 				"",
 				this.table(["", who(a), who(b)], summary) || this.note(__("No differences.")),
 				toggle
@@ -521,7 +523,7 @@ class NepalCompliancePermissions {
 			this.block(__("Roles"), "", this.table(head, [lists(__("Roles"), a.roles, b.roles, role_link)])) +
 			this.block(
 				__("Nepal Compliance Doctypes"),
-				this.note(__("Differences show as {0} / {1}.", [esc(name(a)), esc(name(b))])),
+				this.note(__("Where they differ, only the user with the right is marked: {0} or {1}.", [who(a), who(b)])),
 				this.table(this.rights_head([__("Doctype")]), doctype_rows, true) || this.note(__("Same rights on every doctype."))
 			) +
 			this.block(
