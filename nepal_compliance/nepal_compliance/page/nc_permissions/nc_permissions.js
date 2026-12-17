@@ -535,7 +535,9 @@ class NepalCompliancePermissions {
 			.filter(Boolean);
 
 		const up = (p) => `${esc(__(p.allow))}: ${esc(p.for_value)}${p.apply_to_all_doctypes ? "" : ` (${esc(__(p.applicable_for))})`}`;
-		const share = (s) => `${esc(__(s.share_doctype))} ${esc(s.share_name)}${s.everyone ? ` (${__("everyone")})` : ""}`;
+		const share = (s) =>
+			`${esc(__(s.share_doctype))} ${esc(s.share_name)}${s.everyone ? ` (${__("everyone")})` : ""}: ` +
+			["read", "write", "submit", "share"].filter((key) => s[key]).map((key) => __(frappe.unscrub(key))).join(", ");
 
 		return (
 			this.block(

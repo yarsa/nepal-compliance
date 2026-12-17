@@ -148,7 +148,7 @@ def extended_doctypes(modules):
 
 
 def role_items(doctype, modules):
-    fields = ["name"] + [f for f in ("report_type", "ref_doctype", "disabled", "is_hidden") if frappe.get_meta(doctype).has_field(f)]
+    fields = ["name"] + [f for f in ("report_type", "ref_doctype", "disabled", "is_hidden", "public", "for_user") if frappe.get_meta(doctype).has_field(f)]
     items = frappe.get_all(doctype, filters={"module": ["in", modules]}, fields=fields, order_by="name asc")
     roles = frappe.get_all(
         "Has Role",
@@ -161,6 +161,11 @@ def role_items(doctype, modules):
         if doctype in ("Report", "Page") and (custom := get_custom_allowed_roles(doctype.lower(), item.name)):
             item["roles"] = sorted(set(custom) | (set(item["roles"]) if doctype == "Page" else set()))
     return items
+
+
+def workspace_open(workspace, user, roles):
+    # same rule as Frappe's Workspace has_permission: private pages are for their owner
+    return workspace.public or not workspace.for_user or workspace.for_user == user or "Workspace Manager" in roles
 
 
 def whitelisted_methods():
@@ -286,9 +291,10 @@ def get_user_access(user: str) -> dict:
     user_perms = get_user_permissions(user)
     doctypes = []
     for name in frappe.get_all("DocType", filters={"module": ["in", modules], "istable": 0}, pluck="name", order_by="name asc"):
-        perms = get_role_permissions(frappe.get_meta(name), user=user)
-        granted = [r for r in rights if perms.get(r)]
+        # if_owner rights only show when is_owner is set; without it read looks unrestricted
+        perms = get_role_permissions(frappe.get_meta(name), user=user, is_owner=True)
         owner_only = [r for r in rights if (perms.get("if_owner") or {}).get(r)]
+        granted = [r for r in rights if perms.get(r) and r not in owner_only]
         doctypes.append({"name": name, "rights": granted, "owner_only": owner_only, "limited_to": limited_to(name, user_perms)})
     # reports, pages and workspaces open only in the desk, which website users and Guest can't reach
     desk = info.user_type == "System User"
@@ -308,7 +314,7 @@ def get_user_access(user: str) -> dict:
         "doctypes": doctypes,
         "reports": [r.name for r in reports] if desk else [],
         "pages": allowed(role_items("Page", modules)),
-        "workspaces": allowed(role_items("Workspace", modules)),
+        "workspaces": allowed([w for w in role_items("Workspace", modules) if workspace_open(w, user, roles)]),
         "shares": shares(
             frappe.get_all("DocType", filters={"module": ["in", modules]}, pluck="name")
             + [d["name"] for d in extended_doctypes(modules)],
