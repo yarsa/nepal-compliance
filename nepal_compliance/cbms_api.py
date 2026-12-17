@@ -260,6 +260,14 @@ class CBMSIntegration:
             frappe.log_error(f"Unexpected error while sending data to CBMS: {str(e)}", "CBMS API")
             return {"message": _("Unexpected error occurred"), "status": "failed", "error": str(e)}
 
+def check_invoice_arg(doc_name: Any, ptype: str) -> None:
+    # RPC can send a JSON object, which get_doc and db.exists would read as filters
+    if isinstance(doc_name, str):
+        if frappe.db.exists("Sales Invoice", doc_name):
+            frappe.has_permission("Sales Invoice", ptype, doc_name, throw=True)
+    elif isinstance(doc_name, (dict, list)) or not hasattr(doc_name, "doctype"):
+        frappe.throw(_("Invalid Sales Invoice"), frappe.PermissionError)
+
 @frappe.whitelist(methods=["POST"])
 def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = None) -> None:
     """Submit sales invoice or return to CBMS via background queue upon submission.
@@ -268,8 +276,7 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
     and string document names (from direct whitelisted RPC invocations).
     """
     # outside the try, so a refusal isn't turned into an error log
-    if isinstance(doc_name, str):
-        frappe.has_permission("Sales Invoice", "submit", doc_name, throw=True)
+    check_invoice_arg(doc_name, "submit")
     try:
         if isinstance(doc_name, Document) or hasattr(doc_name, "doctype") or hasattr(doc_name, "name"):
             doc = doc_name
@@ -314,8 +321,7 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
 @frappe.whitelist()
 def post_sales_invoice_status(doc_name: Any, method: Optional[str] = None) -> dict:
     """Check CBMS configuration status for a given Sales Invoice."""
-    if isinstance(doc_name, str) and frappe.db.exists("Sales Invoice", doc_name):
-        frappe.has_permission("Sales Invoice", "read", doc_name, throw=True)
+    check_invoice_arg(doc_name, "read")
     try:
         invoice_name = getattr(doc_name, "name", doc_name) if hasattr(doc_name, "doctype") or hasattr(doc_name, "name") else doc_name
         if not frappe.db.exists("Sales Invoice", invoice_name):
