@@ -45,12 +45,24 @@ class Period:
         return [field, "between", [self.start, self.end]]
 
 
-def card(label, value, fmt="Currency", indicator=None, previous=None, better=None, note=None, trend=None):
+def card(label, value, fmt="Currency", indicator=None, previous=None, better=None, note=None, trend=None, link=None):
     # value None means there's nothing to measure, not zero
     value = None if value is None else flt(value)
     previous = None if previous is None else flt(previous)
     return {"type": "card", "label": label, "value": value, "format": fmt, "indicator": indicator,
-            "previous": previous, "better": better, "note": note if indicator else None, "trend": trend}
+            "previous": previous, "better": better, "note": note if indicator else None, "trend": trend,
+            "link": link if indicator else None}
+
+
+def records(doctype, filters):
+    # list view route options, so a flagged figure opens the records behind it
+    return {"doctype": doctype, "filters": {f[0]: f[2] if f[1] == "=" else [f[1], f[2]] for f in filters}}
+
+
+def report(name, filters):
+    if not frappe.db.exists("Report", name) or not frappe.get_doc("Report", name).is_permitted():
+        return None
+    return {"report": name, "filters": filters}
 
 
 def chart(title, kind, labels, datasets, width=6, fmt="Currency", colors=None, below_zero=None):
@@ -119,8 +131,10 @@ def sales(p):
     net = total("Sales Invoice", "sum(base_net_total)", base)
     count = total("Sales Invoice", "count(name)", sales_only)
     returns = total("Sales Invoice", "sum(base_net_total)", base + [["is_return", "=", 1]])
-    no_pan = total("Sales Invoice", "count(name)", sales_only + [["tax_id", "is", "not set"]])
-    cancelled = total("Sales Invoice", "count(name)", [["company", "=", p.company], ["docstatus", "=", 2], p.between()])
+    no_pan_filters = sales_only + [["tax_id", "is", "not set"]]
+    no_pan = total("Sales Invoice", "count(name)", no_pan_filters)
+    cancelled_filters = [["company", "=", p.company], ["docstatus", "=", 2], p.between()]
+    cancelled = total("Sales Invoice", "count(name)", cancelled_filters)
     net_series, vat_series = monthly(p, "Sales Invoice", ["sum(base_net_total)", in_base("vat_amount")], base)
     split = [total("Sales Invoice", in_base(f), base) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
     customers = grouped("Sales Invoice", "customer_name", "sum(base_net_total)", base)
@@ -134,9 +148,12 @@ def sales(p):
                  previous=earlier(p, "Sales Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
             card(_("Invoices"), count, "Int", better="up", previous=earlier(p, "Sales Invoice", "count(name)", sales_only)),
             card(_("Average Invoice"), net / count if count else None),
-            card(_("Returns"), abs(returns), indicator="orange" if returns else None, note=_("Review")),
-            card(_("Cancelled Invoices"), cancelled, "Int", indicator="red" if cancelled else None, note=_("Review")),
-            card(_("Invoices Without Buyer PAN"), no_pan, "Int", indicator="orange" if no_pan else None, note=_("Review")),
+            card(_("Returns"), abs(returns), indicator="orange" if returns else None, note=_("Review"),
+                 link=records("Sales Invoice", base + [["is_return", "=", 1]])),
+            card(_("Cancelled Invoices"), cancelled, "Int", indicator="red" if cancelled else None, note=_("Review"),
+                 link=records("Sales Invoice", cancelled_filters)),
+            card(_("Invoices Without Buyer PAN"), no_pan, "Int", indicator="orange" if no_pan else None, note=_("Review"),
+                 link=records("Sales Invoice", no_pan_filters)),
             chart(_("Sales and Output VAT by Month"), "bar", p.labels,
                   [{"name": _("Net Sales"), "values": net_series}, {"name": _("Output VAT"), "values": vat_series}], 12),
             chart(_("Top Customers"), "ranking", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
@@ -161,8 +178,10 @@ def cbms(p):
         "title": _("IRD CBMS"),
         "widgets": [
             card(_("Synced"), synced, "Int", indicator="green" if synced and not (failed or pending) else None, note=_("All sent")),
-            card(_("Failed"), failed, "Int", indicator="red" if failed else None, note=_("Resend")),
-            card(_("Not Sent"), pending, "Int", indicator="orange" if pending else None, note=_("Pending")),
+            card(_("Failed"), failed, "Int", indicator="red" if failed else None, note=_("Resend"),
+                 link=records("Sales Invoice", base + [["cbms_status", "=", "Failed"]])),
+            card(_("Not Sent"), pending, "Int", indicator="orange" if pending else None, note=_("Pending"),
+                 link=records("Sales Invoice", base + [["cbms_status", "not in", ["Success", "Failed"]]])),
             card(_("Success Rate"), synced * 100 / sent if sent else None, "Percent"),
             chart(_("Sync Status"), "donut", [_("Synced"), _("Failed"), _("Not Sent")],
                   [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int", colors=["green", "red", "orange"]),
@@ -220,7 +239,8 @@ def vat_tds(p):
         card(_("Output VAT"), sum(output), previous=output_before, trend=p.so_far(output)),
         card(_("Input VAT"), sum(inputs), previous=input_before, trend=p.so_far(inputs)),
         card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green" if sum(net) < 0 else None,
-             note=_("Due") if sum(net) > 0 else _("Credit"), previous=net_before, better="down", trend=p.so_far(net)),
+             note=_("Due") if sum(net) > 0 else _("Credit"), previous=net_before, better="down", trend=p.so_far(net),
+             link=report("Vat Return Report", {"from_nepali_date": p.start, "to_nepali_date": p.end})),
         card(_("TDS Withheld on Purchases"), tds),
     ]
     if readable("Payment Entry"):
