@@ -28,7 +28,8 @@ add_to_apps_screen = [
 app_include_css = [
     "/assets/nepal_compliance/css/nepali_calendar.css?v=sheet-2",
     "/assets/nepal_compliance/css/date.css?v=bs-calendar-2",
-    "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2"]
+    "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2",
+    "/assets/nepal_compliance/css/nc_workspace.css?v=1"]
 
 app_include_js = [
     "/assets/nepal_compliance/js/nepali_date_lib.js",
@@ -131,6 +132,7 @@ after_migrate = [
     "nepal_compliance.biometric_attendance.ensure_sync_role",
     "nepal_compliance.form_layout.apply_form_layout",
     "nepal_compliance.onboarding.sync_all",
+    "nepal_compliance.home.ensure_home_block",
 ]
 after_sync = ["nepal_compliance.custom_code.payroll.salary_structure.create_salary_structures",
               "nepal_compliance.custom_code.leave_type.leave_type.setup_default_leave_types"]
