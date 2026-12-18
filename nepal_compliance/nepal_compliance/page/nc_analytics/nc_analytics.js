@@ -179,14 +179,17 @@ class NepalComplianceAnalytics {
 
 	kpis(items) {
 		const tiles = items.map(({ card, href, caption }) => {
-			const tag = href ? "a" : "div";
+			// a section link wins; otherwise a card's own link, e.g. the VAT credit to its report
+			const target = !href && card.link ? this.targets.push(card.link) - 1 : null;
+			const tag = href ? "a" : target != null ? "button" : "div";
 			const dot = card.indicator ? `<span class="nc-analytics-dot nc-analytics-dot--${card.indicator}"></span>` : "";
 			const change = this.change(card);
 			const progress = card.format === "Percent" && card.value != null
 				? `<div class="nc-analytics-progress"><span style="width: ${Math.min(Math.max(card.value, 0), 100)}%"></span></div>`
 				: "";
 			const meta = change || (caption ? `<span>${frappe.utils.escape_html(caption)}</span>` : "");
-			return `<${tag} class="nc-analytics-kpi" ${href ? `href="/app/nc-analytics/${href}"` : ""}>
+			const attrs = href ? `href="/app/nc-analytics/${href}"` : target != null ? `type="button" data-target="${target}"` : "";
+			return `<${tag} class="nc-analytics-kpi" ${attrs}>
 				<div class="nc-analytics-kpi-label">${frappe.utils.escape_html(card.label)}${dot}</div>
 				<div class="nc-analytics-kpi-value">${this.format(card.value, card.format)}</div>
 				${meta ? `<div class="nc-analytics-kpi-meta">${meta}</div>` : ""}
