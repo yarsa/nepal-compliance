@@ -31,8 +31,12 @@ frappe.provide("nepal_compliance.home");
 			this.body = $(root.querySelector(".nc-home"));
 			this.body.on("click", "[data-target]", (e) => this.open(this.targets[e.currentTarget.dataset.target]));
 			this.body.on("click", "[data-retry]", () => this.load());
+			// the page's [data-theme] can't reach into the shadow root, so copy it onto the block
+			const set_theme = () => this.body.attr("data-theme", document.documentElement.dataset.theme || "light");
+			set_theme();
 			const theme = new MutationObserver(() => {
 				if (!root.host.isConnected) return theme.disconnect();
+				set_theme();
 				if (this.data) this.render();
 			});
 			theme.observe(document.documentElement, {
@@ -144,9 +148,10 @@ frappe.provide("nepal_compliance.home");
 		}
 
 		panel(c, i) {
+			const insight = this.insight(c);
 			return `<section class="nc-home-panel">
 				<div class="nc-home-panel-title">${esc(c.title)}</div>
-				<div class="nc-home-panel-subtitle">${esc(this.insight(c))}</div>
+				${insight ? `<div class="nc-home-panel-subtitle">${esc(insight)}</div>` : ""}
 				<div class="nc-home-chart" id="nc-home-chart-${i}"></div>
 			</section>`;
 		}
@@ -208,7 +213,8 @@ frappe.provide("nepal_compliance.home");
 		insight(c) {
 			// the running month is partial, so findings come from the full months before it
 			const running = c.labels.length === this.data.labels.length;
-			const full = Math.max(c.labels.length - (running ? 1 : 0), 1);
+			const full = c.labels.length - (running ? 1 : 0);
+			if (!full) return "";
 			const month = (i) => c.labels[i].split(" ")[0];
 			const [first, second] = c.datasets;
 			const negative = first.values.slice(0, full).map((v, i) => (v < 0 ? month(i) : null)).filter(Boolean);
