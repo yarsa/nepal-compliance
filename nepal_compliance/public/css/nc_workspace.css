@@ -1,0 +1,39 @@
+.widget.shortcut-widget-box.nc-tile {
+	justify-content: center;
+	min-height: 42px;
+	padding: 0 var(--padding-md);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+}
+
+.widget.shortcut-widget-box.nc-tile:hover {
+	background: var(--fg-hover-color);
+}
+
+.widget.shortcut-widget-box.nc-tile .widget-head {
+	align-items: center;
+}
+
+.widget.shortcut-widget-box.nc-tile .widget-title {
+	display: flex;
+	align-items: center;
+	gap: var(--padding-sm);
+	min-width: 0;
+	font-weight: 400;
+}
+
+.widget.shortcut-widget-box.nc-tile .widget-title .icon {
+	flex: none;
+	margin: 0;
+	--icon-stroke: var(--text-muted);
+}
+
+.widget.shortcut-widget-box.nc-tile:hover .widget-title {
+	color: var(--text-color) !important;
+}
+
+/* only the link arrow; edit controls and count pills live in the same box */
+.widget.shortcut-widget-box.nc-tile .widget-control > .icon {
+	display: none;
+}

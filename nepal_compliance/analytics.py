@@ -32,11 +32,11 @@ class Period:
             day += timedelta(days=1)
 
     def so_far(self, series):
-        # months up to today, so a year in progress doesn't trail off to zero
+        # full months only: a running month is partial, a closed year keeps every month
         today = getdate(nowdate())
         if today < self.start:
             return None
-        return series[: self.month_of(min(today, self.end)) + 1]
+        return series if today > self.end else series[: self.month_of(today)]
 
     def month_of(self, day):
         return self._days.get(getdate(day))
@@ -45,12 +45,24 @@ class Period:
         return [field, "between", [self.start, self.end]]
 
 
-def card(label, value, fmt="Currency", indicator=None, previous=None, better=None, note=None, trend=None):
+def card(label, value, fmt="Currency", indicator=None, previous=None, better=None, note=None, trend=None, link=None):
     # value None means there's nothing to measure, not zero
     value = None if value is None else flt(value)
     previous = None if previous is None else flt(previous)
     return {"type": "card", "label": label, "value": value, "format": fmt, "indicator": indicator,
-            "previous": previous, "better": better, "note": note if indicator else None, "trend": trend}
+            "previous": previous, "better": better, "note": note if indicator else None, "trend": trend,
+            "link": link if indicator else None}
+
+
+def records(doctype, filters):
+    # list view route options, so a flagged figure opens the records behind it
+    return {"doctype": doctype, "filters": {f[0]: f[2] if f[1] == "=" else [f[1], f[2]] for f in filters}}
+
+
+def report(name, filters):
+    if not frappe.db.exists("Report", name) or not frappe.get_doc("Report", name).is_permitted():
+        return None
+    return {"report": name, "filters": filters}
 
 
 def chart(title, kind, labels, datasets, width=6, fmt="Currency", colors=None, below_zero=None):
@@ -69,6 +81,17 @@ def readable(*doctypes):
 def in_base(field):
     # VAT summary fields are stored in the invoice currency
     return f"sum({field} * conversion_rate)"
+
+
+def claimable(company, for_link=False):
+    # bills ticked "Exclude from IRD Register", and their returns, claim no input VAT; the customs bill does
+    if not frappe.db.has_column("Purchase Invoice", "exclude_from_ird_register"):
+        return []
+    # totals need every excluded bill; a link goes to the browser, so it names only bills the user can read
+    excluded = (frappe.get_list if for_link else frappe.get_all)(
+        "Purchase Invoice", filters={"company": company, "exclude_from_ird_register": 1}, pluck="name", limit=0
+    )
+    return [["exclude_from_ird_register", "=", 0]] + ([["return_against", "not in", excluded]] if excluded else [])
 
 
 def count(doctype, filters):
@@ -119,8 +142,10 @@ def sales(p):
     net = total("Sales Invoice", "sum(base_net_total)", base)
     count = total("Sales Invoice", "count(name)", sales_only)
     returns = total("Sales Invoice", "sum(base_net_total)", base + [["is_return", "=", 1]])
-    no_pan = total("Sales Invoice", "count(name)", sales_only + [["tax_id", "is", "not set"]])
-    cancelled = total("Sales Invoice", "count(name)", [["company", "=", p.company], ["docstatus", "=", 2], p.between()])
+    no_pan_filters = sales_only + [["tax_id", "is", "not set"]]
+    no_pan = total("Sales Invoice", "count(name)", no_pan_filters)
+    cancelled_filters = [["company", "=", p.company], ["docstatus", "=", 2], p.between()]
+    cancelled = total("Sales Invoice", "count(name)", cancelled_filters)
     net_series, vat_series = monthly(p, "Sales Invoice", ["sum(base_net_total)", in_base("vat_amount")], base)
     split = [total("Sales Invoice", in_base(f), base) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
     customers = grouped("Sales Invoice", "customer_name", "sum(base_net_total)", base)
@@ -134,9 +159,12 @@ def sales(p):
                  previous=earlier(p, "Sales Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
             card(_("Invoices"), count, "Int", better="up", previous=earlier(p, "Sales Invoice", "count(name)", sales_only)),
             card(_("Average Invoice"), net / count if count else None),
-            card(_("Returns"), abs(returns), indicator="orange" if returns else None, note=_("Review")),
-            card(_("Cancelled Invoices"), cancelled, "Int", indicator="red" if cancelled else None, note=_("Review")),
-            card(_("Invoices Without Buyer PAN"), no_pan, "Int", indicator="orange" if no_pan else None, note=_("Review")),
+            card(_("Returns"), abs(returns), indicator="orange" if returns else None, note=_("Review"),
+                 link=records("Sales Invoice", base + [["is_return", "=", 1]])),
+            card(_("Cancelled Invoices"), cancelled, "Int", indicator="red" if cancelled else None, note=_("Review"),
+                 link=records("Sales Invoice", cancelled_filters)),
+            card(_("Invoices Without Buyer PAN"), no_pan, "Int", indicator="orange" if no_pan else None, note=_("Review"),
+                 link=records("Sales Invoice", no_pan_filters)),
             chart(_("Sales and Output VAT by Month"), "bar", p.labels,
                   [{"name": _("Net Sales"), "values": net_series}, {"name": _("Output VAT"), "values": vat_series}], 12),
             chart(_("Top Customers"), "ranking", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
@@ -161,8 +189,10 @@ def cbms(p):
         "title": _("IRD CBMS"),
         "widgets": [
             card(_("Synced"), synced, "Int", indicator="green" if synced and not (failed or pending) else None, note=_("All sent")),
-            card(_("Failed"), failed, "Int", indicator="red" if failed else None, note=_("Resend")),
-            card(_("Not Sent"), pending, "Int", indicator="orange" if pending else None, note=_("Pending")),
+            card(_("Failed"), failed, "Int", indicator="red" if failed else None, note=_("Resend"),
+                 link=records("Sales Invoice", base + [["cbms_status", "=", "Failed"]])),
+            card(_("Not Sent"), pending, "Int", indicator="orange" if pending else None, note=_("Pending"),
+                 link=records("Sales Invoice", base + [["cbms_status", "not in", ["Success", "Failed"]]])),
             card(_("Success Rate"), synced * 100 / sent if sent else None, "Percent"),
             chart(_("Sync Status"), "donut", [_("Synced"), _("Failed"), _("Not Sent")],
                   [{"name": _("Invoices"), "values": [synced, failed, pending]}], fmt="Int", colors=["green", "red", "orange"]),
@@ -177,7 +207,9 @@ def purchases(p):
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
     bills = base + [["is_return", "=", 0]]
     non_vat = frappe.get_all("Supplier", filters={"is_not_vat_registered": 1}, pluck="name")
-    net_series, vat_series = monthly(p, "Purchase Invoice", ["sum(base_net_total)", in_base("vat_amount")], base)
+    net_series = monthly(p, "Purchase Invoice", ["sum(base_net_total)"], base)[0]
+    claimed = base + claimable(p.company)
+    vat_series = monthly(p, "Purchase Invoice", [in_base("vat_amount")], claimed)[0]
     split = [total("Purchase Invoice", in_base(f), base) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
     suppliers = grouped("Purchase Invoice", "supplier_name", "sum(base_net_total)", base)
     return {
@@ -185,8 +217,8 @@ def purchases(p):
         "widgets": [
             card(_("Net Purchases"), total("Purchase Invoice", "sum(base_net_total)", base),
                  previous=earlier(p, "Purchase Invoice", "sum(base_net_total)", base), trend=p.so_far(net_series)),
-            card(_("Input VAT"), total("Purchase Invoice", in_base("vat_amount"), base),
-                 previous=earlier(p, "Purchase Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
+            card(_("Input VAT"), total("Purchase Invoice", in_base("vat_amount"), claimed),
+                 previous=earlier(p, "Purchase Invoice", in_base("vat_amount"), claimed), trend=p.so_far(vat_series)),
             card(_("Imports"), total("Purchase Invoice", "count(name)", bills + [["customs_declaration_number", "is", "set"]]), "Int"),
             card(_("From Non-VAT Suppliers"),
                  total("Purchase Invoice", "sum(base_net_total)", base + [["supplier", "in", non_vat]]) if non_vat else 0),
@@ -207,20 +239,21 @@ def vat_tds(p):
         return None
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
     output = monthly(p, "Sales Invoice", [in_base("vat_amount")], base)[0]
-    inputs = monthly(p, "Purchase Invoice", [in_base("vat_amount")], base)[0]
+    inputs = monthly(p, "Purchase Invoice", [in_base("vat_amount")], base + claimable(p.company))[0]
     net = [o - i for o, i in zip(output, inputs)]
     tds = total(
         "Purchase Invoice", "sum(`tabPurchase Taxes and Charges`.base_tax_amount)",
         base + [["Purchase Taxes and Charges", "is_tax_withholding_account", "=", 1]],
     )
     output_before = earlier(p, "Sales Invoice", in_base("vat_amount"), base)
-    input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base)
+    input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base + claimable(p.company))
     net_before = None if output_before is None else output_before - input_before
     widgets = [
         card(_("Output VAT"), sum(output), previous=output_before, trend=p.so_far(output)),
         card(_("Input VAT"), sum(inputs), previous=input_before, trend=p.so_far(inputs)),
         card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green" if sum(net) < 0 else None,
-             note=_("Due") if sum(net) > 0 else _("Credit"), previous=net_before, better="down", trend=p.so_far(net)),
+             note=_("Due") if sum(net) > 0 else _("Credit"), previous=net_before, better="down", trend=p.so_far(net),
+             link=report("Vat Return Report", {"company": p.company, "from_nepali_date": p.start, "to_nepali_date": p.end})),
         card(_("TDS Withheld on Purchases"), tds),
     ]
     if readable("Payment Entry"):
@@ -299,7 +332,7 @@ def tax_this_month(doctype, filters=None):
     value = total(doctype, in_base("vat_amount"), [
         ["company", "=", company], ["docstatus", "=", 1],
         ["posting_date", "between", [today.replace(day=1), today]],
-    ]) if frappe.has_permission(doctype, "read") else 0
+    ] + (claimable(company) if doctype == "Purchase Invoice" else [])) if frappe.has_permission(doctype, "read") else 0
     currency = frappe.get_cached_value("Company", company, "default_currency") if company else None
     return fmt_money(value, precision=0, currency=currency)
 
@@ -348,9 +381,13 @@ def check_company(company):
         frappe.throw(_("You are not permitted to view analytics for {0}.").format(company), frappe.PermissionError)
 
 
+def analytics_allowed():
+    return frappe.get_doc("Page", PAGE).is_permitted()
+
+
 @frappe.whitelist()
 def get_dashboard(company: str | None = None, fiscal_year: str | None = None):
-    if not frappe.get_doc("Page", PAGE).is_permitted():
+    if not analytics_allowed():
         frappe.throw(_("You are not permitted to view analytics."), frappe.PermissionError)
     company = company or frappe.defaults.get_user_default("Company")
     fiscal_year = fiscal_year or current_fiscal_year()
@@ -364,10 +401,13 @@ def get_dashboard(company: str | None = None, fiscal_year: str | None = None):
     previous = previous_period(getdate(start), getdate(end))
     period = Period(company, start, end, previous)
     sections = [build(period) for build in (sales, cbms, purchases, vat_tds, payroll, compliance)]
+    running = period.month_of(nowdate())
     return {
         "company": company,
         "fiscal_year": fiscal_year,
         "currency": frappe.get_cached_value("Company", company, "default_currency"),
         "comparison": {"start": str(previous[0]), "end": str(previous[1])} if previous else None,
         "sections": [s for s in sections if s and s["widgets"]],
+        # monthly charts run up to the current month; a closed or future year shows every month
+        "plot_months": None if running is None else running + 1,
     }

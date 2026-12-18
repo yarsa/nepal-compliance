@@ -1,0 +1,53 @@
+name: Retarget PR to develop
+
+# Only develop goes into staging and only staging into master; every other PR belongs on develop.
+# PR Size Check runs on each opened PR and base change, and this follows it with a token
+# that can edit PRs. It reads PR data through the API only and never runs PR code.
+on:
+  workflow_run:
+    workflows: ["PR Size Check"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retarget:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const run = context.payload.workflow_run;
+            // a fork PR isn't listed on the run, so find it by its head branch
+            const { data: prs } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: 'open',
+              head: `${run.head_repository.owner.login}:${run.head_branch}`,
+            });
+            const source = { staging: 'develop', master: 'staging' };
+            for (const pr of prs) {
+              const allowed = source[pr.base.ref];
+              if (!allowed) continue;
+              if (pr.head.repo?.full_name === `${owner}/${repo}` && pr.head.ref === allowed) continue;
+              await github.rest.pulls.update({ owner, repo, pull_number: pr.number, base: 'develop' });
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pr.number,
+                body: [
+                  `Thanks for the pull request, @${pr.user.login}! It was opened against \`${pr.base.ref}\`, `
+                    + `so it has been moved to \`develop\`, where all work lands.`,
+                  ``,
+                  `\`${pr.base.ref}\` only takes changes from \`${allowed}\`. `
+                    + `If the diff now shows extra commits, rebase your branch on \`develop\`.`,
+                ].join('\n'),
+              });
+              console.log(`PR #${pr.number}: ${pr.base.ref} -> develop`);
+            }
