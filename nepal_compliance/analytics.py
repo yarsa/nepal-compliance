@@ -83,12 +83,12 @@ def in_base(field):
     return f"sum({field} * conversion_rate)"
 
 
-def claimable(company):
+def claimable(company, for_link=False):
     # bills ticked "Exclude from IRD Register", and their returns, claim no input VAT; the customs bill does
     if not frappe.db.has_column("Purchase Invoice", "exclude_from_ird_register"):
         return []
-    # get_list, so the names can go into a card link without showing invoices the user can't read
-    excluded = frappe.get_list(
+    # totals need every excluded bill; a link goes to the browser, so it names only bills the user can read
+    excluded = (frappe.get_list if for_link else frappe.get_all)(
         "Purchase Invoice", filters={"company": company, "exclude_from_ird_register": 1}, pluck="name", limit=0
     )
     return [["exclude_from_ird_register", "=", 0]] + ([["return_against", "not in", excluded]] if excluded else [])
@@ -401,10 +401,13 @@ def get_dashboard(company: str | None = None, fiscal_year: str | None = None):
     previous = previous_period(getdate(start), getdate(end))
     period = Period(company, start, end, previous)
     sections = [build(period) for build in (sales, cbms, purchases, vat_tds, payroll, compliance)]
+    running = period.month_of(nowdate())
     return {
         "company": company,
         "fiscal_year": fiscal_year,
         "currency": frappe.get_cached_value("Company", company, "default_currency"),
         "comparison": {"start": str(previous[0]), "end": str(previous[1])} if previous else None,
         "sections": [s for s in sections if s and s["widgets"]],
+        # monthly charts run up to the current month; a closed or future year shows every month
+        "plot_months": None if running is None else running + 1,
     }

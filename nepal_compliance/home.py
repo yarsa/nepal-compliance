@@ -76,7 +76,7 @@ def get_home(company: str | None = None):
             **card(label, total(doctype, expr, base + extra + [this_month]), previous=total(doctype, expr, base + extra + [last_days]),
                    trend=series[key][:current]),
             "period": data["month"],
-            "link": records(doctype, base + extra + [this_month]),
+            "link": records(doctype, base + (claimable(company, for_link=True) if extra else []) + [this_month]),
         })
     if sales_ok and purchase_ok:
         out_last = total("Sales Invoice", in_base("vat_amount"), base + [last_full])
