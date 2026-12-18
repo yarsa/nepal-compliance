@@ -73,9 +73,19 @@
 	color: var(--text-color);
 }
 
-a.nc-analytics-kpi:hover {
+button.nc-analytics-kpi {
+	text-align: left;
+}
+
+a.nc-analytics-kpi:hover,
+button.nc-analytics-kpi:hover {
 	text-decoration: none;
 	box-shadow: var(--shadow-sm);
+}
+
+button.nc-analytics-kpi:focus-visible {
+	outline: 2px solid var(--gray-400);
+	outline-offset: 1px;
 }
 
 .nc-analytics-kpi-label {
