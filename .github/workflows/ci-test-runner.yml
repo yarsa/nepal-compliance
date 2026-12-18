@@ -45,6 +45,18 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
+  calendars:
+    name: BS Calendar Check
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      # Server and browser must convert every BS month the same way.
+      - run: python3 scripts/check_bs_calendars.py
+
   tests:
     name: Frappe Tests (v15)
     needs: changes
