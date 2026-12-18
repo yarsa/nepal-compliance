@@ -31,9 +31,11 @@ def execute(filters=None):
     if exclusion := ird_purchase_exclusion_condition("pi"):
         purchase_conditions += f" AND {exclusion}"
 
-    if filters.get("company"):
-        conditions += " AND si.company = %(company)s"
-        purchase_conditions += " AND pi.company = %(company)s"
+    # one company, so every amount is in one base currency
+    if not filters.get("company"):
+        frappe.throw(_("Select a company."))
+    conditions += " AND si.company = %(company)s"
+    purchase_conditions += " AND pi.company = %(company)s"
 
     from_nepali_date = filters.get("from_nepali_date")
     to_nepali_date = filters.get("to_nepali_date")
@@ -82,8 +84,7 @@ def execute(filters=None):
         'from_nepali_date': from_nepali_date,
         'to_nepali_date': to_nepali_date
     }
-    if filters.get("company"):
-        params["company"] = filters.get("company")
+    params["company"] = filters.get("company")
     if filters.get("customer"):
         params["customer"] = filters.get("customer")
     if filters.get("supplier"):
@@ -146,7 +147,7 @@ def execute(filters=None):
                 0,
                 purchase['purchase_amount'],
                 purchase_vat,
-                purchase_vat
+                -purchase_vat
             ])
             total_purchase_amount += purchase['purchase_amount'] or 0
             total_purchase_vat += purchase_vat
