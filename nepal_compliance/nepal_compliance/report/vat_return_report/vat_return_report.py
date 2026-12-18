@@ -23,11 +23,13 @@ def execute(filters=None):
         _("Date") + ":Date:150",
         _("Customer/Supplier") + ":Data:200",
         _("VAT/PAN Number") + ":Data:150",
-        _("Sales Amount") + ":Currency:150",
-        _("VAT Collected (Sales)") + ":Currency:150",
-        _("Purchase Amount") + ":Currency:150",
-        _("VAT Paid (Purchase)") + ":Currency:150",
-        _("Net VAT Payable/Receivable") + ":Currency:250"
+        _("Sales Amount") + ":Currency/currency:150",
+        _("VAT Collected (Sales)") + ":Currency/currency:150",
+        _("Purchase Amount") + ":Currency/currency:150",
+        _("VAT Paid (Purchase)") + ":Currency/currency:150",
+        _("Net VAT Payable/Receivable") + ":Currency/currency:250",
+        # amounts are in the company currency
+        {"label": _("Currency"), "fieldname": "currency", "fieldtype": "Link", "options": "Currency", "hidden": 1},
     ]
     data = []
     
@@ -103,6 +105,7 @@ def execute(filters=None):
         'to_nepali_date': to_nepali_date
     }
     params["company"] = filters.get("company")
+    currency = frappe.get_cached_value("Company", params["company"], "default_currency")
     params["sales_vat_account"], params["purchase_vat_account"] = accounts["sales"], accounts["purchase"]
     if filters.get("customer"):
         params["customer"] = filters.get("customer")
@@ -130,7 +133,8 @@ def execute(filters=None):
                 sale['sales_vat'],
                 purchase['purchase_amount'],
                 purchase_vat,
-                net_vat
+                net_vat,
+                currency,
             ])
             total_sales_amount += sale['sales_amount'] or 0
             total_sales_vat += sale['sales_vat'] or 0
@@ -149,7 +153,8 @@ def execute(filters=None):
                 sale['sales_vat'],
                 0,
                 0,
-                net_vat
+                net_vat,
+                currency,
             ])
             total_sales_amount += sale['sales_amount'] or 0
             total_sales_vat += sale['sales_vat'] or 0
@@ -168,7 +173,8 @@ def execute(filters=None):
                 0,
                 purchase['purchase_amount'],
                 purchase_vat,
-                -purchase_vat
+                -purchase_vat,
+                currency,
             ])
             total_purchase_amount += purchase['purchase_amount'] or 0
             total_purchase_vat += purchase_vat
@@ -180,6 +186,7 @@ def execute(filters=None):
         total_sales_vat,
         total_purchase_amount,
         total_purchase_vat,
-        total_net_vat
+        total_net_vat,
+        currency,
     ])
     return columns, data
