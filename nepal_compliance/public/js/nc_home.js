@@ -34,16 +34,22 @@ frappe.provide("nepal_compliance.home");
 			// the page's [data-theme] can't reach into the shadow root, so copy it onto the block
 			const set_theme = () => this.body.attr("data-theme", document.documentElement.dataset.theme || "light");
 			set_theme();
-			const theme = new MutationObserver(() => {
+			const theme = (this.theme = new MutationObserver(() => {
 				if (!root.host.isConnected) return theme.disconnect();
 				set_theme();
 				if (this.data) this.render();
-			});
+			}));
 			theme.observe(document.documentElement, {
 				attributes: true,
 				attributeFilter: ["data-theme"],
 			});
 			this.load();
+		}
+
+		dispose() {
+			this.theme.disconnect();
+			this.charts.forEach((chart) => chart.destroy());
+			this.charts = [];
 		}
 
 		load() {
@@ -88,7 +94,8 @@ frappe.provide("nepal_compliance.home");
 					format: "Int",
 					indicator: sync.failed ? "red" : null,
 					period: data.fiscal_year,
-					caption: sync.not_sent ? __("{0} not sent", [sync.not_sent]) : __("All sent"),
+					// "All sent" only when every invoice went through
+					caption: sync.not_sent ? __("{0} not sent", [sync.not_sent]) : !sync.failed && sync.synced ? __("All sent") : null,
 					link: data.attention.flags.find((f) => f.indicator === "red" && f.link?.filters?.cbms_status)?.link,
 				});
 			}
@@ -291,5 +298,9 @@ frappe.provide("nepal_compliance.home");
 		}
 	}
 
-	nepal_compliance.home.mount = (root) => new Home(root);
+	// a widget refresh builds a new block without removing the old one, so drop it here
+	nepal_compliance.home.mount = (root) => {
+		nepal_compliance.home.active?.dispose();
+		return (nepal_compliance.home.active = new Home(root));
+	};
 })();

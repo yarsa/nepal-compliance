@@ -1,0 +1,61 @@
+name: Repo Checks
+
+on:
+  push:
+    branches: ["develop", "staging", "master"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  patches:
+    name: Patches Listed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/check_patches.py
+
+  modified:
+    name: Modified Dates Bumped
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/check_modified_dates.py "${{ github.event.pull_request.base.sha }}"
+
+  gitleaks:
+    name: Secret Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      VERSION: 8.30.1
+      SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # the CLI is MIT licensed and free; gitleaks-action needs a licence key for organisations
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+
+      # only the new commits, so old history doesn't fail every run; -m also shows what a merge itself adds
+      - name: Scan new commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            range="$HEAD~1..$HEAD"
+          else
+            range="$BASE..$HEAD"
+          fi
+          ./gitleaks git --log-opts="-m $range" --redact --no-banner --verbose

@@ -70,7 +70,8 @@ class NepalComplianceAnalytics {
 				this.currency = data.currency;
 				this.comparison = data.comparison;
 				this.plot_months = data.plot_months;
-				this.months = Math.max(0, ...data.sections.flatMap((s) => this.cards(s).map((c) => c.trend?.length || 0))) || null;
+				// full months so far, 0 in the year's first month; null for a closed or future year
+				this.months = data.plot_months == null ? null : data.plot_months - 1;
 				if (!this.company.get_value() && data.company) this.company.set_value(data.company);
 				if (!this.fiscal_year.get_value() && data.fiscal_year) this.fiscal_year.set_value(data.fiscal_year);
 				this.render();
@@ -313,7 +314,8 @@ class NepalComplianceAnalytics {
 			return __("{0} is {1}%", [widget.labels[top], share(values[top])]);
 		}
 		if (!this.monthly(widget.labels)) return __("{0} in total", [this.format(total, widget.format)]);
-		const count = this.months || widget.labels.length;
+		const count = this.months ?? widget.labels.length;
+		if (!count) return "";
 		const month = (i) => widget.labels[i].split(" ")[0];
 		const negative = widget.datasets.find((d) => d.values.slice(0, count).some((v) => v < 0));
 		if (negative) {

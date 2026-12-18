@@ -48,8 +48,14 @@ def execute(filters=None):
     if not filters.get("company"):
         frappe.throw(_("Select a company."))
     accounts = get_configured_vat_accounts().get(filters.get("company")) or {}
-    if not accounts.get("sales") or not accounts.get("purchase"):
-        frappe.throw(_("Set the sales and purchase VAT accounts for {0} in Nepal Compliance Settings.").format(filters.get("company")))
+    # only the side the report shows needs its account
+    sides = {"Customer": ("sales",), "Supplier": ("purchase",)}.get(filters.get("party_type"), ("sales", "purchase"))
+    if missing := tuple(side for side in sides if not accounts.get(side)):
+        message = {
+            ("sales",): _("Set the sales VAT account for {0} in Nepal Compliance Settings."),
+            ("purchase",): _("Set the purchase VAT account for {0} in Nepal Compliance Settings."),
+        }.get(missing, _("Set the sales and purchase VAT accounts for {0} in Nepal Compliance Settings."))
+        frappe.throw(message.format(filters.get("company")))
     conditions += " AND si.company = %(company)s"
     purchase_conditions += " AND pi.company = %(company)s"
 
@@ -78,7 +84,9 @@ def execute(filters=None):
 
     # company currency, and the same VAT figure the invoice summary and the dashboards use
     sales_invoices_query = """
-        SELECT si.name AS invoice_no, si.posting_date, si.customer AS customer, COALESCE(si.vat_number, si.tax_id) AS vat_number, si.base_rounded_total AS sales_amount,
+        SELECT si.name AS invoice_no, si.posting_date, si.customer AS customer, COALESCE(si.vat_number, si.tax_id) AS vat_number,
+               -- rounded total is 0 when rounding is off, on the invoice or in Global Defaults
+               COALESCE(NULLIF(si.base_rounded_total, 0), si.base_grand_total) AS sales_amount,
                {vat} AS sales_vat
         FROM `tabSales Invoice` si
         WHERE {conditions}
@@ -106,7 +114,7 @@ def execute(filters=None):
     }
     params["company"] = filters.get("company")
     currency = frappe.get_cached_value("Company", params["company"], "default_currency")
-    params["sales_vat_account"], params["purchase_vat_account"] = accounts["sales"], accounts["purchase"]
+    params["sales_vat_account"], params["purchase_vat_account"] = accounts.get("sales"), accounts.get("purchase")
     if filters.get("customer"):
         params["customer"] = filters.get("customer")
     if filters.get("supplier"):
