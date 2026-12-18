@@ -120,6 +120,7 @@ jinja = {
                 "nepal_compliance.nepali_date_utils.utils.bs_date",
                 "nepal_compliance.amount_in_words.nepali_money_in_words",
                 "nepal_compliance.print_seal.get_print_seal",
+                "nepal_compliance.invoice_pdf.get_print_count",
                 "nepal_compliance.utils.vat_free_item_keys",
                 ]
 }

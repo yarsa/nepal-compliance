@@ -201,7 +201,8 @@ class ColumnDetail(BaseAuditTrail):
             "company",
             "name as document_name",
             "owner as created_by",
-            "docstatus"
+            "docstatus",
+            "creation",
         ]
 
         if doctype in DOC["grand_total"]:
@@ -236,17 +237,19 @@ class ColumnDetail(BaseAuditTrail):
             print_count = 0
             printed_by_user = ""
             if doctype in ["Purchase Invoice", "Sales Invoice"]:
-                print_count = frappe.db.count("Access Log",{
-                "reference_document": row["document_name"],
-                "file_type": "PDF",
-                "method": "Print",
-            })
+                print_filters = {
+                    "export_from": doctype,
+                    "reference_document": row["document_name"],
+                    "file_type": "PDF",
+                    "method": "Print",
+                }
+                # Prints of a rolled-back submission that held this name do not count.
+                if row.get("creation"):
+                    print_filters["creation"] = (">=", row["creation"])
+                print_count = frappe.db.count("Access Log", print_filters)
             if print_count > 0:
-                access_logs = frappe.db.get_all("Access Log", filters={
-                "reference_document": row["document_name"],
-                "file_type": "PDF",
-                "method": "Print",
-            }, fields=["user"], limit=1, order_by="creation desc")
+                access_logs = frappe.db.get_all("Access Log", filters=print_filters,
+                    fields=["user"], limit=1, order_by="creation desc")
             
                 if access_logs:
                     printed_by_user = access_logs[0]["user"]
