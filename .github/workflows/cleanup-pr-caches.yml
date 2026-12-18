@@ -1,0 +1,42 @@
+name: Clean Up PR Caches
+
+# A PR's caches are only used by that PR, so drop them once it closes,
+# leaving the 10 GB cache space to develop, staging and master.
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "30 1 * * *"
+
+permissions: {}
+
+jobs:
+  cleanup:
+    # a fork PR's token can't delete caches; the daily run catches those
+    if: github.event_name == 'schedule' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR" ]; then
+            refs="refs/pull/$PR/merge"
+          else
+            refs=$(gh cache list --limit 1000 --json ref --jq '.[].ref | select(startswith("refs/pull/"))' | sort -u)
+          fi
+          for ref in $refs; do
+            number=$(cut -d/ -f3 <<< "$ref")
+            if [ -z "$PR" ] && [ "$(gh pr view "$number" --json state --jq .state)" = "OPEN" ]; then
+              continue
+            fi
+            for id in $(gh cache list --ref "$ref" --limit 100 --json id --jq '.[].id'); do
+              echo "Deleting cache $id of $ref"
+              gh cache delete "$id" || true
+            done
+          done
