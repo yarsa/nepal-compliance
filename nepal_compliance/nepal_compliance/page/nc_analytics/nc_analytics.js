@@ -69,6 +69,7 @@ class NepalComplianceAnalytics {
 				this.data = data;
 				this.currency = data.currency;
 				this.comparison = data.comparison;
+				this.plot_months = data.plot_months;
 				this.months = Math.max(0, ...data.sections.flatMap((s) => this.cards(s).map((c) => c.trend?.length || 0))) || null;
 				if (!this.company.get_value() && data.company) this.company.set_value(data.company);
 				if (!this.fiscal_year.get_value() && data.fiscal_year) this.fiscal_year.set_value(data.fiscal_year);
@@ -420,7 +421,7 @@ class NepalComplianceAnalytics {
 		}
 
 		if (widget.kind === "ranking") return this.add_ranking(target, widget);
-		const count = this.monthly(widget.labels) && this.months ? this.months : widget.labels.length;
+		const count = this.monthly(widget.labels) && this.plot_months ? this.plot_months : widget.labels.length;
 		const trimmed = widget.datasets.map((d) => ({ ...d, values: d.values.slice(0, count) }));
 		const mixed = trimmed.some((d) => d.chartType);
 		const datasets = mixed ? trimmed.map((d) => ({ chartType: widget.kind, ...d })) : trimmed;
