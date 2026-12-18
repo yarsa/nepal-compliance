@@ -50,9 +50,12 @@ def execute(filters=None):
     accounts = get_configured_vat_accounts().get(filters.get("company")) or {}
     # only the side the report shows needs its account
     sides = {"Customer": ("sales",), "Supplier": ("purchase",)}.get(filters.get("party_type"), ("sales", "purchase"))
-    if missing := [side for side in sides if not accounts.get(side)]:
-        frappe.throw(_("Set the {0} VAT account for {1} in Nepal Compliance Settings.").format(
-            _(" and ").join(_(side) for side in missing), filters.get("company")))
+    if missing := tuple(side for side in sides if not accounts.get(side)):
+        message = {
+            ("sales",): _("Set the sales VAT account for {0} in Nepal Compliance Settings."),
+            ("purchase",): _("Set the purchase VAT account for {0} in Nepal Compliance Settings."),
+        }.get(missing, _("Set the sales and purchase VAT accounts for {0} in Nepal Compliance Settings."))
+        frappe.throw(message.format(filters.get("company")))
     conditions += " AND si.company = %(company)s"
     purchase_conditions += " AND pi.company = %(company)s"
 
