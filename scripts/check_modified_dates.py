@@ -33,9 +33,7 @@ def main():
     changed = git("diff", "--name-only", "--diff-filter=M", f"{base}...HEAD", "--", "nepal_compliance/*.json").split()
     problems = []
     for path in changed:
-        with open(path, encoding="utf-8") as f:
-            new = load(f.read())
-        old = load(git("show", f"{base}:{path}"))
+        new, old = load(git("show", f"HEAD:{path}")), load(git("show", f"{base}:{path}"))
         if not new or not old or new["doctype"] == "DocType" or new == old:
             continue
         if datetime.fromisoformat(new["modified"]) <= datetime.fromisoformat(old["modified"]):
