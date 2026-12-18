@@ -83,11 +83,14 @@ def in_base(field):
     return f"sum({field} * conversion_rate)"
 
 
-def claimable():
+def claimable(company):
     # bills ticked "Exclude from IRD Register", and their returns, claim no input VAT; the customs bill does
     if not frappe.db.has_column("Purchase Invoice", "exclude_from_ird_register"):
         return []
-    excluded = frappe.get_all("Purchase Invoice", filters={"exclude_from_ird_register": 1}, pluck="name")
+    # get_list, so the names can go into a card link without showing invoices the user can't read
+    excluded = frappe.get_list(
+        "Purchase Invoice", filters={"company": company, "exclude_from_ird_register": 1}, pluck="name", limit=0
+    )
     return [["exclude_from_ird_register", "=", 0]] + ([["return_against", "not in", excluded]] if excluded else [])
 
 
@@ -205,7 +208,7 @@ def purchases(p):
     bills = base + [["is_return", "=", 0]]
     non_vat = frappe.get_all("Supplier", filters={"is_not_vat_registered": 1}, pluck="name")
     net_series = monthly(p, "Purchase Invoice", ["sum(base_net_total)"], base)[0]
-    claimed = base + claimable()
+    claimed = base + claimable(p.company)
     vat_series = monthly(p, "Purchase Invoice", [in_base("vat_amount")], claimed)[0]
     split = [total("Purchase Invoice", in_base(f), base) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
     suppliers = grouped("Purchase Invoice", "supplier_name", "sum(base_net_total)", base)
@@ -236,14 +239,14 @@ def vat_tds(p):
         return None
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
     output = monthly(p, "Sales Invoice", [in_base("vat_amount")], base)[0]
-    inputs = monthly(p, "Purchase Invoice", [in_base("vat_amount")], base + claimable())[0]
+    inputs = monthly(p, "Purchase Invoice", [in_base("vat_amount")], base + claimable(p.company))[0]
     net = [o - i for o, i in zip(output, inputs)]
     tds = total(
         "Purchase Invoice", "sum(`tabPurchase Taxes and Charges`.base_tax_amount)",
         base + [["Purchase Taxes and Charges", "is_tax_withholding_account", "=", 1]],
     )
     output_before = earlier(p, "Sales Invoice", in_base("vat_amount"), base)
-    input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base + claimable())
+    input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base + claimable(p.company))
     net_before = None if output_before is None else output_before - input_before
     widgets = [
         card(_("Output VAT"), sum(output), previous=output_before, trend=p.so_far(output)),
@@ -329,7 +332,7 @@ def tax_this_month(doctype, filters=None):
     value = total(doctype, in_base("vat_amount"), [
         ["company", "=", company], ["docstatus", "=", 1],
         ["posting_date", "between", [today.replace(day=1), today]],
-    ] + (claimable() if doctype == "Purchase Invoice" else [])) if frappe.has_permission(doctype, "read") else 0
+    ] + (claimable(company) if doctype == "Purchase Invoice" else [])) if frappe.has_permission(doctype, "read") else 0
     currency = frappe.get_cached_value("Company", company, "default_currency") if company else None
     return fmt_money(value, precision=0, currency=currency)
 

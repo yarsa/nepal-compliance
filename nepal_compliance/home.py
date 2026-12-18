@@ -58,7 +58,7 @@ def get_home(company: str | None = None):
     sales_ok, purchase_ok = readable("Sales Invoice"), readable("Purchase Invoice")
     base = [["company", "=", company], ["docstatus", "=", 1]]
     last_full = ["posting_date", "between", [last_start, last_end]]
-    claim = claimable() if purchase_ok else []
+    claim = claimable(company) if purchase_ok else []
     series = {}
     if sales_ok:
         series["sold"], series["output"] = monthly(p, "Sales Invoice", ["sum(base_net_total)", in_base("vat_amount")], base + [p.between()])
