@@ -106,6 +106,7 @@ def execute(filters=None):
                 invoice_link,
                 sale['posting_date'],
                 sale['customer'],
+                sale['vat_number'] or purchase['vat_number'],
                 sale['sales_amount'],
                 sale['sales_vat'],
                 purchase['purchase_amount'],
@@ -114,7 +115,8 @@ def execute(filters=None):
             ])
             total_sales_amount += sale['sales_amount'] or 0
             total_sales_vat += sale['sales_vat'] or 0
-            total_purchase_vat += purchase_vat 
+            total_purchase_amount += purchase['purchase_amount'] or 0
+            total_purchase_vat += purchase_vat
             total_net_vat += net_vat or 0
         else:
             net_vat = sale['sales_vat']
