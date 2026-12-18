@@ -48,8 +48,11 @@ def execute(filters=None):
     if not filters.get("company"):
         frappe.throw(_("Select a company."))
     accounts = get_configured_vat_accounts().get(filters.get("company")) or {}
-    if not accounts.get("sales") or not accounts.get("purchase"):
-        frappe.throw(_("Set the sales and purchase VAT accounts for {0} in Nepal Compliance Settings.").format(filters.get("company")))
+    # only the side the report shows needs its account
+    sides = {"Customer": ("sales",), "Supplier": ("purchase",)}.get(filters.get("party_type"), ("sales", "purchase"))
+    if missing := [side for side in sides if not accounts.get(side)]:
+        frappe.throw(_("Set the {0} VAT account for {1} in Nepal Compliance Settings.").format(
+            _(" and ").join(_(side) for side in missing), filters.get("company")))
     conditions += " AND si.company = %(company)s"
     purchase_conditions += " AND pi.company = %(company)s"
 
@@ -108,7 +111,7 @@ def execute(filters=None):
     }
     params["company"] = filters.get("company")
     currency = frappe.get_cached_value("Company", params["company"], "default_currency")
-    params["sales_vat_account"], params["purchase_vat_account"] = accounts["sales"], accounts["purchase"]
+    params["sales_vat_account"], params["purchase_vat_account"] = accounts.get("sales"), accounts.get("purchase")
     if filters.get("customer"):
         params["customer"] = filters.get("customer")
     if filters.get("supplier"):
