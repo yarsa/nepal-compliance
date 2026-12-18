@@ -29,7 +29,7 @@ app_include_css = [
     "/assets/nepal_compliance/css/nepali_calendar.css?v=sheet-2",
     "/assets/nepal_compliance/css/date.css?v=bs-calendar-2",
     "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2",
-    "/assets/nepal_compliance/css/nc_workspace.css?v=1"]
+    "/assets/nepal_compliance/css/nc_workspace.css?v=2"]
 
 app_include_js = [
     "/assets/nepal_compliance/js/nepali_date_lib.js",

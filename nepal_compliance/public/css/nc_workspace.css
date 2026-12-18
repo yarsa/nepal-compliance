@@ -33,6 +33,7 @@
 	color: var(--text-color) !important;
 }
 
-.widget.shortcut-widget-box.nc-tile .widget-control {
+/* only the link arrow; edit controls and count pills live in the same box */
+.widget.shortcut-widget-box.nc-tile .widget-control > .icon {
 	display: none;
 }
