@@ -47,8 +47,8 @@ class NepalComplianceAnalytics {
 	}
 
 	show() {
-		if (this.data) this.render();
-		else this.load();
+		// ask the server again, so access changes since the last visit apply
+		this.load();
 	}
 
 	load() {
