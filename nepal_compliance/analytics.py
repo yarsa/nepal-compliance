@@ -240,7 +240,7 @@ def vat_tds(p):
         card(_("Input VAT"), sum(inputs), previous=input_before, trend=p.so_far(inputs)),
         card(_("Net VAT Payable"), sum(net), indicator="red" if sum(net) > 0 else "green" if sum(net) < 0 else None,
              note=_("Due") if sum(net) > 0 else _("Credit"), previous=net_before, better="down", trend=p.so_far(net),
-             link=report("Vat Return Report", {"from_nepali_date": p.start, "to_nepali_date": p.end})),
+             link=report("Vat Return Report", {"company": p.company, "from_nepali_date": p.start, "to_nepali_date": p.end})),
         card(_("TDS Withheld on Purchases"), tds),
     ]
     if readable("Payment Entry"):

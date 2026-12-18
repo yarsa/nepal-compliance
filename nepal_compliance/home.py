@@ -80,7 +80,7 @@ def get_home(company: str | None = None):
             "output": out_last,
             "input": in_last,
             "net": out_last - in_last,
-            "link": report("Vat Return Report", {"from_nepali_date": last_start, "to_nepali_date": last_end}),
+            "link": report("Vat Return Report", {"company": company, "from_nepali_date": last_start, "to_nepali_date": last_end}),
         }
         data["charts"] = [
             chart(_("Sales and Purchases by Month"), "bar", data["labels"],

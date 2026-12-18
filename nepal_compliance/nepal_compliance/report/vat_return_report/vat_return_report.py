@@ -31,6 +31,10 @@ def execute(filters=None):
     if exclusion := ird_purchase_exclusion_condition("pi"):
         purchase_conditions += f" AND {exclusion}"
 
+    if filters.get("company"):
+        conditions += " AND si.company = %(company)s"
+        purchase_conditions += " AND pi.company = %(company)s"
+
     from_nepali_date = filters.get("from_nepali_date")
     to_nepali_date = filters.get("to_nepali_date")
 
@@ -81,6 +85,8 @@ def execute(filters=None):
         'from_nepali_date': from_nepali_date,
         'to_nepali_date': to_nepali_date
     }
+    if filters.get("company"):
+        params["company"] = filters.get("company")
     if filters.get("customer"):
         params["customer"] = filters.get("customer")
     if filters.get("supplier"):
