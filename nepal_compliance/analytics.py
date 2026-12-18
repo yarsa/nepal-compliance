@@ -381,9 +381,13 @@ def check_company(company):
         frappe.throw(_("You are not permitted to view analytics for {0}.").format(company), frappe.PermissionError)
 
 
+def analytics_allowed():
+    return frappe.get_doc("Page", PAGE).is_permitted()
+
+
 @frappe.whitelist()
 def get_dashboard(company: str | None = None, fiscal_year: str | None = None):
-    if not frappe.get_doc("Page", PAGE).is_permitted():
+    if not analytics_allowed():
         frappe.throw(_("You are not permitted to view analytics."), frappe.PermissionError)
     company = company or frappe.defaults.get_user_default("Company")
     fiscal_year = fiscal_year or current_fiscal_year()

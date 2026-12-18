@@ -4,7 +4,7 @@ from frappe.utils import add_days, add_years, date_diff, getdate, nowdate
 
 from nepal_compliance import __version__
 from nepal_compliance.analytics import (
-    BS_MONTHS, PAYROLL_ROLES, Period, card, cbms, chart, check_company, claimable, current_fiscal_year, in_base, monthly,
+    BS_MONTHS, PAYROLL_ROLES, Period, analytics_allowed, card, cbms, chart, check_company, claimable, current_fiscal_year, in_base, monthly,
     payroll, readable, records, report, sales, total,
 )
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs, bs_to_ad, days_in_bs_month
@@ -100,7 +100,8 @@ def get_home(company: str | None = None):
         if section := payroll(pay):
             data.update(payroll_home(section, upto or len(pay.labels), data["last_month"]))
 
-    data["attention"] = attention(p)
+    # the fiscal-year exceptions belong to the Analytics page, so they follow its access
+    data["attention"] = attention(p) if analytics_allowed() else {"flags": [], "sync": None}
     return data
 
 
