@@ -4,7 +4,7 @@ from frappe.utils import add_days, add_years, date_diff, getdate, nowdate
 
 from nepal_compliance import __version__
 from nepal_compliance.analytics import (
-    BS_MONTHS, PAYROLL_ROLES, Period, card, cbms, chart, check_company, current_fiscal_year, in_base, monthly,
+    BS_MONTHS, PAYROLL_ROLES, Period, card, cbms, chart, check_company, claimable, current_fiscal_year, in_base, monthly,
     payroll, readable, records, report, sales, total,
 )
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs, bs_to_ad, days_in_bs_month
@@ -58,27 +58,29 @@ def get_home(company: str | None = None):
     sales_ok, purchase_ok = readable("Sales Invoice"), readable("Purchase Invoice")
     base = [["company", "=", company], ["docstatus", "=", 1]]
     last_full = ["posting_date", "between", [last_start, last_end]]
+    claim = claimable() if purchase_ok else []
     series = {}
     if sales_ok:
         series["sold"], series["output"] = monthly(p, "Sales Invoice", ["sum(base_net_total)", in_base("vat_amount")], base + [p.between()])
     if purchase_ok:
-        series["bought"], series["inputs"] = monthly(p, "Purchase Invoice", ["sum(base_net_total)", in_base("vat_amount")], base + [p.between()])
-    for label, doctype, expr, key in (
-        (_("Sales"), "Sales Invoice", "sum(base_net_total)", "sold"),
-        (_("Output VAT"), "Sales Invoice", in_base("vat_amount"), "output"),
-        (_("Input VAT"), "Purchase Invoice", in_base("vat_amount"), "inputs"),
+        series["bought"] = monthly(p, "Purchase Invoice", ["sum(base_net_total)"], base + [p.between()])[0]
+        series["inputs"] = monthly(p, "Purchase Invoice", [in_base("vat_amount")], base + claim + [p.between()])[0]
+    for label, doctype, expr, key, extra in (
+        (_("Sales"), "Sales Invoice", "sum(base_net_total)", "sold", []),
+        (_("Output VAT"), "Sales Invoice", in_base("vat_amount"), "output", []),
+        (_("Input VAT"), "Purchase Invoice", in_base("vat_amount"), "inputs", claim),
     ):
         if key not in series:
             continue
         data["cards"].append({
-            **card(label, total(doctype, expr, base + [this_month]), previous=total(doctype, expr, base + [last_days]),
+            **card(label, total(doctype, expr, base + extra + [this_month]), previous=total(doctype, expr, base + extra + [last_days]),
                    trend=series[key][:current]),
             "period": data["month"],
-            "link": records(doctype, base + [this_month]),
+            "link": records(doctype, base + extra + [this_month]),
         })
     if sales_ok and purchase_ok:
         out_last = total("Sales Invoice", in_base("vat_amount"), base + [last_full])
-        in_last = total("Purchase Invoice", in_base("vat_amount"), base + [last_full])
+        in_last = total("Purchase Invoice", in_base("vat_amount"), base + claim + [last_full])
         due = bs_to_ad(bs["year"], bs["month"], VAT_DUE_DAY)
         data["vat_return"] = {
             "month": data["last_month"],

@@ -52,7 +52,8 @@ class NepalComplianceAnalytics {
 	}
 
 	load() {
-		const request = (this.request = {});
+		// latest names the newest request; request is cleared once it settles, for the loading look
+		const request = (this.request = this.latest = {});
 		if (this.data) this.body.addClass("nc-analytics--loading");
 		else this.body.html(this.placeholder());
 		this.body.attr("aria-busy", "true");
@@ -62,7 +63,7 @@ class NepalComplianceAnalytics {
 				fiscal_year: this.fiscal_year.get_value(),
 			})
 			.then((data) => {
-				if (request !== this.request) return;
+				if (request !== this.latest) return;
 				this.request = null;
 				for (const section of data.sections) section.slug = frappe.scrub(section.title).replace(/_/g, "-");
 				this.data = data;
@@ -74,7 +75,7 @@ class NepalComplianceAnalytics {
 				this.render();
 			})
 			.catch(() => {
-				if (request !== this.request) return;
+				if (request !== this.latest) return;
 				this.request = null;
 				this.data = null;
 				this.destroy_charts();

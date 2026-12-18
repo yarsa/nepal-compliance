@@ -83,6 +83,14 @@ def in_base(field):
     return f"sum({field} * conversion_rate)"
 
 
+def claimable():
+    # bills ticked "Exclude from IRD Register", and their returns, claim no input VAT; the customs bill does
+    if not frappe.db.has_column("Purchase Invoice", "exclude_from_ird_register"):
+        return []
+    excluded = frappe.get_all("Purchase Invoice", filters={"exclude_from_ird_register": 1}, pluck="name")
+    return [["exclude_from_ird_register", "=", 0]] + ([["return_against", "not in", excluded]] if excluded else [])
+
+
 def count(doctype, filters):
     return total(doctype, "count(name)", filters)
 
@@ -196,7 +204,9 @@ def purchases(p):
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
     bills = base + [["is_return", "=", 0]]
     non_vat = frappe.get_all("Supplier", filters={"is_not_vat_registered": 1}, pluck="name")
-    net_series, vat_series = monthly(p, "Purchase Invoice", ["sum(base_net_total)", in_base("vat_amount")], base)
+    net_series = monthly(p, "Purchase Invoice", ["sum(base_net_total)"], base)[0]
+    claimed = base + claimable()
+    vat_series = monthly(p, "Purchase Invoice", [in_base("vat_amount")], claimed)[0]
     split = [total("Purchase Invoice", in_base(f), base) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
     suppliers = grouped("Purchase Invoice", "supplier_name", "sum(base_net_total)", base)
     return {
@@ -204,8 +214,8 @@ def purchases(p):
         "widgets": [
             card(_("Net Purchases"), total("Purchase Invoice", "sum(base_net_total)", base),
                  previous=earlier(p, "Purchase Invoice", "sum(base_net_total)", base), trend=p.so_far(net_series)),
-            card(_("Input VAT"), total("Purchase Invoice", in_base("vat_amount"), base),
-                 previous=earlier(p, "Purchase Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
+            card(_("Input VAT"), total("Purchase Invoice", in_base("vat_amount"), claimed),
+                 previous=earlier(p, "Purchase Invoice", in_base("vat_amount"), claimed), trend=p.so_far(vat_series)),
             card(_("Imports"), total("Purchase Invoice", "count(name)", bills + [["customs_declaration_number", "is", "set"]]), "Int"),
             card(_("From Non-VAT Suppliers"),
                  total("Purchase Invoice", "sum(base_net_total)", base + [["supplier", "in", non_vat]]) if non_vat else 0),
@@ -226,14 +236,14 @@ def vat_tds(p):
         return None
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
     output = monthly(p, "Sales Invoice", [in_base("vat_amount")], base)[0]
-    inputs = monthly(p, "Purchase Invoice", [in_base("vat_amount")], base)[0]
+    inputs = monthly(p, "Purchase Invoice", [in_base("vat_amount")], base + claimable())[0]
     net = [o - i for o, i in zip(output, inputs)]
     tds = total(
         "Purchase Invoice", "sum(`tabPurchase Taxes and Charges`.base_tax_amount)",
         base + [["Purchase Taxes and Charges", "is_tax_withholding_account", "=", 1]],
     )
     output_before = earlier(p, "Sales Invoice", in_base("vat_amount"), base)
-    input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base)
+    input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base + claimable())
     net_before = None if output_before is None else output_before - input_before
     widgets = [
         card(_("Output VAT"), sum(output), previous=output_before, trend=p.so_far(output)),
@@ -319,7 +329,7 @@ def tax_this_month(doctype, filters=None):
     value = total(doctype, in_base("vat_amount"), [
         ["company", "=", company], ["docstatus", "=", 1],
         ["posting_date", "between", [today.replace(day=1), today]],
-    ]) if frappe.has_permission(doctype, "read") else 0
+    ] + (claimable() if doctype == "Purchase Invoice" else [])) if frappe.has_permission(doctype, "read") else 0
     currency = frappe.get_cached_value("Company", company, "default_currency") if company else None
     return fmt_money(value, precision=0, currency=currency)
 

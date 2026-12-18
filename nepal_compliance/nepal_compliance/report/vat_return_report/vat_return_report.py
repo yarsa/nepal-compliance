@@ -58,25 +58,22 @@ def execute(filters=None):
     sales_invoices = []
     purchase_invoices = []
 
+    # company currency, and the same VAT figure the invoice summary and the dashboards use
     sales_invoices_query = """
-        SELECT si.name AS invoice_no, si.posting_date, si.customer AS customer, COALESCE(si.vat_number, si.tax_id) AS vat_number, si.rounded_total AS sales_amount,
-               SUM(stc.tax_amount) AS sales_vat
+        SELECT si.name AS invoice_no, si.posting_date, si.customer AS customer, COALESCE(si.vat_number, si.tax_id) AS vat_number, si.base_rounded_total AS sales_amount,
+               si.vat_amount * si.conversion_rate AS sales_vat
         FROM `tabSales Invoice` si
-        LEFT JOIN `tabSales Taxes and Charges` stc ON stc.parent = si.name
         WHERE {conditions}
-        GROUP BY si.name
         ORDER BY si.posting_date ASC
     """
     
     sales_invoices_query = sales_invoices_query.replace("{conditions}", conditions)
 
     purchase_invoices_query = """
-        SELECT pi.name AS invoice_no, pi.posting_date, pi.supplier AS supplier, COALESCE(pi.vat_number, pi.tax_id) AS vat_number, pi.grand_total AS purchase_amount,
-               SUM(ptc.tax_amount) AS purchase_vat
+        SELECT pi.name AS invoice_no, pi.posting_date, pi.supplier AS supplier, COALESCE(pi.vat_number, pi.tax_id) AS vat_number, pi.base_grand_total AS purchase_amount,
+               pi.vat_amount * pi.conversion_rate AS purchase_vat
         FROM `tabPurchase Invoice` pi
-        LEFT JOIN `tabPurchase Taxes and Charges` ptc ON ptc.parent = pi.name
         WHERE {purchase_conditions}
-        GROUP BY pi.name
         ORDER BY pi.posting_date ASC
     """
     purchase_invoices_query = purchase_invoices_query.replace("{purchase_conditions}", purchase_conditions)
