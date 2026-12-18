@@ -31,6 +31,12 @@ def execute(filters=None):
     if exclusion := ird_purchase_exclusion_condition("pi"):
         purchase_conditions += f" AND {exclusion}"
 
+    # one company, so every amount is in one base currency
+    if not filters.get("company"):
+        frappe.throw(_("Select a company."))
+    conditions += " AND si.company = %(company)s"
+    purchase_conditions += " AND pi.company = %(company)s"
+
     from_nepali_date = filters.get("from_nepali_date")
     to_nepali_date = filters.get("to_nepali_date")
 
@@ -54,25 +60,22 @@ def execute(filters=None):
     sales_invoices = []
     purchase_invoices = []
 
+    # company currency, and the same VAT figure the invoice summary and the dashboards use
     sales_invoices_query = """
-        SELECT si.name AS invoice_no, si.posting_date, si.customer AS customer, COALESCE(si.vat_number, si.tax_id) AS vat_number, si.rounded_total AS sales_amount,
-               SUM(stc.tax_amount) AS sales_vat
+        SELECT si.name AS invoice_no, si.posting_date, si.customer AS customer, COALESCE(si.vat_number, si.tax_id) AS vat_number, si.base_rounded_total AS sales_amount,
+               si.vat_amount * si.conversion_rate AS sales_vat
         FROM `tabSales Invoice` si
-        LEFT JOIN `tabSales Taxes and Charges` stc ON stc.parent = si.name
         WHERE {conditions}
-        GROUP BY si.name
         ORDER BY si.posting_date ASC
     """
     
     sales_invoices_query = sales_invoices_query.replace("{conditions}", conditions)
 
     purchase_invoices_query = """
-        SELECT pi.name AS invoice_no, pi.posting_date, pi.supplier AS supplier, COALESCE(pi.vat_number, pi.tax_id) AS vat_number, pi.grand_total AS purchase_amount,
-               SUM(ptc.tax_amount) AS purchase_vat
+        SELECT pi.name AS invoice_no, pi.posting_date, pi.supplier AS supplier, COALESCE(pi.vat_number, pi.tax_id) AS vat_number, pi.base_grand_total AS purchase_amount,
+               pi.vat_amount * pi.conversion_rate AS purchase_vat
         FROM `tabPurchase Invoice` pi
-        LEFT JOIN `tabPurchase Taxes and Charges` ptc ON ptc.parent = pi.name
         WHERE {purchase_conditions}
-        GROUP BY pi.name
         ORDER BY pi.posting_date ASC
     """
     purchase_invoices_query = purchase_invoices_query.replace("{purchase_conditions}", purchase_conditions)
@@ -81,6 +84,7 @@ def execute(filters=None):
         'from_nepali_date': from_nepali_date,
         'to_nepali_date': to_nepali_date
     }
+    params["company"] = filters.get("company")
     if filters.get("customer"):
         params["customer"] = filters.get("customer")
     if filters.get("supplier"):
@@ -102,6 +106,7 @@ def execute(filters=None):
                 invoice_link,
                 sale['posting_date'],
                 sale['customer'],
+                sale['vat_number'] or purchase['vat_number'],
                 sale['sales_amount'],
                 sale['sales_vat'],
                 purchase['purchase_amount'],
@@ -110,7 +115,8 @@ def execute(filters=None):
             ])
             total_sales_amount += sale['sales_amount'] or 0
             total_sales_vat += sale['sales_vat'] or 0
-            total_purchase_vat += purchase_vat 
+            total_purchase_amount += purchase['purchase_amount'] or 0
+            total_purchase_vat += purchase_vat
             total_net_vat += net_vat or 0
         else:
             net_vat = sale['sales_vat']
@@ -143,7 +149,7 @@ def execute(filters=None):
                 0,
                 purchase['purchase_amount'],
                 purchase_vat,
-                purchase_vat
+                -purchase_vat
             ])
             total_purchase_amount += purchase['purchase_amount'] or 0
             total_purchase_vat += purchase_vat

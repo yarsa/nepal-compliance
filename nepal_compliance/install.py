@@ -9,6 +9,7 @@ from nepal_compliance.custom_code.print_settings import print_cancelled_invoice
 from nepal_compliance.custom_code.payroll.salary_component import create_multiple_salary_components
 from nepal_compliance.tds_withholding import setup_tds_on_taxable_amount_permissions
 from nepal_compliance.biometric_attendance import ensure_sync_role
+from nepal_compliance.home import ensure_home_block
 
 def install():
     """Create custom fields, property setters, and default Nepal Compliance data."""
@@ -21,6 +22,7 @@ def install():
     setup_default_leave_types()
     print_cancelled_invoice()
     ensure_sync_role()
+    ensure_home_block()
 
 def before_tests():
     """Clear cache and run ERPNext's before_tests hook for this app's test site."""

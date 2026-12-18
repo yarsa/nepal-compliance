@@ -4,6 +4,14 @@
 frappe.query_reports["Vat Return Report"] = {
 	"filters": [
 		{
+			"fieldname": "company",
+			"label": __("Company"),
+			"fieldtype": "Link",
+			"options": "Company",
+			"default": frappe.defaults.get_user_default("Company"),
+			"reqd": 1,
+		},
+		{
 			"fieldname": "from_nepali_date",
 			"label": __("From Nepali Date"),
 			"fieldtype": "Date",
