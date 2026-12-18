@@ -22,7 +22,7 @@
 This project is an app developed on top of <a href="https://github.com/frappe/frappe"> Frappe Framework </a>, <a href="https://github.com/frappe/erpnext"> ERPNext</a> and <a href="https://github.com/frappe/hrms"> Frappe HR</a>, free and open source projects built by Frappe Technologies.
 
 <p align="center">
-  <img src="docs/images/analytics-vat.png" alt="Compliance analytics: VAT and TDS" width="900">
+  <img src="docs/images/workspace.png" alt="Compliance analytics: VAT and TDS" width="900">
 </p>
 
 ## Key Features
@@ -30,7 +30,7 @@ This app aims to customize the HR, Payroll and Accounting modules to make your i
 
 <table>
   <tr>
-    <td><img src="docs/images/workspace.png" alt="Nepal Compliance workspace with sales, VAT and CBMS cards"></td>
+    <td><img src="docs/images/analytics-vat.png" alt="Nepal Compliance workspace with sales, VAT and CBMS cards"></td>
     <td><img src="docs/images/onboarding.png" alt="Guided Nepal Compliance setup"></td>
   </tr>
   <tr>
