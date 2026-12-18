@@ -47,7 +47,7 @@ jobs:
           echo "${SHA256}  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
 
-      # only the new commits, so old history doesn't fail every run
+      # only the new commits, so old history doesn't fail every run; -m also shows what a merge itself adds
       - name: Scan new commits
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -58,4 +58,4 @@ jobs:
           else
             range="$BASE..$HEAD"
           fi
-          ./gitleaks git --log-opts="$range" --redact --no-banner --verbose
+          ./gitleaks git --log-opts="-m $range" --redact --no-banner --verbose
