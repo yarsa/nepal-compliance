@@ -63,6 +63,7 @@ class NepalComplianceAnalytics {
 			})
 			.then((data) => {
 				if (request !== this.request) return;
+				this.request = null;
 				for (const section of data.sections) section.slug = frappe.scrub(section.title).replace(/_/g, "-");
 				this.data = data;
 				this.currency = data.currency;
@@ -74,6 +75,7 @@ class NepalComplianceAnalytics {
 			})
 			.catch(() => {
 				if (request !== this.request) return;
+				this.request = null;
 				this.data = null;
 				this.destroy_charts();
 				this.nav.empty();
@@ -92,7 +94,9 @@ class NepalComplianceAnalytics {
 		this.body.css("min-height", this.body.outerHeight());
 		this.destroy_charts();
 		this.targets = [];
-		this.body.removeClass("nc-analytics--loading").removeAttr("aria-busy").empty();
+		this.body.empty();
+		// cached figures shown while a new request runs must still look stale
+		if (!this.request) this.body.removeClass("nc-analytics--loading").removeAttr("aria-busy");
 		this.render_nav(section);
 		this.page.set_title(section ? section.title : __("Analytics"));
 		if (!sections.length) this.body.html(this.blank(__("Pick a company and fiscal year.")));
@@ -322,7 +326,7 @@ class NepalComplianceAnalytics {
 	}
 
 	flagged(card) {
-		return !!card.indicator && !!card.value;
+		return ["red", "orange"].includes(card.indicator) && !!card.value;
 	}
 
 	monthly(labels) {
