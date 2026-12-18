@@ -78,7 +78,9 @@ def execute(filters=None):
 
     # company currency, and the same VAT figure the invoice summary and the dashboards use
     sales_invoices_query = """
-        SELECT si.name AS invoice_no, si.posting_date, si.customer AS customer, COALESCE(si.vat_number, si.tax_id) AS vat_number, si.base_rounded_total AS sales_amount,
+        SELECT si.name AS invoice_no, si.posting_date, si.customer AS customer, COALESCE(si.vat_number, si.tax_id) AS vat_number,
+               -- rounded total is 0 when rounding is off, on the invoice or in Global Defaults
+               COALESCE(NULLIF(si.base_rounded_total, 0), si.base_grand_total) AS sales_amount,
                {vat} AS sales_vat
         FROM `tabSales Invoice` si
         WHERE {conditions}
