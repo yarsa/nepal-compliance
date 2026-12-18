@@ -28,12 +28,12 @@ console.log(JSON.stringify(out));
 def server_calendar():
     sys.modules["frappe"] = None  # use the module's plain-Python fallback
     spec = importlib.util.spec_from_file_location("nepali_date", SERVER)
-    nd = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(nd)
-    nd._ensure_loaded()
+    calendar = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(calendar)
+    calendar._ensure_loaded()
     return {
-        y: [(nd.days_in_bs_month(y, m), nd.bs_to_ad(y, m, 1)) for m in range(1, 13)]
-        for y in sorted(nd._bs_months)
+        y: [(calendar.days_in_bs_month(y, m), calendar.bs_to_ad(y, m, 1)) for m in range(1, 13)]
+        for y in sorted(calendar._bs_months)
     }
 
 
