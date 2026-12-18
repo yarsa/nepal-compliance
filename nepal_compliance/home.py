@@ -1,6 +1,6 @@
 import frappe
 from frappe import _
-from frappe.utils import add_days, date_diff, getdate, nowdate
+from frappe.utils import add_days, add_years, date_diff, getdate, nowdate
 
 from nepal_compliance import __version__
 from nepal_compliance.analytics import (
@@ -55,23 +55,30 @@ def get_home(company: str | None = None):
     this_month = ["posting_date", "between", [this_start, today]]
     last_days = ["posting_date", "between", [last_start, add_days(last_start, same_days - 1)]]
 
-    if readable("Sales Invoice", "Purchase Invoice"):
-        base = [["company", "=", company], ["docstatus", "=", 1]]
-        sold, output = monthly(p, "Sales Invoice", ["sum(base_net_total)", in_base("vat_amount")], base + [p.between()])
-        bought, inputs = monthly(p, "Purchase Invoice", ["sum(base_net_total)", in_base("vat_amount")], base + [p.between()])
-        for label, doctype, expr, series in (
-            (_("Sales"), "Sales Invoice", "sum(base_net_total)", sold),
-            (_("Output VAT"), "Sales Invoice", in_base("vat_amount"), output),
-            (_("Input VAT"), "Purchase Invoice", in_base("vat_amount"), inputs),
-        ):
-            data["cards"].append({
-                **card(label, total(doctype, expr, base + [this_month]), previous=total(doctype, expr, base + [last_days]),
-                       trend=series[:current]),
-                "period": data["month"],
-                "link": records(doctype, base + [this_month]),
-            })
-        out_last = total("Sales Invoice", in_base("vat_amount"), base + [["posting_date", "between", [last_start, last_end]]])
-        in_last = total("Purchase Invoice", in_base("vat_amount"), base + [["posting_date", "between", [last_start, last_end]]])
+    sales_ok, purchase_ok = readable("Sales Invoice"), readable("Purchase Invoice")
+    base = [["company", "=", company], ["docstatus", "=", 1]]
+    last_full = ["posting_date", "between", [last_start, last_end]]
+    series = {}
+    if sales_ok:
+        series["sold"], series["output"] = monthly(p, "Sales Invoice", ["sum(base_net_total)", in_base("vat_amount")], base + [p.between()])
+    if purchase_ok:
+        series["bought"], series["inputs"] = monthly(p, "Purchase Invoice", ["sum(base_net_total)", in_base("vat_amount")], base + [p.between()])
+    for label, doctype, expr, key in (
+        (_("Sales"), "Sales Invoice", "sum(base_net_total)", "sold"),
+        (_("Output VAT"), "Sales Invoice", in_base("vat_amount"), "output"),
+        (_("Input VAT"), "Purchase Invoice", in_base("vat_amount"), "inputs"),
+    ):
+        if key not in series:
+            continue
+        data["cards"].append({
+            **card(label, total(doctype, expr, base + [this_month]), previous=total(doctype, expr, base + [last_days]),
+                   trend=series[key][:current]),
+            "period": data["month"],
+            "link": records(doctype, base + [this_month]),
+        })
+    if sales_ok and purchase_ok:
+        out_last = total("Sales Invoice", in_base("vat_amount"), base + [last_full])
+        in_last = total("Purchase Invoice", in_base("vat_amount"), base + [last_full])
         due = bs_to_ad(bs["year"], bs["month"], VAT_DUE_DAY)
         data["vat_return"] = {
             "month": data["last_month"],
@@ -82,15 +89,22 @@ def get_home(company: str | None = None):
             "net": out_last - in_last,
             "link": report("Vat Return Report", {"company": company, "from_nepali_date": last_start, "to_nepali_date": last_end}),
         }
-        data["charts"] = [
-            chart(_("Sales and Purchases by Month"), "bar", data["labels"],
-                  [{"name": _("Sales"), "values": sold[: current + 1]}, {"name": _("Purchases"), "values": bought[: current + 1]}]),
-        ]
-    elif PAYROLL_ROLES & set(frappe.get_roles()) and (section := payroll(p)):
-        data.update(payroll_home(section, current, data["last_month"]))
+    datasets = [{"name": name, "values": series[key][: current + 1]} for name, key in ((_("Sales"), "sold"), (_("Purchases"), "bought")) if key in series]
+    if datasets:
+        data["charts"] = [chart(_("Sales and Purchases by Month"), "bar", data["labels"], datasets)]
+    elif PAYROLL_ROLES & set(frappe.get_roles()):
+        # salaries are run after the month ends, so in the year's first month the last full one is in the previous year
+        pay, upto = (p, current) if current else (previous_year(p), None)
+        if section := payroll(pay):
+            data.update(payroll_home(section, upto or len(pay.labels), data["last_month"]))
 
     data["attention"] = attention(p)
     return data
+
+
+def previous_year(p):
+    dates = frappe.db.get_value("Fiscal Year", {"year_end_date": add_days(p.start, -1)}, ["year_start_date", "year_end_date"])
+    return Period(p.company, *(dates or (add_years(p.start, -1), add_days(p.start, -1))))
 
 
 def payroll_home(section, current, last_month):
@@ -100,7 +114,7 @@ def payroll_home(section, current, last_month):
         if w["type"] == "card" and w.get("trend") and current:
             cards.append({**w, "value": w["trend"][current - 1], "previous": None, "trend": w["trend"][:current],
                           "period": last_month})
-        elif w["type"] == "chart" and w["kind"] in ("bar", "line") and len(w["labels"]) > current >= 1 and w["labels"][0][-4:].isdigit():
+        elif w["type"] == "chart" and w["kind"] in ("bar", "line") and len(w["labels"]) >= current >= 1 and w["labels"][0][-4:].isdigit():
             charts.append({**w, "labels": w["labels"][:current],
                            "datasets": [{**d, "values": d["values"][:current]} for d in w["datasets"]]})
     return {"cards": cards[:4], "charts": charts[:2]}

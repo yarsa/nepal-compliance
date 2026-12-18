@@ -30,6 +30,7 @@ frappe.provide("nepal_compliance.home");
 			if (box) Object.assign(box.style, { border: "0", padding: "0", background: "none", boxShadow: "none" });
 			this.body = $(root.querySelector(".nc-home"));
 			this.body.on("click", "[data-target]", (e) => this.open(this.targets[e.currentTarget.dataset.target]));
+			this.body.on("click", "[data-retry]", () => this.load());
 			const theme = new MutationObserver(() => {
 				if (!root.host.isConnected) return theme.disconnect();
 				if (this.data) this.render();
@@ -48,9 +49,13 @@ frappe.provide("nepal_compliance.home");
 				.then((data) => {
 					this.data = data;
 					this.render();
-					this.tiles();
 				})
-				.catch(() => this.body.empty());
+				.catch(() => {
+					this.data = null;
+					this.body.html(`<div class="nc-home-empty">${__("Could not load the figures.")}
+						<button type="button" class="btn btn-default btn-xs" data-retry>${__("Try again")}</button></div>`);
+				})
+				.finally(() => this.tiles());
 		}
 
 		tiles() {

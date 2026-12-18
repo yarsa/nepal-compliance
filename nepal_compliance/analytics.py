@@ -32,11 +32,11 @@ class Period:
             day += timedelta(days=1)
 
     def so_far(self, series):
-        # months up to today, so a year in progress doesn't trail off to zero
+        # full months only: a running month is partial, a closed year keeps every month
         today = getdate(nowdate())
         if today < self.start:
             return None
-        return series[: self.month_of(min(today, self.end)) + 1]
+        return series if today > self.end else series[: self.month_of(today)]
 
     def month_of(self, day):
         return self._days.get(getdate(day))

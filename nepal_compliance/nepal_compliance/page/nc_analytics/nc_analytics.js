@@ -368,8 +368,7 @@ class NepalComplianceAnalytics {
 	}
 
 	sparkline(values) {
-		// the running month is partial, so the line stops at the last full one
-		const points = (values || []).slice(0, -1);
+		const points = values || [];
 		if (points.length < 2 || !points.some((v) => v)) return "";
 		const low = Math.min(...points, 0);
 		const span = Math.max(...points) - low || 1;
