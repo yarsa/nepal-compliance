@@ -2,11 +2,35 @@ import frappe
 import requests
 import json
 from frappe.utils.password import get_decrypted_password
-from frappe.utils.background_jobs import enqueue
+from frappe.utils.background_jobs import enqueue, is_job_enqueued
 from frappe.model.document import Document
 from frappe import _
 from frappe.utils import flt, now_datetime
 from typing import Optional, Any
+
+# a job outlives its 60-second IRD request, so it always gets to record the answer
+JOB_TIMEOUT = 120
+STUCK_AFTER_MINUTES = 60
+
+
+def job_id(invoice_name):
+    return f"nepal_compliance::cbms::{invoice_name}"
+
+
+def queue_invoice(doc, realtime=True):
+    """Mark the invoice Pending and queue it, so an invoice that never reaches IRD is never left blank."""
+    doc.db_set({"cbms_status": "Pending", "cbms_response": "Queued for IRD"})
+    enqueue(
+        method=CBMSIntegration(doc).send_to_cbms,
+        queue="short",
+        timeout=JOB_TIMEOUT,
+        is_async=True,
+        enqueue_after_commit=True,
+        job_id=job_id(doc.name),
+        deduplicate=True,
+        doc=doc,
+        realtime=realtime,
+    )
 
 class CBMSIntegration:
     def __init__(self, doc):
@@ -324,14 +348,7 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
             return config
 
         try:
-            enqueue(
-                method=cbms_integration.send_to_cbms,
-                queue="short",
-                timeout=60,
-                is_async=True,
-                enqueue_after_commit=True,
-                doc=doc
-            )
+            queue_invoice(doc)
         except Exception:
             # So Retry Failed Invoices picks it up
             frappe.db.set_value("Sales Invoice", invoice_name, "cbms_status", "Failed")
@@ -389,19 +406,43 @@ def sync_failed_cbms_invoices():
 
     for inv_name in failed_invoices:
         try:
-            doc = frappe.get_doc("Sales Invoice", inv_name)
-            cbms = CBMSIntegration(doc)
-
-            enqueue(
-                method=cbms.send_to_cbms,
-                queue="short",
-                timeout=60,
-                is_async=True,
-                doc=doc,
-                realtime=False,
-            )
+            queue_invoice(frappe.get_doc("Sales Invoice", inv_name), realtime=False)
             frappe.logger().info(f"Invoice {inv_name} queued for CBMS sync.")
         except Exception as e:
             frappe.log_error(f"Error processing invoice {inv_name} for CBMS sync: {str(e)}", "CBMS Sync Retry")
 
     frappe.msgprint(_("{} invoice(s) queued for CBMS sync.").format(len(failed_invoices)))
+
+
+def fail_stuck_invoices():
+    """Hourly: a Pending invoice whose job is gone never reached IRD; mark it Failed so Retry picks it up."""
+    if not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
+        return
+    stuck = frappe.get_all(
+        "Sales Invoice",
+        filters={
+            "docstatus": 1,
+            "cbms_status": "Pending",
+            "modified": ["<", frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-STUCK_AFTER_MINUTES)],
+        },
+        pluck="name",
+    )
+    for name in stuck:
+        if not is_job_enqueued(job_id(name)):
+            frappe.db.set_value("Sales Invoice", name, {
+                "cbms_status": "Failed",
+                "cbms_response": "Not sent: the background job stopped before IRD answered. Retry to send it again.",
+            })
+
+
+def block_cancel_after_cbms(doc, method=None):
+    """IRD keeps every bill it receives and has no way to cancel one, so a reported bill is reversed with a credit note."""
+    if frappe.flags.nc_clearing_test_data or doc.get("cbms_status") not in ("Success", "Pending"):
+        return
+    if doc.cbms_status == "Pending":
+        message = _("{0} is being sent to IRD CBMS, so it cannot be cancelled. Once it is sent, make a Sales Return for it instead.")
+    elif doc.is_return:
+        message = _("IRD CBMS already has credit note {0}, so it cannot be cancelled. Make a new Sales Invoice to reverse it.")
+    else:
+        message = _("IRD CBMS already has invoice {0}, so it cannot be cancelled. Make a Sales Return (credit note) for it instead.")
+    frappe.throw(message.format(frappe.bold(doc.name)), title=_("Reported to IRD"))

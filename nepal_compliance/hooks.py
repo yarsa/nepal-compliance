@@ -249,6 +249,7 @@ doc_events = {
             "nepal_compliance.utils.set_signed_by",
         ],
         "on_submit": "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",
+        "before_cancel": "nepal_compliance.cbms_api.block_cancel_after_cbms",
         # on_change runs after every app's on_submit
         "on_change": "nepal_compliance.invoice_pdf.attach_invoice_pdf",
         "on_update_after_submit": "nepal_compliance.invoice_pdf.clear_not_attached_tag",
@@ -289,6 +290,7 @@ scheduler_events = {
     "hourly": [
         "nepal_compliance.biometric_attendance.retry_mapped_logs",
         "nepal_compliance.patches.add_bill_discount_fields.resume",
+        "nepal_compliance.cbms_api.fail_stuck_invoices",
     ],
     "cron": {
         "*/15 * * * *": ["nepal_compliance.biometric_attendance.check_device_sync"],
