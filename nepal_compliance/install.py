@@ -10,6 +10,7 @@ from nepal_compliance.custom_code.payroll.salary_component import create_multipl
 from nepal_compliance.tds_withholding import setup_tds_on_taxable_amount_permissions
 from nepal_compliance.biometric_attendance import ensure_sync_role
 from nepal_compliance.home import ensure_home_block
+from nepal_compliance.asset_chart import use_date_range
 
 def install():
     """Create custom fields, property setters, and default Nepal Compliance data."""
@@ -23,6 +24,7 @@ def install():
     print_cancelled_invoice()
     ensure_sync_role()
     ensure_home_block()
+    use_date_range()
 
 def before_tests():
     """Clear cache and run ERPNext's before_tests hook for this app's test site."""

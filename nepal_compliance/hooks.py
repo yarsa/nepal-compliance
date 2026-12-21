@@ -133,6 +133,7 @@ after_migrate = [
     "nepal_compliance.form_layout.apply_form_layout",
     "nepal_compliance.onboarding.sync_all",
     "nepal_compliance.home.ensure_home_block",
+    "nepal_compliance.asset_chart.use_date_range",
 ]
 after_sync = ["nepal_compliance.custom_code.payroll.salary_structure.create_salary_structures",
               "nepal_compliance.custom_code.leave_type.leave_type.setup_default_leave_types"]
