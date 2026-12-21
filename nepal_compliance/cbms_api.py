@@ -8,6 +8,8 @@ from frappe import _
 from frappe.utils import flt, now_datetime
 from typing import Optional, Any
 
+from nepal_compliance.utils import get_configured_vat_accounts
+
 # a job outlives its 60-second IRD request, so it always gets to record the answer
 JOB_TIMEOUT = 120
 STUCK_AFTER_MINUTES = 60
@@ -19,8 +21,13 @@ def job_id(invoice_name):
 
 def set_status(doc, status, response):
     # written past the document hooks, which keep these fields away from users
-    doc.cbms_status, doc.cbms_response = status, response
-    frappe.db.set_value("Sales Invoice", doc.name, {"cbms_status": status, "cbms_response": response})
+    doc.cbms_status, doc.cbms_response, doc.modified = status, response, now_datetime()
+    frappe.db.set_value(
+        "Sales Invoice", doc.name,
+        {"cbms_status": status, "cbms_response": response, "modified": doc.modified}, update_modified=False,
+    )
+    # an open form reloads, so it shows the answer and doesn't trip over the new timestamp
+    doc.notify_update()
     frappe.db.commit()
 
 
@@ -38,7 +45,9 @@ def queue_invoice(doc, realtime=True):
         realtime=realtime,
     )
     # set once queued, in the same transaction as the submit
-    frappe.db.set_value("Sales Invoice", doc.name, {"cbms_status": "Pending", "cbms_response": "Queued for IRD"})
+    frappe.db.set_value(
+        "Sales Invoice", doc.name, {"cbms_status": "Pending", "cbms_response": "Queued for IRD"}, update_modified=False
+    )
     doc.cbms_status, doc.cbms_response = "Pending", "Queued for IRD"
 
 class CBMSIntegration:
@@ -98,11 +107,6 @@ class CBMSIntegration:
         from nepal_compliance.utils import set_taxable_amounts
 
         doc = self.doc
-        from nepal_compliance.utils import get_configured_vat_accounts
-
-        if not get_configured_vat_accounts().get(doc.company, {}).get("sales"):
-            # without it every item reads as VAT-free and IRD would get the bill as exempt
-            raise Exception(_("Set the sales VAT account for {0} in Nepal Compliance Settings, then retry.").format(doc.company))
         if doc.get("summary_grand_total") is None or not (flt(doc.get("taxable_amount")) or flt(doc.get("non_taxable_amount"))):
             set_taxable_amounts(doc, None)
         rate = flt(doc.conversion_rate) or 1.0
@@ -154,6 +158,10 @@ class CBMSIntegration:
 
     def prepare_payload(self):
         from nepal_compliance.nepali_date_utils.nepali_date import format_bs
+        # outside the try, so the reason reaches the invoice
+        if not get_configured_vat_accounts().get(self.doc.company, {}).get("sales"):
+            # without it every item reads as VAT-free and IRD would get the bill as exempt
+            raise Exception(_("Set the sales VAT account for {0} in Nepal Compliance Settings, then retry.").format(self.doc.company))
         try:
             if not self.cbms_settings:
                 self.cbms_settings = frappe.get_doc("CBMS Settings")
@@ -221,8 +229,8 @@ class CBMSIntegration:
             config = self.is_cbms_configured()
             
             if config["status"] in ["disabled", "not_found"]:
-                # CBMS was turned off after this was queued: back to "not sent", so it can be cancelled
-                set_status(doc, "", "Not sent: CBMS was turned off")
+                # Failed, so Retry sends it once CBMS is back on; Failed can still be cancelled
+                set_status(doc, "Failed", "Not sent: CBMS was turned off")
                 return {
                     "message": config.get("message"),
                     "status": config.get("status")
