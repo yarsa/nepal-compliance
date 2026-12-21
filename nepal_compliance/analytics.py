@@ -319,8 +319,9 @@ def compliance(p):
     elapsed = min(max(date_diff(nowdate(), p.start) + 1, 0), date_diff(p.end, p.start) + 1)
     widgets.append(card(_("Fiscal Year Elapsed"), elapsed * 100 / (date_diff(p.end, p.start) + 1), "Percent"))
     if readable("Version"):
-        changes = [["creation", "between", [get_datetime(p.start), get_datetime(add_days(p.end, 1))]]]
-        series = monthly(p, "Version", ["count(name)"], changes, "date(creation)")[0]
+        # versions are never edited, so modified is the creation time and, unlike creation, it is indexed
+        changes = [["modified", "between", [get_datetime(p.start), get_datetime(add_days(p.end, 1))]]]
+        series = monthly(p, "Version", ["count(name)"], changes, "date(modified)")[0]
         widgets.append(chart(_("Audit Log Changes by Month"), "bar", p.labels, [{"name": _("Changes"), "values": series}], 12, "Int"))
     return {"title": _("Compliance"), "widgets": widgets}
 
