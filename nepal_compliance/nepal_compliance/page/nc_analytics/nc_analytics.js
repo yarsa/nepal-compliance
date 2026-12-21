@@ -1,6 +1,7 @@
 frappe.pages["nc-analytics"].on_page_load = (wrapper) => {
 	const page = frappe.ui.make_app_page({ parent: wrapper, title: __("Analytics"), single_column: false });
 	wrapper.nc_analytics = new NepalComplianceAnalytics(page);
+	$(wrapper).on("hide", () => (wrapper.nc_analytics.left = true));
 };
 
 frappe.pages["nc-analytics"].on_page_show = (wrapper) => wrapper.nc_analytics?.show();
@@ -47,7 +48,9 @@ class NepalComplianceAnalytics {
 	}
 
 	show() {
-		// ask the server again, so access changes since the last visit apply
+		// switching sections reuses the figures; coming back from another page asks the server again
+		if (!this.left && (this.data || this.request)) return this.data && this.render();
+		this.left = false;
 		this.load();
 	}
 
