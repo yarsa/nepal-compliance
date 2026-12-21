@@ -17,9 +17,15 @@ def job_id(invoice_name):
     return f"nepal_compliance::cbms::{invoice_name}"
 
 
+def set_status(doc, status, response):
+    # written past the document hooks, which keep these fields away from users
+    doc.cbms_status, doc.cbms_response = status, response
+    frappe.db.set_value("Sales Invoice", doc.name, {"cbms_status": status, "cbms_response": response})
+    frappe.db.commit()
+
+
 def queue_invoice(doc, realtime=True):
     """Mark the invoice Pending and queue it, so an invoice that never reaches IRD is never left blank."""
-    doc.db_set({"cbms_status": "Pending", "cbms_response": "Queued for IRD"})
     enqueue(
         method=CBMSIntegration(doc).send_to_cbms,
         queue="short",
@@ -31,6 +37,9 @@ def queue_invoice(doc, realtime=True):
         doc=doc,
         realtime=realtime,
     )
+    # set once queued, in the same transaction as the submit
+    frappe.db.set_value("Sales Invoice", doc.name, {"cbms_status": "Pending", "cbms_response": "Queued for IRD"})
+    doc.cbms_status, doc.cbms_response = "Pending", "Queued for IRD"
 
 class CBMSIntegration:
     def __init__(self, doc):
@@ -89,6 +98,11 @@ class CBMSIntegration:
         from nepal_compliance.utils import set_taxable_amounts
 
         doc = self.doc
+        from nepal_compliance.utils import get_configured_vat_accounts
+
+        if not get_configured_vat_accounts().get(doc.company, {}).get("sales"):
+            # without it every item reads as VAT-free and IRD would get the bill as exempt
+            raise Exception(_("Set the sales VAT account for {0} in Nepal Compliance Settings, then retry.").format(doc.company))
         if doc.get("summary_grand_total") is None or not (flt(doc.get("taxable_amount")) or flt(doc.get("non_taxable_amount"))):
             set_taxable_amounts(doc, None)
         rate = flt(doc.conversion_rate) or 1.0
@@ -207,6 +221,8 @@ class CBMSIntegration:
             config = self.is_cbms_configured()
             
             if config["status"] in ["disabled", "not_found"]:
+                # CBMS was turned off after this was queued: back to "not sent", so it can be cancelled
+                set_status(doc, "", "Not sent: CBMS was turned off")
                 return {
                     "message": config.get("message"),
                     "status": config.get("status")
@@ -228,11 +244,7 @@ class CBMSIntegration:
             response = requests.post(api_url, json=payload, headers=headers, timeout=60)
 
             if response.status_code != 200:
-                doc.reload()
-                doc.cbms_status = "Failed"
-                doc.cbms_response = f"HTTP Error {response.status_code}: {response.text[:500]}"
-                doc.save(ignore_permissions=True)
-                frappe.db.commit()
+                set_status(doc, "Failed", f"HTTP Error {response.status_code}: {response.text[:500]}")
                 frappe.log_error(
                     f"CBMS HTTP Error {response.status_code}: {response.text}",
                     "CBMS API"
@@ -246,18 +258,13 @@ class CBMSIntegration:
             try:
                 cbms_code = int(cbms_raw_response)
             except ValueError:
-                doc.reload()
-                doc.cbms_status = "Failed"
-                doc.cbms_response = f"Invalid CBMS response: {cbms_raw_response}"
-                doc.save(ignore_permissions=True)
-                frappe.db.commit()
+                set_status(doc, "Failed", f"Invalid CBMS response: {cbms_raw_response}")
                 frappe.log_error(
                     f"Invalid CBMS response format: {cbms_raw_response}",
                     "CBMS API"
                 )
                 return {"message": _("Invalid response received from CBMS"), "status": "failed"}
 
-            doc.reload()
             if cbms_code == 200:
                 doc.cbms_status = "Success"
                 doc.cbms_response = "200 - Invoice successfully recorded in CBMS"
@@ -286,8 +293,7 @@ class CBMSIntegration:
             else:
                 doc.cbms_status = "Failed"
                 doc.cbms_response = f"{cbms_code} - Unknown CBMS response"
-            doc.save(ignore_permissions=True)
-            frappe.db.commit()
+            set_status(doc, doc.cbms_status, doc.cbms_response)
 
             if doc.cbms_status == "Success":
                 return {
@@ -305,11 +311,7 @@ class CBMSIntegration:
                 }
 
         except Exception as e:
-            doc.reload()
-            doc.cbms_status = "Failed"
-            doc.cbms_response = str(e)
-            doc.save(ignore_permissions=True)
-            frappe.db.commit()
+            set_status(doc, "Failed", str(e))
             frappe.log_error(f"Unexpected error while sending data to CBMS: {str(e)}", "CBMS API")
             return {"message": _("Unexpected error occurred"), "status": "failed", "error": str(e)}
 
@@ -416,8 +418,6 @@ def sync_failed_cbms_invoices():
 
 def fail_stuck_invoices():
     """Hourly: a Pending invoice whose job is gone never reached IRD; mark it Failed so Retry picks it up."""
-    if not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
-        return
     stuck = frappe.get_all(
         "Sales Invoice",
         filters={
@@ -433,6 +433,13 @@ def fail_stuck_invoices():
                 "cbms_status": "Failed",
                 "cbms_response": "Not sent: the background job stopped before IRD answered. Retry to send it again.",
             })
+
+
+def keep_cbms_status(doc, method=None):
+    """Only the CBMS job sets the status; a user edit would let a bill IRD has be cancelled."""
+    before = doc.get_doc_before_save()
+    if before:
+        doc.cbms_status, doc.cbms_response = before.get("cbms_status"), before.get("cbms_response")
 
 
 def block_cancel_after_cbms(doc, method=None):
