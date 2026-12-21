@@ -133,6 +133,7 @@ after_migrate = [
     "nepal_compliance.form_layout.apply_form_layout",
     "nepal_compliance.onboarding.sync_all",
     "nepal_compliance.home.ensure_home_block",
+    "nepal_compliance.asset_chart.use_date_range",
 ]
 after_sync = ["nepal_compliance.custom_code.payroll.salary_structure.create_salary_structures",
               "nepal_compliance.custom_code.leave_type.leave_type.setup_default_leave_types"]
@@ -285,7 +286,10 @@ scheduler_events = {
         "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks",
         "nepal_compliance.biometric_attendance.delete_old_logs",
     ],
-    "hourly": ["nepal_compliance.biometric_attendance.retry_mapped_logs"],
+    "hourly": [
+        "nepal_compliance.biometric_attendance.retry_mapped_logs",
+        "nepal_compliance.patches.add_bill_discount_fields.resume",
+    ],
     "cron": {
         "*/15 * * * *": ["nepal_compliance.biometric_attendance.check_device_sync"],
     },
