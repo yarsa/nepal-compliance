@@ -5,7 +5,7 @@ from frappe.utils.password import get_decrypted_password
 from frappe.utils.background_jobs import enqueue
 from frappe.model.document import Document
 from frappe import _
-from datetime import datetime
+from frappe.utils import flt, now_datetime
 from typing import Optional, Any
 
 class CBMSIntegration:
@@ -14,6 +14,7 @@ class CBMSIntegration:
         self.cbms_settings = None
         self.api_url = None
         self.invoice_payload = None
+        self.realtime = True
 
     def is_cbms_configured(self):
         try:
@@ -50,16 +51,56 @@ class CBMSIntegration:
                 "message": _("CBMS Settings not found.")
             }
     
-    def convert_to_nepali_fy_format(self, fy_name):
-        if "/" in fy_name and len(fy_name.split("/")[0]) == 4:
-            return fy_name
-        try:
-            start, end = [int(x) for x in fy_name.split("-")]
-            nep_start = start + 57
-            nep_end = end + 57
-            return f"{nep_start}/{str(nep_end)[-2:]}"
-        except Exception:
-            return fy_name
+    def bs_fiscal_year(self):
+        # Nepal's fiscal year starts on Shrawan 1; IRD writes it as 2083.084
+        from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
+
+        bs = ad_to_bs(self.doc.posting_date)
+        start = bs["year"] if bs["month"] >= 4 else bs["year"] - 1
+        return f"{start}.{(start + 1) % 1000:03d}"
+
+    def sale_amounts(self):
+        """IRD's split of the bill in NPR, from the invoice's taxable summary."""
+        from nepal_compliance.ird_country import is_foreign_country
+        from nepal_compliance.utils import set_taxable_amounts
+
+        doc = self.doc
+        if doc.get("summary_grand_total") is None or not (flt(doc.get("taxable_amount")) or flt(doc.get("non_taxable_amount"))):
+            set_taxable_amounts(doc, None)
+        rate = flt(doc.conversion_rate) or 1.0
+        non_taxable = abs(flt(doc.get("non_taxable_amount")))
+        exempt, export = non_taxable, 0.0
+        if is_foreign_country(doc.get("ird_party_country")):
+            # on an export bill, items without VAT are zero-rated unless the item itself is non-taxable
+            exempt = min(non_taxable, abs(sum(flt(i.net_amount) for i in doc.items if i.get("is_nontaxable_item"))))
+            export = non_taxable - exempt
+        excisable, excise = self.excise_amounts()
+        amounts = {
+            "total_sales": abs(flt(doc.get("summary_grand_total") or doc.grand_total)),
+            "taxable_sales_vat": abs(flt(doc.get("taxable_amount"))),
+            "vat": abs(flt(doc.get("vat_amount"))),
+            "excisable_amount": excisable,
+            "excise": excise,
+            "export_sales": export,
+            "tax_exempted_sales": exempt,
+        }
+        return {key: flt(value * rate, 2) for key, value in amounts.items()}
+
+    def excise_amounts(self):
+        from nepal_compliance.excise import _company_excise_config
+        from nepal_compliance.utils import add_item_wise_vat, parse_item_vat_entry
+
+        account, separate = _company_excise_config(self.doc.company)
+        rows = [t for t in self.doc.get("taxes") or [] if account and separate and t.account_head == account]
+        excise = abs(flt(self.doc.get("excise_amount")))
+        if not rows or not excise:
+            return 0.0, 0.0
+        per_item = {}
+        for row in rows:
+            add_item_wise_vat(per_item, row.item_wise_tax_detail)
+        charged = {key for key, value in per_item.items() if flt(parse_item_vat_entry(value)[1])}
+        items = [i for i in self.doc.items if (i.item_code or i.item_name) in charged] or self.doc.items
+        return abs(sum(flt(i.net_amount) for i in items)), excise
 
     def get_buyer_pan(self):
         vat = getattr(self.doc, "vat_number", None)
@@ -83,17 +124,6 @@ class CBMSIntegration:
                 frappe.log_error("CBMS Settings not found", "CBMS API Error")
                 return None
 
-            fiscal_year = frappe.db.get_value(
-                "Fiscal Year",
-                {"year_start_date": ["<=", self.doc.posting_date], "year_end_date": [">=", self.doc.posting_date]},
-                "name"
-            )
-            if not fiscal_year:
-                frappe.log_error(f"Fiscal Year not found for posting date: {self.doc.posting_date}", "CBMS API Error")
-                return None
-            
-            fiscal_year = self.convert_to_nepali_fy_format(fiscal_year)
-
             try:
                 invoice_date = format_bs(self.doc.posting_date, "YYYY.MM.DD")
             except ValueError as e:
@@ -104,29 +134,23 @@ class CBMSIntegration:
                 frappe.log_error("Posting date is missing in the Sales Invoice.", "CBMS API Error")
                 return None
 
-            datetimeclient = frappe.utils.now()
-            datetime_obj = datetime.strptime(datetimeclient, "%Y-%m-%d %H:%M:%S.%f")
-            formatted_datetime = datetime_obj.strftime("%Y-%m-%dT%H:%M:%SZ")
+            # site time zone, so no UTC "Z"
+            formatted_datetime = now_datetime().strftime("%Y-%m-%dT%H:%M:%S")
 
             self.invoice_payload = {
                 "username": self.cbms_settings.user_name,
                 "password": self.cbms_settings.get_password("password"),
                 "seller_pan": self.cbms_settings.panvat_no,
-                "buyer_pan": self.get_buyer_pan(),  
-                "fiscal_year": fiscal_year,
-                "total_sales": self.doc.grand_total if not self.doc.is_return else abs(self.doc.grand_total), 
-                "taxable_sales_vat": abs(self.doc.net_total) if self.doc.is_return else (self.doc.net_total if self.doc.discount_amount else abs(self.doc.total)),
-                "vat": self.doc.total_taxes_and_charges if not self.doc.is_return else abs(self.doc.total_taxes_and_charges),  
-                "excisable_amount" : 0.0, 
-                "excise" : 0.0,
-                "taxable_sales_hst" : 0.0,
-                "hst" : 0.0, 
-                "amount_for_esf" : 0.0, 
-                "esf" : 0.0, 
-                "export_sales" : 0.0,
-                "tax_exempted_sales" : 0.0,
-                "isrealtime" : True, 
-                "datetimeclient": formatted_datetime
+                "buyer_pan": self.get_buyer_pan(),
+                "buyer_name": self.doc.customer_name or "",
+                "fiscal_year": self.bs_fiscal_year(),
+                **self.sale_amounts(),
+                "taxable_sales_hst": 0.0,
+                "hst": 0.0,
+                "amount_for_esf": 0.0,
+                "esf": 0.0,
+                "isrealtime": self.realtime,
+                "datetimeClient": formatted_datetime
             }
 
             if self.doc.is_return:
@@ -134,7 +158,7 @@ class CBMSIntegration:
                     "ref_invoice_number": self.doc.return_against,
                     "credit_note_date": invoice_date,
                     "credit_note_number": self.doc.name,
-                    "reason_for_return": self.doc.reason
+                    "reason_for_return": self.doc.get("reason") or ""
                 })
             else:
                 self.invoice_payload.update({
@@ -147,8 +171,9 @@ class CBMSIntegration:
             frappe.log_error(f"Error preparing payload: {str(e)}", "CBMS API Error")
             return None
 
-    def send_to_cbms(self, doc=None):
+    def send_to_cbms(self, doc=None, realtime=True):
         """Send sales invoice or credit note to CBMS and record response status."""
+        self.realtime = realtime
         doc = self.doc if doc is None else doc
         if isinstance(doc, str):
             doc = frappe.get_doc("Sales Invoice", doc)
@@ -215,9 +240,13 @@ class CBMSIntegration:
             elif cbms_code == 100:
                 doc.cbms_status = "Failed"
                 doc.cbms_response = "100 - API credentials do not match"
-            elif cbms_code == 101:
+            elif cbms_code == 101 and not doc.is_return:
                 doc.cbms_status = "Success"
                 doc.cbms_response = "101 - Invoice already exists in CBMS"
+            elif cbms_code == 101:
+                # on the credit note endpoint IRD documents 101 as "bill does not exist"
+                doc.cbms_status = "Failed"
+                doc.cbms_response = "101 - Original invoice not found in CBMS"
             elif cbms_code == 102:
                 doc.cbms_status = "Failed"
                 doc.cbms_response = "102 - Exception while saving invoice"
@@ -368,7 +397,8 @@ def sync_failed_cbms_invoices():
                 queue="short",
                 timeout=60,
                 is_async=True,
-                doc=doc
+                doc=doc,
+                realtime=False,
             )
             frappe.logger().info(f"Invoice {inv_name} queued for CBMS sync.")
         except Exception as e:
