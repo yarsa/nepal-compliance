@@ -8,7 +8,6 @@
   <a href="https://github.com/yarsa/nepal-compliance/blob/master/LICENSE">
     <img alt="license" src="https://img.shields.io/badge/license-GPLv3-blue"></a>
      <a href="https://github.com/yarsa/nepal-compliance/pulse"><img src="https://img.shields.io/github/commit-activity/m/yarsa/nepal-compliance" alt="Commits-per-month"></a>
-     <a href="https://github.com/yarsa/nepal-compliance/blob/master/CONTRIBUTING.md#become-a-contributor"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs welcome"></a>
      <a href="https://deepwiki.com/yarsa/nepal-compliance"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 </p>
 
@@ -19,14 +18,16 @@
   <a href="https://github.com/yarsa/nepal-compliance/actions/workflows/docker-build-push.yml" rel="nofollow"><img src="https://github.com/yarsa/nepal-compliance/actions/workflows/docker-build-push.yml/badge.svg"></a>
 </p>
 
-This project is an app developed on top of <a href="https://github.com/frappe/frappe"> Frappe Framework </a>, <a href="https://github.com/frappe/erpnext"> ERPNext</a> and <a href="https://github.com/frappe/hrms"> Frappe HR</a>, free and open source projects built by Frappe Technologies.
+<p align="center">
+  An app developed on top of <a href="https://github.com/frappe/frappe"> Frappe Framework </a>, <a href="https://github.com/frappe/erpnext"> ERPNext</a> and <a href="https://github.com/frappe/hrms"> Frappe HR</a>, free and open source projects built by Frappe Technologies.
+</p>
 
 <p align="center">
   <img src="docs/images/workspace.png" alt="Compliance analytics: VAT and TDS" width="900">
 </p>
 
 ## Key Features
-This app aims to customize the HR, Payroll and Accounting modules to make your installation of ERPNext compliant with the existing laws of Nepal. We plan to slowly roll out the compliance framework. This list may or may not sync with this repository's projects.
+This app aims to customize the HR, Payroll and Accounting modules to make your installation of ERPNext compliant with the existing laws of Nepal. We plan to slowly roll out the compliance framework.
 
 <table>
   <tr>
@@ -34,7 +35,7 @@ This app aims to customize the HR, Payroll and Accounting modules to make your i
     <td><img src="docs/images/onboarding.png" alt="Guided Nepal Compliance setup"></td>
   </tr>
   <tr>
-    <td align="center">Workspace with sales, VAT and CBMS at a glance</td>
+    <td align="center">Workspace with sales, VAT and CBMS</td>
     <td align="center">Guided Onboarding</td>
   </tr>
 </table>
