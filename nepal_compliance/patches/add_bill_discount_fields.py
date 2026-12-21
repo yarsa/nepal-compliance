@@ -47,12 +47,17 @@ def backfill(step=0, after=""):
     for name in names:
         doc = frappe.get_doc(doctype, name)
         set_taxable_amounts(doc, None)
-        # a bill the user saved meanwhile already has its own subtotal, so leave it alone
+        # a save meanwhile changes modified and sets its own subtotal, so leave that bill alone
         (
             frappe.qb.update(table)
             .set(table.bill_subtotal, doc.bill_subtotal)
             .set(table.taxable_discount, doc.taxable_discount)
-            .where((table.name == name) & (table.bill_subtotal == 0) & (table.docstatus < 2))
+            .where(
+                (table.name == name)
+                & (table.modified == doc.modified)
+                & (table.bill_subtotal == 0)
+                & (table.docstatus < 2)
+            )
         ).run()
         frappe.clear_document_cache(doctype, name)
     frappe.db.commit()
