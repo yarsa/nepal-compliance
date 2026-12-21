@@ -28,7 +28,8 @@ def set_status(doc, status, response):
     )
     # an open form reloads, so it shows the answer and doesn't trip over the new timestamp
     doc.notify_update()
-    frappe.db.commit()
+    # IRD already has the bill, so keep its answer even if the job is killed before it ends
+    frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 
 def queue_invoice(doc, realtime=True):
