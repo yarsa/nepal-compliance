@@ -5,72 +5,25 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "cbms_credential_setup_section",
+  "overview_section",
   "configure_cbms",
-  "credentials_section",
+  "overview_html",
+  "details_section",
+  "unsynced_html",
+  "credentials_html",
   "user_name",
   "password",
-  "column_break_xvxj",
   "panvat_no",
-  "endpoints_section",
+  "endpoints_html",
   "sales_api_url",
-  "edit_endpoints",
-  "column_break_endpoints",
-  "credit_note_api_url"
+  "credit_note_api_url",
+  "replies_column",
+  "replies_html"
  ],
  "fields": [
   {
-   "fieldname": "cbms_credential_setup_section",
-   "fieldtype": "Section Break",
-   "label": "IRD CBMS"
-  },
-  {
-   "depends_on": "eval:doc.configure_cbms",
-   "description": "Your IRD CBMS username.",
-   "fieldname": "user_name",
-   "fieldtype": "Data",
-   "label": "Username",
-   "mandatory_depends_on": "eval:doc.configure_cbms"
-  },
-  {
-   "depends_on": "eval:doc.configure_cbms",
-   "description": "Your IRD CBMS password. Stored encrypted.",
-   "fieldname": "password",
-   "fieldtype": "Password",
-   "label": "Password",
-   "mandatory_depends_on": "eval:doc.configure_cbms"
-  },
-  {
-   "fieldname": "column_break_xvxj",
-   "fieldtype": "Column Break"
-  },
-  {
-   "depends_on": "eval:doc.configure_cbms",
-   "description": "The 9-digit PAN registered with IRD. It is sent as the seller PAN on every invoice.",
-   "fieldname": "panvat_no",
-   "fieldtype": "Data",
-   "label": "PAN/VAT Number",
-   "mandatory_depends_on": "eval:doc.configure_cbms"
-  },
-  {
-   "default": "https://cbapi.ird.gov.np/api/bill",
-   "depends_on": "eval:doc.configure_cbms",
-   "description": "Where new invoices are sent.",
-   "fieldname": "sales_api_url",
-   "fieldtype": "Data",
-   "label": "Sales API URL",
-   "mandatory_depends_on": "eval:doc.configure_cbms",
-   "read_only": 1
-  },
-  {
-   "default": "https://cbapi.ird.gov.np/api/billreturn",
-   "depends_on": "eval:doc.configure_cbms",
-   "description": "Where sales returns are sent.",
-   "fieldname": "credit_note_api_url",
-   "fieldtype": "Data",
-   "label": "Credit Note API URL",
-   "mandatory_depends_on": "eval:doc.configure_cbms",
-   "read_only": 1
+   "fieldname": "overview_section",
+   "fieldtype": "Section Break"
   },
   {
    "default": "0",
@@ -80,33 +33,82 @@
    "label": "Send Invoices to IRD CBMS"
   },
   {
-   "depends_on": "eval:doc.configure_cbms",
-   "fieldname": "credentials_section",
-   "fieldtype": "Section Break",
-   "label": "Credentials"
+   "fieldname": "overview_html",
+   "fieldtype": "HTML",
+   "label": "Overview"
   },
   {
-   "collapsible": 1,
-   "depends_on": "eval:doc.configure_cbms",
-   "description": "Set by default to IRD's published addresses. Edit them only if IRD publishes new ones.",
-   "fieldname": "endpoints_section",
-   "fieldtype": "Section Break",
+   "fieldname": "details_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "unsynced_html",
+   "fieldtype": "HTML",
+   "label": "Didn't Reach IRD"
+  },
+  {
+   "fieldname": "credentials_html",
+   "fieldtype": "HTML",
+   "label": "IRD Sign-in"
+  },
+  {
+   "description": "Your IRD CBMS username.",
+   "fieldname": "user_name",
+   "fieldtype": "Data",
+   "label": "Username",
+   "mandatory_depends_on": "eval:doc.configure_cbms"
+  },
+  {
+   "description": "Your IRD CBMS password. Stored encrypted.",
+   "fieldname": "password",
+   "fieldtype": "Password",
+   "label": "Password",
+   "mandatory_depends_on": "eval:doc.configure_cbms"
+  },
+  {
+   "description": "The 9-digit PAN registered with IRD. It is sent as the seller PAN on every invoice.",
+   "fieldname": "panvat_no",
+   "fieldtype": "Data",
+   "label": "PAN/VAT Number",
+   "mandatory_depends_on": "eval:doc.configure_cbms"
+  },
+  {
+   "fieldname": "endpoints_html",
+   "fieldtype": "HTML",
    "label": "IRD Endpoints"
   },
   {
-   "fieldname": "column_break_endpoints",
+   "default": "https://cbapi.ird.gov.np/api/bill",
+   "description": "Where new invoices are sent.",
+   "fieldname": "sales_api_url",
+   "fieldtype": "Data",
+   "label": "Sales API URL",
+   "mandatory_depends_on": "eval:doc.configure_cbms",
+   "read_only": 1
+  },
+  {
+   "default": "https://cbapi.ird.gov.np/api/billreturn",
+   "description": "Where sales returns are sent.",
+   "fieldname": "credit_note_api_url",
+   "fieldtype": "Data",
+   "label": "Credit Note API URL",
+   "mandatory_depends_on": "eval:doc.configure_cbms",
+   "read_only": 1
+  },
+  {
+   "fieldname": "replies_column",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "edit_endpoints",
-   "fieldtype": "Button",
-   "label": "Edit Endpoints"
+   "fieldname": "replies_html",
+   "fieldtype": "HTML",
+   "label": "IRD Replies"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 20:00:00.000000",
+ "modified": "2026-12-21 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "CBMS Settings",
