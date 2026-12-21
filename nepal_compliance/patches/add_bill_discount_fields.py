@@ -1,11 +1,15 @@
+import json
+
 import frappe
-from frappe.utils.background_jobs import enqueue
+from frappe.utils.background_jobs import enqueue, is_job_enqueued
 
 from nepal_compliance.custom_field import create_custom_fields
 from nepal_compliance.utils import set_taxable_amounts
 
 DOCTYPES = ("Sales Invoice", "Purchase Invoice", "Sales Order")
 BATCH_SIZE = 500
+# where the backfill has reached; it survives a lost handoff, and resume() picks it up
+PROGRESS_KEY = "nepal_compliance_bill_summary_backfill"
 
 
 def execute():
@@ -13,7 +17,16 @@ def execute():
     create_custom_fields(quiet=True)
     frappe.clear_cache()
     # loading every bill can take hours on a large site, so keep it out of migrate
+    save_progress(0, "")
     queue_backfill()
+
+
+def job_id(step, after):
+    return f"nepal_compliance::bill_summary_backfill::{step}::{after}"
+
+
+def save_progress(step, after):
+    frappe.db.set_global(PROGRESS_KEY, json.dumps([step, after]) if step < len(DOCTYPES) else None)
 
 
 def queue_backfill(step=0, after=""):
@@ -21,12 +34,22 @@ def queue_backfill(step=0, after=""):
         method="nepal_compliance.patches.add_bill_discount_fields.backfill",
         queue="long",
         timeout=3600,
-        job_id=f"nepal_compliance::bill_summary_backfill::{step}::{after}",
+        job_id=job_id(step, after),
         deduplicate=True,
         enqueue_after_commit=True,
         step=step,
         after=after,
     )
+
+
+def resume():
+    """Hourly: queue the next batch again if its handoff was lost, for example to a full queue."""
+    progress = frappe.db.get_global(PROGRESS_KEY)
+    if not progress:
+        return
+    step, after = json.loads(progress)
+    if not is_job_enqueued(job_id(step, after)):
+        queue_backfill(step, after)
 
 
 def backfill(step=0, after=""):
@@ -46,7 +69,12 @@ def backfill(step=0, after=""):
     table = frappe.qb.DocType(doctype)
     for name in names:
         doc = frappe.get_doc(doctype, name)
-        set_taxable_amounts(doc, None)
+        try:
+            set_taxable_amounts(doc, None)
+        except Exception:
+            # a bill that can't be worked out mustn't stall every bill after it on each hourly retry
+            frappe.log_error(f"Bill summary backfill skipped {doctype} {name}")
+            continue
         # a save meanwhile changes modified and sets its own subtotal, so leave that bill alone
         (
             frappe.qb.update(table)
@@ -60,9 +88,9 @@ def backfill(step=0, after=""):
             )
         ).run()
         frappe.clear_document_cache(doctype, name)
-    frappe.db.commit()
 
-    if len(names) == BATCH_SIZE:
-        queue_backfill(step, names[-1])
-    elif step + 1 < len(DOCTYPES):
-        queue_backfill(step + 1)
+    step, after = (step, names[-1]) if len(names) == BATCH_SIZE else (step + 1, "")
+    save_progress(step, after)
+    frappe.db.commit()
+    if step < len(DOCTYPES):
+        queue_backfill(step, after)

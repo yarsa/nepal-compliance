@@ -15,7 +15,7 @@ def execute():
         create_custom_fields(quiet=True)
     except frappe.QueryTimeoutError as e:
         raise Exception(
-            "Could not add the User signature field: another connection kept tabUser busy for 30 seconds. "
+            "Could not add the stamp and signature fields: another connection kept a table busy for 30 seconds. "
             "Stop the web server, workers and scheduler, then run bench migrate again."
         ) from e
     finally:
