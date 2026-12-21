@@ -19,4 +19,4 @@ def execute():
             "Stop the web server, workers and scheduler, then run bench migrate again."
         ) from e
     finally:
-        frappe.db.sql(f"SET SESSION lock_wait_timeout = {int(previous)}")
+        frappe.db.sql("SET SESSION lock_wait_timeout = %s", (int(previous),))
