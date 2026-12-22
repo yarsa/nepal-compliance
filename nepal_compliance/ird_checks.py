@@ -176,10 +176,11 @@ def check_amounts(context, settings):
     if settings.get("enable_total_amount_check"):
         bill = (taxable + non_taxable + vat) / rate
         expected_total = flt(bill, 2)
+        tolerance = max(MONEY_TOLERANCE, MONEY_TOLERANCE / abs(rate))
         allowed_totals = [expected_total]
         if not context.get("disable_rounded_total"):
             allowed_totals.append(flt(bill, 0))
-        if all(abs(total - allowed) >= MONEY_TOLERANCE for allowed in allowed_totals):
+        if all(abs(total - allowed) >= tolerance for allowed in allowed_totals):
             errors.append(
                 issue(
                     "total_mismatch",
