@@ -353,9 +353,9 @@ function issue_list(frm, data) {
 function render_issues(frm, data) {
     const wrapper = frm.get_field("issues_html").$wrapper;
     const is_system_manager = frappe.user.has_role("System Manager");
-    // .html() strips the control's event handlers, so take it out first; render_setup places it after set-up
-    const api_user = frm.fields_dict.api_user.$wrapper.detach();
-    if (!is_fresh(frm)) frm.fields_dict.setup_section.wrapper.append(api_user);
+    const api_user = frm.fields_dict.api_user.$wrapper;
+    // .html() strips the control's event handlers, so move it out of the checklist first
+    if ($.contains(wrapper[0], api_user[0])) frm.fields_dict.setup_section.wrapper.append(api_user.detach());
 
     if (is_fresh(frm)) {
         const steps = setup_steps(frm, data);

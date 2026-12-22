@@ -108,8 +108,9 @@ class CBMSIntegration:
         from nepal_compliance.utils import set_taxable_amounts
 
         doc = self.doc
-        # recomputed, not read: a summary saved before the VAT account was set calls every item exempt
-        set_taxable_amounts(doc, None)
+        # a summary saved before the VAT account was set calls every item exempt; one with VAT is kept
+        if doc.get("summary_grand_total") is None or not flt(doc.get("vat_amount")):
+            set_taxable_amounts(doc, None)
         rate = flt(doc.conversion_rate) or 1.0
         non_taxable = abs(flt(doc.get("non_taxable_amount")))
         exempt, export = non_taxable, 0.0
