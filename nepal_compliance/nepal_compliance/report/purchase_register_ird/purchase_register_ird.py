@@ -196,10 +196,14 @@ def get_data(filters, bucket="all"):
         "Purchase Invoice", "pi"
     )
 
+    # every amount is in the company currency, as IRD wants the registers in rupees;
+    # item_vat_detail and item_wise_tax_detail already are
     query = """
         SELECT
-            pi.name as invoice, pi.bill_no, pi.bill_date, pi.customs_declaration_number, pi.rounded_total, pi.grand_total, pi.summary_grand_total, pi.posting_date,
-            pi.supplier_name, pi.tax_id as invoice_pan, pi.total, pi.total_taxes_and_charges as total_tax, pi.supplier, pi.company,
+            pi.name as invoice, pi.bill_no, pi.bill_date, pi.customs_declaration_number, pi.posting_date,
+            pi.base_rounded_total as rounded_total, pi.base_grand_total as grand_total,
+            ROUND(pi.summary_grand_total * pi.conversion_rate, 2) as summary_grand_total,
+            pi.supplier_name, pi.tax_id as invoice_pan, pi.base_total as total, pi.base_total_taxes_and_charges as total_tax, pi.supplier, pi.company,
             pi.taxable_amount as stored_taxable_amount, pi.item_vat_detail as stored_item_vat_detail,
             pi.is_pan_or_abbreviated_bill,
             pi.ird_party_country as stored_party_country,
@@ -242,7 +246,7 @@ def get_data(filters, bucket="all"):
                 fields=[
                     "parent",
                     "is_nontaxable_item",
-                    "net_amount",
+                    "base_net_amount as net_amount",
                     "amount",
                     "asset_category",
                     "item_code",

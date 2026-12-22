@@ -154,6 +154,8 @@ def check_amounts(context, settings):
         else context.get("vat_amount")
     )
     total = flt(context.get("summary_grand_total"))
+    # the register's amounts are in the company currency, the Bill Total in the invoice currency
+    rate = (flt(context.get("conversion_rate")) or 1) if context.get("check_taxable_amount") is not None else 1
     pan_bill = bool(context.get("is_pan_or_abbreviated_bill"))
 
     if settings.get("enable_vat_amount_check"):
@@ -172,10 +174,11 @@ def check_amounts(context, settings):
             )
 
     if settings.get("enable_total_amount_check"):
-        expected_total = flt(taxable + non_taxable + vat, 2)
+        bill = (taxable + non_taxable + vat) / rate
+        expected_total = flt(bill, 2)
         allowed_totals = [expected_total]
         if not context.get("disable_rounded_total"):
-            allowed_totals.append(flt(taxable + non_taxable + vat, 0))
+            allowed_totals.append(flt(bill, 0))
         if all(abs(total - allowed) >= MONEY_TOLERANCE for allowed in allowed_totals):
             errors.append(
                 issue(
