@@ -195,22 +195,25 @@ def get_data(filters):
     for item in all_items:
         items_by_invoice.setdefault(item.parent, []).append(item)
 
-    item_codes = list({item.item_code for item in all_items if item.item_code})
+    # the register has no column for capital sales, so a sold fixed asset is an ordinary taxable
+    # sale; only the legacy calculation left it out
     asset_items = set()
-    for start in range(0, len(item_codes), ITEM_QUERY_BATCH_SIZE):
-        asset_items.update(
-            frappe.get_all(
-                "Item",
-                filters={
-                    "name": [
-                        "in",
-                        item_codes[start : start + ITEM_QUERY_BATCH_SIZE],
-                    ],
-                    "is_fixed_asset": 1,
-                },
-                pluck="name",
+    if legacy:
+        item_codes = list({item.item_code for item in all_items if item.item_code})
+        for start in range(0, len(item_codes), ITEM_QUERY_BATCH_SIZE):
+            asset_items.update(
+                frappe.get_all(
+                    "Item",
+                    filters={
+                        "name": [
+                            "in",
+                            item_codes[start : start + ITEM_QUERY_BATCH_SIZE],
+                        ],
+                        "is_fixed_asset": 1,
+                    },
+                    pluck="name",
+                )
             )
-        )
 
     for inv in invoices:
         customer_country = resolve_ird_country(inv.stored_party_country, inv.address_country)
