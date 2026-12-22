@@ -45,11 +45,12 @@ def queue_invoice(doc, realtime=True):
         doc=doc,
         realtime=realtime,
     )
-    # set once queued, in the same transaction as the submit
+    # set once queued, in the same transaction as the submit; the new timestamp keeps the stuck check off it
+    doc.cbms_status, doc.cbms_response, doc.modified = "Pending", "Queued for IRD", now_datetime()
     frappe.db.set_value(
-        "Sales Invoice", doc.name, {"cbms_status": "Pending", "cbms_response": "Queued for IRD"}, update_modified=False
+        "Sales Invoice", doc.name,
+        {"cbms_status": "Pending", "cbms_response": "Queued for IRD", "modified": doc.modified}, update_modified=False,
     )
-    doc.cbms_status, doc.cbms_response = "Pending", "Queued for IRD"
 
 class CBMSIntegration:
     def __init__(self, doc):
@@ -428,26 +429,27 @@ def sync_failed_cbms_invoices():
 
 def fail_stuck_invoices():
     """Hourly: a Pending invoice whose job is gone never reached IRD; mark it Failed so Retry picks it up."""
+    cutoff = frappe.utils.add_to_date(now_datetime(), minutes=-STUCK_AFTER_MINUTES)
     stuck = frappe.get_all(
         "Sales Invoice",
-        filters={
-            "docstatus": 1,
-            "cbms_status": "Pending",
-            "modified": ["<", frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-STUCK_AFTER_MINUTES)],
-        },
+        filters={"docstatus": 1, "cbms_status": "Pending", "modified": ["<", cutoff]},
         pluck="name",
     )
     invoice = frappe.qb.DocType("Sales Invoice")
     for name in stuck:
-        if not is_job_enqueued(job_id(name)):
-            # only while still Pending, so an answer the job saved meanwhile is kept
-            (
-                frappe.qb.update(invoice)
-                .set(invoice.cbms_status, "Failed")
-                .set(invoice.cbms_response, "Not sent: the background job stopped before IRD answered. Retry to send it again.")
-                .set(invoice.modified, frappe.utils.now_datetime())
-                .where((invoice.name == name) & (invoice.cbms_status == "Pending"))
-            ).run()
+        if is_job_enqueued(job_id(name)):
+            continue
+        stamp = now_datetime()
+        # only if still Pending and not queued again since, so a saved answer or a new send is kept
+        (
+            frappe.qb.update(invoice)
+            .set(invoice.cbms_status, "Failed")
+            .set(invoice.cbms_response, "Not sent: the background job stopped before IRD answered. Retry to send it again.")
+            .set(invoice.modified, stamp)
+            .where((invoice.name == name) & (invoice.cbms_status == "Pending") & (invoice.modified < cutoff))
+        ).run()
+        if frappe.db.get_value("Sales Invoice", name, "modified") == stamp:
+            frappe.get_doc("Sales Invoice", name).notify_update()
 
 
 def keep_cbms_status(doc, method=None):

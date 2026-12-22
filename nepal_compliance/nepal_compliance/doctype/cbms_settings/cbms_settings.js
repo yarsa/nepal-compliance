@@ -89,7 +89,7 @@ function hero_state(frm, data) {
 	if (!last) {
 		return { tone: "green", icon: "solid-success", title: __("Connected"), line: __("The next submitted invoice is the first one sent to IRD.") };
 	}
-	return { tone: "green", icon: "solid-success", title: __("Sending to IRD"), line: __("Every submitted invoice reached CBMS. The last one {0}.", [frappe.datetime.prettyDate(last.modified)]) };
+	return { tone: "green", icon: "solid-success", title: __("Sending to IRD"), line: __("Nothing is waiting or failed. The last invoice reached IRD {0}.", [frappe.datetime.prettyDate(last.modified)]) };
 }
 
 function render_hero(frm, data) {
@@ -246,7 +246,7 @@ function render_unsynced(frm, data) {
 					</div>
 				</a></li>`)
 				.join("")}</ul>`
-		: `<div class="nc-cbms-clear">${dot("green")}${__("Every submitted invoice reached IRD.")}</div>`;
+		: `<div class="nc-cbms-clear">${dot("green")}${__("Nothing is waiting or failed.")}</div>`;
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("Didn't Reach IRD")}</h4>
 		${rows.length ? `<span class="nc-cbms-meta">${rows.length}</span>` : ""}<span class="nc-cbms-head-actions">${all}${retry}</span></div>${body}`);
 	wrapper.find(".nc-cbms-retry").on("click", () =>
