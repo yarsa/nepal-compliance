@@ -26,6 +26,16 @@ frappe.ui.form.on("CBMS Settings", {
 // before the first sign-in is saved the page is a three-step setup
 const is_fresh = (frm) => !frm.nc_saved_user && !frm.doc.configure_cbms;
 
+const MOVED_FIELDS = ["user_name", "password", "panvat_no", "sales_api_url", "credit_note_api_url"];
+
+// .html() strips the event handlers of every control inside, so move them out first
+function rescue_fields(frm, wrapper) {
+	for (const fieldname of MOVED_FIELDS) {
+		const field = frm.fields_dict[fieldname].$wrapper;
+		if ($.contains(wrapper[0], field[0])) frm.fields_dict.details_section.wrapper.append(field.detach());
+	}
+}
+
 function render(frm, overview) {
 	const fresh = is_fresh(frm);
 	frm.toggle_display("details_section", !fresh);
@@ -87,6 +97,7 @@ function render_hero(frm, data) {
 	const fresh = is_fresh(frm);
 	const toggle = frm.fields_dict.configure_cbms.$wrapper.detach();
 	const hero = hero_state(frm, data);
+	rescue_fields(frm, wrapper);
 	wrapper.html(`${STYLE}
 		<div class="nc-cbms-hero">
 			<span class="nc-cbms-hero-icon nc-cbms-hero-icon--${hero.tone}">${frappe.utils.icon(hero.icon, "md")}</span>
@@ -145,6 +156,7 @@ function render_setup(frm) {
 	const step = (frm.nc_setup_step = frm.nc_setup_step || 0);
 	const fields = [["user_name", "password"], ["panvat_no"], []][step];
 	const pan_ok = /^\d{9}$/.test((frm.doc.panvat_no || "").trim());
+	rescue_fields(frm, wrapper);
 	wrapper.html(`<div class="nc-cbms-flow">
 		<ol class="nc-cbms-flow-steps">${steps
 			.map((label, i) => `<li class="${i === step ? "active" : i < step ? "done" : ""}">${i < step ? frappe.utils.icon("tick", "xs") : `<span>${i + 1}</span>`}${esc(label)}</li>`)
@@ -262,6 +274,7 @@ function render_credentials(frm, data) {
 		["password", __("Password"), __("Stored encrypted")],
 		["panvat_no", __("PAN/VAT Number"), __("The 9-digit PAN registered with IRD. Sent as the seller PAN on every invoice.")],
 	];
+	rescue_fields(frm, wrapper);
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("IRD Sign-in")}</h4></div>
 		<div class="nc-cbms-card ${rejected || missing ? "nc-cbms-card--bad" : ""}">${rows
 			.map(([fieldname, label, help]) => `<div class="nc-cbms-setting" data-field="${fieldname}">
@@ -279,6 +292,7 @@ function render_credentials(frm, data) {
 function render_endpoints(frm) {
 	const wrapper = frm.get_field("endpoints_html").$wrapper;
 	const unlocked = Boolean(frm.nc_endpoints_unlocked);
+	rescue_fields(frm, wrapper);
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("IRD Endpoints")}</h4>
 			${unlocked ? "" : `<span class="nc-cbms-meta">${frappe.utils.icon("lock", "xs")}</span><span class="nc-cbms-head-actions"><button class="btn btn-default btn-xs nc-cbms-edit">${__("Edit")}</button></span>`}</div>
 		<p class="nc-cbms-meta">${__("IRD's published addresses. Locked, since a wrong one stops every invoice.")}</p>

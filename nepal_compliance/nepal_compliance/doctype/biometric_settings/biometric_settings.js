@@ -137,6 +137,7 @@ function hero_state(frm, data) {
     if (data.not_syncing) parts.push(__("{0} of {1} devices stopped syncing", [data.not_syncing, data.active]));
     if (data.to_fix) parts.push(__("{0} punches need a fix", [data.to_fix]));
     if (data.stale) parts.push(__("the sync tool is silent"));
+    if (data.waiting.length) parts.push(__("{0} devices haven't synced yet", [data.waiting.length]));
     if (parts.length) {
         const line = parts.join(", ");
         return { tone: "red", icon: "scan", title: __("Needs attention"), line: line.charAt(0).toUpperCase() + line.slice(1) + "." };
@@ -217,6 +218,14 @@ function load(frm) {
         }),
         frappe.db.count(DEVICE),
         frappe.db.count(DEVICE, { filters: { enabled: 1 } }),
+        // fetched on their own, so a device past the table's limit still counts
+        frappe.db.get_list(DEVICE, {
+            fields: ["name", "device_name", "ip", "port", "sync_status", "last_sync", "last_error"],
+            filters: { enabled: 1 },
+            or_filters: [["last_error", "is", "set"], ["sync_status", "in", ["Not Syncing", "Waiting"]]],
+            order_by: "device_name asc",
+            limit: 500,
+        }),
         Promise.all(statuses.map((status) => frappe.db.count(LOG, { filters: { status } }))),
         frappe.db.count(LOG, { filters: { punch_time: [">=", frappe.datetime.get_today()] } }),
         frappe.db.get_list(LOG, {
@@ -231,14 +240,16 @@ function load(frm) {
             order_by: "punch_time desc",
             limit: 5,
         }),
-    ]).then(([devices, total, active, log_counts, today, unmapped, recent]) => {
+    ]).then(([devices, total, active, unwell, log_counts, today, unmapped, recent]) => {
         const logs = Object.fromEntries(statuses.map((status, i) => [status, log_counts[i]]));
-        const troubled = devices.filter((d) => d.enabled && (d.last_error || d.sync_status === "Not Syncing"));
+        const troubled = unwell.filter((d) => d.last_error || d.sync_status === "Not Syncing");
+        const waiting = unwell.filter((d) => !d.last_error && d.sync_status === "Waiting");
         const data = {
             devices,
             total,
             active,
             troubled,
+            waiting,
             not_syncing: troubled.length,
             logs,
             today,
@@ -306,6 +317,16 @@ function issue_list(frm, data) {
             meta: `${d.last_error || address} · ${__("last sync {0}", [d.last_sync ? frappe.datetime.prettyDate(d.last_sync) : __("never")])}`,
         });
     }
+    for (const d of data.waiting) {
+        issues.push({
+            key: "device",
+            device: d.name,
+            area: "Devices",
+            color: "orange",
+            title: __("{0} hasn't synced yet", [d.device_name]),
+            meta: __("Check that the sync tool can reach {0}.", [[d.ip, d.port].filter(Boolean).join(":")]),
+        });
+    }
     data.unmapped.forEach((u, index) => {
         const span = [...new Set([u.first, u.last].map((t) => frappe.datetime.str_to_user(t, false, true)))].join(" – ");
         issues.push({
@@ -332,10 +353,12 @@ function issue_list(frm, data) {
 function render_issues(frm, data) {
     const wrapper = frm.get_field("issues_html").$wrapper;
     const is_system_manager = frappe.user.has_role("System Manager");
+    // .html() strips the control's event handlers, so take it out first; render_setup places it after set-up
+    const api_user = frm.fields_dict.api_user.$wrapper.detach();
+    if (!is_fresh(frm)) frm.fields_dict.setup_section.wrapper.append(api_user);
 
     if (is_fresh(frm)) {
         const steps = setup_steps(frm, data);
-        const api_user = frm.fields_dict.api_user.$wrapper.detach();
         wrapper.html(`<div class="nc-bio-head"><h4>${__("Set Up")}</h4>
                 <span class="nc-bio-head-meta">${__("{0} of {1} done", [steps.filter((s) => s.done).length, steps.length])}</span></div>
             <ul class="nc-bio-rows">${steps
@@ -408,7 +431,6 @@ function render_issues(frm, data) {
 }
 
 function make_picker(frm, data, unmapped, parent) {
-    const device = data.devices.find((d) => d.name === unmapped.device);
     const button = $(`<button class="btn btn-xs btn-default" disabled>${__("Map")}</button>`);
     const control = frappe.ui.form.make_control({
         parent,
@@ -418,7 +440,8 @@ function make_picker(frm, data, unmapped, parent) {
             fieldname: `nc_bio_employee_${frappe.scrub(unmapped.device_user_id)}_${frappe.scrub(unmapped.device)}`,
             placeholder: __("Who is this?"),
             only_select: 1,
-            get_query: () => ({ filters: { status: "Active", ...(device?.company ? { company: device.company } : {}) } }),
+            // a punch goes to the employee's own company, so anyone active can be mapped
+            get_query: () => ({ filters: { status: "Active" } }),
             change: () => button.prop("disabled", !control.get_value()),
         },
         render_input: true,

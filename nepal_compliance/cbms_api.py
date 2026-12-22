@@ -108,8 +108,8 @@ class CBMSIntegration:
         from nepal_compliance.utils import set_taxable_amounts
 
         doc = self.doc
-        if doc.get("summary_grand_total") is None or not (flt(doc.get("taxable_amount")) or flt(doc.get("non_taxable_amount"))):
-            set_taxable_amounts(doc, None)
+        # recomputed, not read: a summary saved before the VAT account was set calls every item exempt
+        set_taxable_amounts(doc, None)
         rate = flt(doc.conversion_rate) or 1.0
         non_taxable = abs(flt(doc.get("non_taxable_amount")))
         exempt, export = non_taxable, 0.0
@@ -436,12 +436,17 @@ def fail_stuck_invoices():
         },
         pluck="name",
     )
+    invoice = frappe.qb.DocType("Sales Invoice")
     for name in stuck:
         if not is_job_enqueued(job_id(name)):
-            frappe.db.set_value("Sales Invoice", name, {
-                "cbms_status": "Failed",
-                "cbms_response": "Not sent: the background job stopped before IRD answered. Retry to send it again.",
-            })
+            # only while still Pending, so an answer the job saved meanwhile is kept
+            (
+                frappe.qb.update(invoice)
+                .set(invoice.cbms_status, "Failed")
+                .set(invoice.cbms_response, "Not sent: the background job stopped before IRD answered. Retry to send it again.")
+                .set(invoice.modified, frappe.utils.now_datetime())
+                .where((invoice.name == name) & (invoice.cbms_status == "Pending"))
+            ).run()
 
 
 def keep_cbms_status(doc, method=None):
