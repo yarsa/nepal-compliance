@@ -567,7 +567,8 @@ function render_punches(frm, data) {
     const icons = { Processed: "check", Duplicate: "duplicate", Unmapped: "users", Failed: "close" };
     const when = (t) => (t.slice(0, 10) === frappe.datetime.get_today() ? t.slice(11, 16) : `${frappe.datetime.str_to_user(t, false, true)} ${t.slice(11, 16)}`);
     const named = [...new Set(data.recent.filter((p) => p.employee).map((p) => p.employee))];
-    const names = named.length
+    // without Employee read the IDs are shown as they are
+    const names = named.length && frappe.model.can_read("Employee")
         ? frappe.db.get_list("Employee", { filters: { name: ["in", named] }, fields: ["name", "employee_name"], limit: named.length })
         : Promise.resolve([]);
     names.then((rows) => {
