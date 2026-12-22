@@ -74,8 +74,13 @@ def cleanup_test_data(company_name, docname=None):
             reversed(records),
             key=lambda r: not frappe.db.get_value(r[0], r[1], "is_return") if r[0].endswith(" Invoice") else True,
         )
-        for doctype, name in returns_first:
-            safe_delete(doctype, name)
+        # test invoices went to IRD's test server, so they may be cancelled
+        frappe.flags.nc_clearing_test_data = True
+        try:
+            for doctype, name in returns_first:
+                safe_delete(doctype, name)
+        finally:
+            frappe.flags.nc_clearing_test_data = False
 
         frappe.db.set_single_value("IRD Certification", "test_data_created", 0)
 
