@@ -5,20 +5,24 @@
  "engine": "InnoDB",
  "issingle": 1,
  "field_order": [
+  "overview_section",
   "enabled",
   "overview_html",
-  "devices_section",
+  "issues_html",
   "devices_html",
-  "sync_tool_section",
+  "setup_section",
+  "sync_tool_html",
   "api_user",
-  "sync_tool_column",
-  "create_api_user",
-  "show_sync_tool_config",
   "sync_tool_last_seen",
-  "punch_logs_section",
-  "log_retention_days"
+  "log_retention_days",
+  "setup_column",
+  "punch_logs_html"
  ],
  "fields": [
+  {
+   "fieldname": "overview_section",
+   "fieldtype": "Section Break"
+  },
   {
    "default": "0",
    "fieldname": "enabled",
@@ -27,28 +31,31 @@
    "description": "Accept punches from the sync tool and alert HR Managers when a device stops syncing."
   },
   {
-   "depends_on": "enabled",
    "fieldname": "overview_html",
    "fieldtype": "HTML",
    "label": "Overview"
   },
   {
    "depends_on": "enabled",
-   "fieldname": "devices_section",
-   "fieldtype": "Section Break",
-   "label": "Devices"
+   "fieldname": "issues_html",
+   "fieldtype": "HTML",
+   "label": "Needs a Look"
   },
   {
+   "depends_on": "enabled",
    "fieldname": "devices_html",
    "fieldtype": "HTML",
    "label": "Devices"
   },
   {
    "depends_on": "enabled",
-   "fieldname": "sync_tool_section",
-   "fieldtype": "Section Break",
-   "label": "Sync Tool",
-   "description": "The sync tool is a Python script on an office computer on the same network as the devices. It pulls their punch logs and pushes them here with the API User's API Key and API Secret."
+   "fieldname": "setup_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "sync_tool_html",
+   "fieldtype": "HTML",
+   "label": "Setup"
   },
   {
    "fieldname": "api_user",
@@ -58,32 +65,12 @@
    "description": "Pick an existing user with an API Key and API Secret, or click Create API User to make one that can only send punches."
   },
   {
-   "fieldname": "sync_tool_column",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "create_api_user",
-   "fieldtype": "Button",
-   "label": "Create API User"
-  },
-  {
-   "depends_on": "api_user",
-   "fieldname": "show_sync_tool_config",
-   "fieldtype": "Button",
-   "label": "Sync Tool Config"
-  },
-  {
    "description": "Updated every time the sync tool sends punches or reports a device error.",
    "fieldname": "sync_tool_last_seen",
    "fieldtype": "Datetime",
    "label": "Sync Tool Last Seen",
-   "read_only": 1
-  },
-  {
-   "fieldname": "punch_logs_section",
-   "fieldtype": "Section Break",
-   "label": "Punch Logs",
-   "collapsible": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "default": "90",
@@ -92,10 +79,19 @@
    "label": "Keep Processed Punch Logs For (Days)",
    "non_negative": 1,
    "description": "Processed and Duplicate punch logs older than this are deleted every night; their check-ins stay. Unmapped and Failed logs are kept until resolved. 0 keeps every log."
+  },
+  {
+   "fieldname": "setup_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "punch_logs_html",
+   "fieldtype": "HTML",
+   "label": "Latest Punches"
   }
  ],
  "links": [],
- "modified": "2026-12-14 16:00:00.000000",
+ "modified": "2026-12-21 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Biometric Settings",

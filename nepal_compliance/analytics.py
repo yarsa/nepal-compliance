@@ -20,7 +20,7 @@ SSF = ["Employee's Contribution SSF", "Employer's Contribution SSF"]
 class Period:
     def __init__(self, company, start, end, previous=None):
         self.company, self.start, self.end, self.previous = company, getdate(start), getdate(end), previous
-        self.labels, self._months, self._days = [], {}, {}
+        self.labels, self._months, self._days, self.invoices = [], {}, {}, {}
         day = self.start
         while day <= self.end:
             bs = ad_to_bs(day)
@@ -134,30 +134,76 @@ def daily(doctype, filters, date_field="posting_date"):
     return {str(r.day): cint(r.value) for r in rows}
 
 
+def invoices(p, previous=False):
+    # one pass over the period's sales invoices, shared by every sales and VAT figure
+    if previous and not p.previous:
+        return None
+    start, end = p.previous if previous else (p.start, p.end)
+    if previous not in p.invoices:
+        p.invoices[previous] = frappe.get_list(
+            "Sales Invoice",
+            filters=[["company", "=", p.company], ["docstatus", "in", [1, 2]], ["posting_date", "between", [start, end]]],
+            fields=["posting_date as day", "docstatus", "is_return", "ird_party_country as country",
+                    "ifnull(tax_id, '') = '' as no_pan", "count(name) as count", "sum(base_net_total) as net",
+                    *(f"{in_base(f)} as {f}" for f in ("vat_amount", "taxable_amount", "non_taxable_amount", "excise_amount"))],
+            group_by="posting_date, docstatus, is_return, country, no_pan", limit=0,
+        )
+    return p.invoices[previous]
+
+
+def posted(rows, **match):
+    return [r for r in rows if r.docstatus == 1 and all(r[k] == v for k, v in match.items())]
+
+
+def add(rows, field):
+    return sum(flt(r[field]) for r in rows)
+
+
+def add_before(rows, field, **match):
+    return None if rows is None else add(posted(rows, **match), field)
+
+
+def by_month(p, rows, field):
+    series = [0.0] * len(p.labels)
+    for r in rows:
+        month = p.month_of(r.day)
+        if month is not None:
+            series[month] += flt(r[field])
+    return series
+
+
 def sales(p):
     if not readable("Sales Invoice"):
         return None
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
     sales_only = base + [["is_return", "=", 0]]
-    net = total("Sales Invoice", "sum(base_net_total)", base)
-    count = total("Sales Invoice", "count(name)", sales_only)
-    returns = total("Sales Invoice", "sum(base_net_total)", base + [["is_return", "=", 1]])
+    rows, before = invoices(p), invoices(p, previous=True)
+    sold = posted(rows, is_return=0)
+    net = add(posted(rows), "net")
+    count = add(sold, "count")
+    returns = add(posted(rows, is_return=1), "net")
     no_pan_filters = sales_only + [["tax_id", "is", "not set"]]
-    no_pan = total("Sales Invoice", "count(name)", no_pan_filters)
+    no_pan = add(posted(rows, is_return=0, no_pan=1), "count")
     cancelled_filters = [["company", "=", p.company], ["docstatus", "=", 2], p.between()]
-    cancelled = total("Sales Invoice", "count(name)", cancelled_filters)
-    net_series, vat_series = monthly(p, "Sales Invoice", ["sum(base_net_total)", in_base("vat_amount")], base)
-    split = [total("Sales Invoice", in_base(f), base) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
+    cancelled = add([r for r in rows if r.docstatus == 2], "count")
+    net_series, vat_series = by_month(p, posted(rows), "net"), by_month(p, posted(rows), "vat_amount")
+    split = [add(posted(rows), f) for f in ("taxable_amount", "non_taxable_amount", "excise_amount")]
     customers = grouped("Sales Invoice", "customer_name", "sum(base_net_total)", base)
-    countries = grouped("Sales Invoice", "ird_party_country", "sum(base_net_total)", sales_only)
+    by_country = {}
+    for r in sold:
+        by_country[r.country or _("Not Set")] = by_country.get(r.country or _("Not Set"), 0) + flt(r.net)
+    countries = sorted(by_country.items(), key=lambda c: c[1], reverse=True)[:10]
+    days = {}
+    for r in sold:
+        days[str(r.day)] = days.get(str(r.day), 0) + cint(r.count)
     return {
         "title": _("Sales"),
         "widgets": [
-            card(_("Net Sales"), net, better="up", previous=earlier(p, "Sales Invoice", "sum(base_net_total)", base),
+            card(_("Net Sales"), net, better="up", previous=add_before(before, "net"),
                  trend=p.so_far(net_series)),
-            card(_("Output VAT"), total("Sales Invoice", in_base("vat_amount"), base),
-                 previous=earlier(p, "Sales Invoice", in_base("vat_amount"), base), trend=p.so_far(vat_series)),
-            card(_("Invoices"), count, "Int", better="up", previous=earlier(p, "Sales Invoice", "count(name)", sales_only)),
+            card(_("Output VAT"), sum(vat_series),
+                 previous=add_before(before, "vat_amount"), trend=p.so_far(vat_series)),
+            card(_("Invoices"), count, "Int", better="up", previous=add_before(before, "count", is_return=0)),
             card(_("Average Invoice"), net / count if count else None),
             card(_("Returns"), abs(returns), indicator="orange" if returns else None, note=_("Review"),
                  link=records("Sales Invoice", base + [["is_return", "=", 1]])),
@@ -170,8 +216,9 @@ def sales(p):
             chart(_("Top Customers"), "ranking", customers[0], [{"name": _("Net Sales"), "values": customers[1]}]),
             chart(_("Taxable vs Non-Taxable"), "donut", [_("Taxable"), _("Non-Taxable"), _("Excise")],
                   [{"name": _("Amount"), "values": split}]),
-            chart(_("Sales by Country"), "percentage", countries[0], [{"name": _("Net Sales"), "values": countries[1]}], 12),
-            heatmap(_("Invoices per Day"), daily("Sales Invoice", sales_only), p),
+            chart(_("Sales by Country"), "percentage", [c[0] for c in countries],
+                  [{"name": _("Net Sales"), "values": [c[1] for c in countries]}], 12),
+            heatmap(_("Invoices per Day"), days, p),
         ],
     }
 
@@ -238,14 +285,14 @@ def vat_tds(p):
     if not readable("Sales Invoice", "Purchase Invoice"):
         return None
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
-    output = monthly(p, "Sales Invoice", [in_base("vat_amount")], base)[0]
+    output = by_month(p, posted(invoices(p)), "vat_amount")
     inputs = monthly(p, "Purchase Invoice", [in_base("vat_amount")], base + claimable(p.company))[0]
     net = [o - i for o, i in zip(output, inputs)]
     tds = total(
         "Purchase Invoice", "sum(`tabPurchase Taxes and Charges`.base_tax_amount)",
         base + [["Purchase Taxes and Charges", "is_tax_withholding_account", "=", 1]],
     )
-    output_before = earlier(p, "Sales Invoice", in_base("vat_amount"), base)
+    output_before = add_before(invoices(p, previous=True), "vat_amount")
     input_before = earlier(p, "Purchase Invoice", in_base("vat_amount"), base + claimable(p.company))
     net_before = None if output_before is None else output_before - input_before
     widgets = [
@@ -319,8 +366,9 @@ def compliance(p):
     elapsed = min(max(date_diff(nowdate(), p.start) + 1, 0), date_diff(p.end, p.start) + 1)
     widgets.append(card(_("Fiscal Year Elapsed"), elapsed * 100 / (date_diff(p.end, p.start) + 1), "Percent"))
     if readable("Version"):
-        changes = [["creation", "between", [get_datetime(p.start), get_datetime(add_days(p.end, 1))]]]
-        series = monthly(p, "Version", ["count(name)"], changes, "date(creation)")[0]
+        # versions are never edited, so modified is the creation time and, unlike creation, it is indexed
+        changes = [["modified", "between", [get_datetime(p.start), get_datetime(add_days(p.end, 1))]]]
+        series = monthly(p, "Version", ["count(name)"], changes, "date(modified)")[0]
         widgets.append(chart(_("Audit Log Changes by Month"), "bar", p.labels, [{"name": _("Changes"), "values": series}], 12, "Int"))
     return {"title": _("Compliance"), "widgets": widgets}
 

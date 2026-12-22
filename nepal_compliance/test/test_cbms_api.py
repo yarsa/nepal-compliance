@@ -11,16 +11,6 @@ from nepal_compliance.cbms_api import (
 # Pure logic tests
 class TestCBMSUtils(unittest.TestCase):
 
-    def test_convert_to_nepali_fy_format_ad(self):
-        cbms = CBMSIntegration(None)
-        result = cbms.convert_to_nepali_fy_format("2023-2024")
-        self.assertEqual(result, "2080/81")
-
-    def test_convert_to_nepali_fy_format_bs(self):
-        cbms = CBMSIntegration(None)
-        result = cbms.convert_to_nepali_fy_format("2080/81")
-        self.assertEqual(result, "2080/81")
-
     def test_get_buyer_pan_valid(self):
         doc = SimpleNamespace(vat_number="123456789")
         cbms = CBMSIntegration(doc)
