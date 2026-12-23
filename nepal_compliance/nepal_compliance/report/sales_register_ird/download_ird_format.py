@@ -4,9 +4,9 @@ import frappe
 from frappe import _
 import json
 import openpyxl
-from frappe.utils import get_site_path
 from openpyxl.styles import Alignment, Font, Border, Side
 from openpyxl.utils import get_column_letter
+from nepal_compliance.ird_download import check_report_access, excel_download
 from nepal_compliance.nepali_date_utils.utils import bs_date
 
 def convert_to_nepali_fy_format(year_start_date, year_end_date):
@@ -27,6 +27,7 @@ def generate_ird_sales_register_excel():
     """Generate the filtered IRD Sales Register as an XLSX download."""
     from nepal_compliance.nepal_compliance.report.sales_register_ird.sales_register_ird import get_data
 
+    check_report_access("Sales Register IRD")
     filters = frappe._dict(json.loads(frappe.form_dict.get("filters") or "{}"))
     rows = get_data(filters)
 
@@ -37,7 +38,7 @@ def generate_ird_sales_register_excel():
     company_info = frappe.get_doc("Company", company) if company else None
     company_name = company_info.company_name if company_info else "Company Name"
     # address = frappe.db.get_value("Address", {"is_your_company_address": 1}, "address_line1") or ""
-    pan = company_info.tax_id or "N/A"
+    pan = (company_info.tax_id if company_info else None) or "N/A"
     if not rows or len(rows) == 0:
         frappe.throw(_("No data found for the selected filters."))
 
@@ -177,7 +178,4 @@ def generate_ird_sales_register_excel():
         max_len = max(len(str(cell.value)) if cell.value else 0 for cell in col_cells)
         ws.column_dimensions[get_column_letter(col_cells[0].column)].width = max_len + 4
 
-    file_name = "IRD_Sales_Register.xlsx"
-    path = get_site_path("public", "files", file_name)
-    wb.save(path)
-    return f"/files/{file_name}"
+    return excel_download(wb, "IRD_Sales_Register.xlsx")
