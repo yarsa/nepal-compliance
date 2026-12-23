@@ -130,6 +130,7 @@ class CustomSalarySlip(SalarySlip):
 
 from hrms.payroll.doctype.payroll_entry.payroll_entry import PayrollEntry
 from hrms.payroll.doctype.payroll_entry.payroll_entry import (
+    log_payroll_failure,
     show_payroll_submission_status
 )
 from hrms.payroll.doctype.salary_withholding.salary_withholding import link_bank_entry_in_salary_withholdings
@@ -159,47 +160,77 @@ class CustomPayrollEntry(PayrollEntry):
             self.submit_salary_slips_for_employees(salary_slips, publish_progress=False)
 
     def submit_salary_slips_for_employees(self, salary_slips, publish_progress=True):
+        """Submit salary slips and post their accrual entry atomically, matching HRMS.
+
+        If posting the accrual entry fails, all slips are rolled back to draft so
+        the Payroll Entry can be retried after fixing the underlying issue.
+        """
         submitted = []
         unsubmitted = []
         frappe.flags.via_payroll_entry = True
-        count = 0
 
-        for entry in salary_slips:
-            try:
-                salary_slip = frappe.get_doc("Salary Slip", entry[0])
-                salary_slip.submit()
-                submitted.append(salary_slip)
-            except Exception as e:
-                frappe.log_error(
-                    title=f"Failed to submit {entry[0]}",
-                    message=traceback.format_exc()
-                )
-                unsubmitted.append(entry[0])
+        try:
+            for count, entry in enumerate(salary_slips, start=1):
+                frappe.db.savepoint("submit_salary_slip")
+                try:
+                    salary_slip = frappe.get_doc("Salary Slip", entry[0])
+                    salary_slip.submit()
+                    submitted.append(salary_slip)
+                except frappe.QueryDeadlockError:
+                    # The database has already rolled back every slip submitted so far
+                    raise
+                except Exception:
+                    # A slip that fails during on_submit is already saved as submitted
+                    frappe.db.rollback(save_point="submit_salary_slip")
+                    frappe.log_error(
+                        title=f"Failed to submit {entry[0]}",
+                        message=traceback.format_exc(),
+                    )
+                    unsubmitted.append(entry[0])
 
-            count += 1
-            if publish_progress:
-                frappe.publish_progress(
-                    count * 100 / len(salary_slips),
-                    title=_("Submitting Salary Slips...")
-                )
+                if publish_progress:
+                    frappe.publish_progress(
+                        count * 100 / len(salary_slips),
+                        title=_("Submitting Salary Slips..."),
+                    )
 
-        if submitted:
-            try:
+            if submitted:
                 self.make_accrual_jv_entry(submitted)
-                self.email_salary_slip(submitted)
                 self.db_set({
                     "salary_slips_submitted": 1,
                     "status": "Submitted",
-                    "error_message": ""
+                    "error_message": "",
                 })
-            except Exception as e:
-                frappe.log_error(
-                    title="Error in accrual/email step",
-                    message=traceback.format_exc()
-                )
+            elif unsubmitted and not frappe.db.get_value(
+                "Salary Slip", unsubmitted[0], "docstatus", for_update=True
+            ):
+                # Keep a queued run from staying Queued (which hides the retry button);
+                # slips already submitted by a concurrent run are not a failure.
+                self.db_set({
+                    "status": "Failed",
+                    "error_message": _("No Salary Slip could be submitted. Check the Error Log for details."),
+                })
 
-        show_payroll_submission_status(submitted, unsubmitted, self)
-        frappe.flags.via_payroll_entry = False
+            show_payroll_submission_status(submitted, unsubmitted, self)
+        except Exception as e:
+            frappe.db.rollback()
+            log_payroll_failure("submission", self, e)
+            submitted = []
+        finally:
+            frappe.flags.via_payroll_entry = False
+            # Persist the Failed status and error log even when the request ends in an error
+            frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+            frappe.publish_realtime("completed_salary_slip_submission", user=frappe.session.user)
+
+        # Send emails after commit so a mail failure cannot roll back the posted payroll
+        for salary_slip in submitted:
+            try:
+                self.email_salary_slip([salary_slip])
+            except Exception:
+                frappe.log_error(
+                    title=f"Failed to email {salary_slip.name}",
+                    message=traceback.format_exc(),
+                )
 
     @frappe.whitelist()
     def make_bank_entry(self, for_withheld_salaries: bool = False) -> Optional[Document]:
