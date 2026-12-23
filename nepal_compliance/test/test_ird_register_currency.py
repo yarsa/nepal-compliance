@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import flt
 
 from nepal_compliance.ird_checks import check_amounts
 from nepal_compliance.nepal_compliance.report.purchase_register_ird import purchase_register_ird
@@ -117,4 +118,16 @@ class TestIrdRegisterCurrency(FrappeTestCase):
         settings = {"enable_total_amount_check": 1, "enable_vat_amount_check": 0}
         self.assertEqual(check_amounts(context, settings), [])
         context.summary_grand_total = 101.0
+        self.assertEqual([e["code"] for e in check_amounts(context, settings)], ["total_mismatch"])
+
+    def test_total_check_allows_per_item_base_rounding(self):
+        # ten items of INR 3.04 round to 4.86 NPR each, summing to 48.60 instead of 48.64
+        amounts = [3.04] * 10
+        context = frappe._dict(
+            conversion_rate=1.6, summary_grand_total=sum(amounts), disable_rounded_total=1, item_count=len(amounts),
+            check_taxable_amount=0, check_non_taxable_amount=sum(flt(a * 1.6, 2) for a in amounts), check_vat_amount=0,
+        )
+        settings = {"enable_total_amount_check": 1, "enable_vat_amount_check": 0}
+        self.assertEqual(check_amounts(context, settings), [])
+        context.summary_grand_total = 30.45
         self.assertEqual([e["code"] for e in check_amounts(context, settings)], ["total_mismatch"])

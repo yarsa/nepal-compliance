@@ -176,7 +176,10 @@ def check_amounts(context, settings):
     if settings.get("enable_total_amount_check"):
         bill = (taxable + non_taxable + vat) / rate
         expected_total = flt(bill, 2)
-        tolerance = max(MONEY_TOLERANCE, MONEY_TOLERANCE / abs(rate))
+        tolerance = MONEY_TOLERANCE
+        if rate != 1:
+            # each item and tax amount rounds to a paisa in base currency, so the drift grows with item count
+            tolerance += 0.005 * ((context.get("item_count") or 1) + 1) / abs(rate)
         allowed_totals = [expected_total]
         if not context.get("disable_rounded_total"):
             allowed_totals.append(flt(bill, 0))
@@ -628,6 +631,8 @@ def decorate_rows(rows, doctype, filters=None):
     contexts = _invoice_contexts(doctype, names, settings)
     _report_check_amounts(rows, contexts)
     hover_items = _invoice_hover_items(doctype, contexts)
+    for name, items in hover_items.items():
+        contexts[name].item_count = len(items)
     parties = _parties(doctype, contexts)
     returns_by_source = _submitted_returns(doctype, names)
     party_field = "customer" if doctype == "Sales Invoice" else "supplier"
