@@ -136,6 +136,16 @@ class TestSubmitSalarySlips(FrappeTestCase):
         self.assertEqual(self.slips(), dict.fromkeys(self.employees, (0, False)))
         self.assertEqual(self.entry.status, "Failed")
 
+    def test_failed_retry_does_not_overwrite_submitted_entry(self):
+        first_slip = frappe.db.get_value(
+            "Salary Slip", {"payroll_entry": self.entry.name, "employee": self.employees[0]}
+        )
+        frappe.db.set_value("Salary Slip", first_slip, "docstatus", 1)
+        self.entry.db_set("status", "Submitted")
+        with patch.object(CustomSalarySlip, "on_submit", side_effect=frappe.ValidationError):
+            self.press_button()
+        self.assertEqual(self.entry.status, "Submitted")
+
     def test_email_failure_does_not_roll_back_payroll(self):
         with patch.object(CustomPayrollEntry, "email_salary_slip", side_effect=OSError) as email:
             self.press_button()

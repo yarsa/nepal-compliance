@@ -136,7 +136,7 @@ from hrms.payroll.doctype.payroll_entry.payroll_entry import (
 from hrms.payroll.doctype.salary_withholding.salary_withholding import link_bank_entry_in_salary_withholdings
 
 class CustomPayrollEntry(PayrollEntry):
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def submit_salary_slips(self):
         self.check_permission("write")
         salary_slips = self.get_sal_slip_list(ss_status=0)
@@ -201,8 +201,10 @@ class CustomPayrollEntry(PayrollEntry):
                     "status": "Submitted",
                     "error_message": "",
                 })
-            elif unsubmitted and not frappe.db.get_value(
-                "Salary Slip", unsubmitted[0], "docstatus", for_update=True
+            elif (
+                unsubmitted
+                and not frappe.db.get_value("Salary Slip", unsubmitted[0], "docstatus", for_update=True)
+                and not frappe.db.exists("Salary Slip", {"payroll_entry": self.name, "docstatus": 1})
             ):
                 # Keep a queued run from staying Queued (which hides the retry button);
                 # slips already submitted by a concurrent run are not a failure.
