@@ -5,10 +5,11 @@ import json
 import frappe
 import openpyxl
 from frappe import _
-from frappe.utils import get_site_path, getdate
+from frappe.utils import getdate
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 
+from nepal_compliance.ird_download import check_report_access, excel_download
 from nepal_compliance.ird_filters import fiscal_year_ad_range, resolve_ird_fiscal_year_start
 from nepal_compliance.nepali_date_utils.utils import bs_date
 
@@ -67,7 +68,7 @@ def _resolve_fiscal_year_bounds(filters, rows):
 
 
 def _build_purchase_register_workbook(rows, filters, *, title, subtitle, file_name):
-    """Build and save the IRD purchase register XLSX; return the public file URL."""
+    """Build the IRD purchase register XLSX; return its name and content."""
     company = filters.get("company")
     company_info = frappe.get_doc("Company", company) if company else None
     company_name = company_info.company_name if company_info else "Company Name"
@@ -224,18 +225,17 @@ def _build_purchase_register_workbook(rows, filters, *, title, subtitle, file_na
         max_len = max(len(str(cell.value)) if cell.value else 0 for cell in col)
         ws.column_dimensions[get_column_letter(col[0].column)].width = max_len + 4
 
-    path = get_site_path("public", "files", file_name)
-    wb.save(path)
-    return f"/files/{file_name}"
+    return excel_download(wb, file_name)
 
 
 @frappe.whitelist()
-def generate_ird_purchase_register_excel() -> str:
+def generate_ird_purchase_register_excel() -> dict:
     """Generate the IRD-eligible Purchase Register as an XLSX download."""
     from nepal_compliance.nepal_compliance.report.purchase_register_ird.purchase_register_ird import (
         get_data,
     )
 
+    check_report_access("Purchase Register IRD")
     filters = frappe._dict(json.loads(frappe.form_dict.get("filters") or "{}"))
     rows = get_data(filters, bucket="eligible")
 
@@ -252,12 +252,13 @@ def generate_ird_purchase_register_excel() -> str:
 
 
 @frappe.whitelist()
-def generate_ird_prior_fy_purchase_register_excel() -> str:
+def generate_ird_prior_fy_purchase_register_excel() -> dict:
     """Generate Prior Fiscal Year Purchases as an XLSX download for the filters."""
     from nepal_compliance.nepal_compliance.report.purchase_register_ird.purchase_register_ird import (
         get_data,
     )
 
+    check_report_access("Purchase Register IRD")
     filters = frappe._dict(json.loads(frappe.form_dict.get("filters") or "{}"))
     rows = get_data(filters, bucket="prior_fy")
 
