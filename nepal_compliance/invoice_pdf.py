@@ -88,7 +88,7 @@ def clear_not_attached_tag(doc, method=None):
 
 def _not_attached(doc, reason, with_traceback=True):
     """Tag the invoice, log why, and tell the user its PDF was not attached."""
-    DocTags(doc.doctype).add(doc.name, NOT_ATTACHED_TAG)
+    _add_not_attached_tag(doc)
     # Without a message, log_error records the current traceback.
     frappe.log_error(
         f"Invoice PDF not attached to {doc.name}", None if with_traceback else strip_html(reason),
@@ -100,6 +100,53 @@ def _not_attached(doc, reason, with_traceback=True):
         ),
         title=_("Invoice PDF Not Attached"),
         indicator="orange",
+    )
+
+
+def _add_not_attached_tag(doc):
+    """Tag the invoice even when the user may not write Sales Invoice.
+
+    DocTags.add checks write permission, and a user who can only submit through a
+    tool that ignores permissions (bulk invoicing) would otherwise fail the whole
+    submission here, against "never blocks the submission".
+    """
+    tags = [tag for tag in DocTags(doc.doctype).get_tags(doc.name).split(",") if tag]
+    if NOT_ATTACHED_TAG in tags:
+        return
+    if not frappe.db.exists("Tag", NOT_ATTACHED_TAG):
+        frappe.get_doc({"doctype": "Tag", "name": NOT_ATTACHED_TAG}).insert(ignore_permissions=True)
+    frappe.db.set_value(
+        doc.doctype, doc.name, "_user_tags", ",".join([*tags, NOT_ATTACHED_TAG]), update_modified=False
+    )
+    # Same row DocTags.add would make, without its write-permission check.
+    frappe.get_doc({
+        "doctype": "Tag Link",
+        "document_type": doc.doctype,
+        "document_name": doc.name,
+        "tag": NOT_ATTACHED_TAG,
+        "title": doc.get_title() or doc.name,
+    }).insert(ignore_permissions=True)
+
+
+def get_print_count(doc) -> int:
+    """Number of PDF prints of this invoice, for the print formats and reports.
+
+    Counts only prints made since the invoice was created. A submission that
+    failed and rolled back keeps its Access Log rows (they are written outside
+    the transaction), and the next invoice reuses its name; counting those rows
+    printed the new invoice's first copy as "COPY OF ORIGINAL".
+    """
+    if not doc.get("name") or not doc.get("creation"):
+        return 0
+    return frappe.db.count(
+        "Access Log",
+        {
+            "export_from": doc.doctype,
+            "reference_document": doc.name,
+            "file_type": "PDF",
+            "method": "Print",
+            "creation": (">=", doc.creation),
+        },
     )
 
 
