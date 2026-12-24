@@ -176,14 +176,16 @@ def check_amounts(context, settings):
     if settings.get("enable_total_amount_check"):
         bill = (taxable + non_taxable + vat) / rate
         expected_total = flt(bill, 2)
-        tolerance = MONEY_TOLERANCE
-        if rate != 1:
-            # each item and tax amount rounds to a paisa in base currency, so the drift grows with item count
-            tolerance += 0.005 * ((context.get("item_count") or 1) + 1) / abs(rate)
-        allowed_totals = [expected_total]
-        if not context.get("disable_rounded_total"):
-            allowed_totals.append(flt(bill, 0))
-        if all(abs(total - allowed) >= tolerance for allowed in allowed_totals):
+        # each item and tax amount rounds to a paisa in base currency, so the drift grows with item count
+        drift = 0.005 * ((context.get("item_count") or 1) + 1) / abs(rate) if rate != 1 else 0
+        matches_total = abs(total - expected_total) < MONEY_TOLERANCE + drift
+        if not matches_total and not context.get("disable_rounded_total"):
+            rounded_total = flt(total, 0)
+            matches_total = (
+                abs(total - rounded_total) < MONEY_TOLERANCE
+                and flt(bill - drift, 0) <= rounded_total <= flt(bill + drift, 0)
+            )
+        if not matches_total:
             errors.append(
                 issue(
                     "total_mismatch",

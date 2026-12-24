@@ -131,3 +131,22 @@ class TestIrdRegisterCurrency(FrappeTestCase):
         self.assertEqual(check_amounts(context, settings), [])
         context.summary_grand_total = 30.45
         self.assertEqual([e["code"] for e in check_amounts(context, settings)], ["total_mismatch"])
+
+    def test_total_check_allows_whole_unit_rounding_across_half_boundary(self):
+        # 9 * 3.04 + 3.15 = 30.51 rounds to 31, while base amounts sum to 48.78 (48.78 / 1.6 = 30.4875)
+        settings = {"enable_total_amount_check": 1, "enable_vat_amount_check": 0}
+        for sign in (1, -1):
+            amounts = [sign * 3.04] * 9 + [sign * 3.15]
+            base_total = sum(flt(a * 1.6, 2) for a in amounts)
+            context = frappe._dict(
+                conversion_rate=1.6, summary_grand_total=sign * 31, disable_rounded_total=0, item_count=len(amounts),
+                check_taxable_amount=0, check_non_taxable_amount=base_total, check_vat_amount=0,
+            )
+            self.assertEqual(check_amounts(context, settings), [])
+
+            context.summary_grand_total = sign * 32
+            self.assertEqual([e["code"] for e in check_amounts(context, settings)], ["total_mismatch"])
+
+            context.disable_rounded_total = 1
+            context.summary_grand_total = sign * 31
+            self.assertEqual([e["code"] for e in check_amounts(context, settings)], ["total_mismatch"])
