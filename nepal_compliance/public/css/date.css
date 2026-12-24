@@ -228,3 +228,51 @@
 .fc .nc-cal-day .fc-day-number {
     float: none !important;
 }
+
+.nc-fy-input {
+    cursor: pointer;
+}
+
+.frappe-control .nc-fy-hint {
+    margin-top: 2px;
+}
+
+.nc-fy-picker {
+    width: 24rem;
+    font-size: var(--text-sm, 0.8125rem);
+}
+
+.nc-fy-head,
+.nc-fy-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.nc-fy-head {
+    justify-content: space-between;
+    font-weight: 500;
+}
+
+.nc-fy-row {
+    border-top: 1px solid var(--border-color, #ededed);
+}
+
+.nc-fy-row.selected {
+    background-color: rgba(28, 70, 237, 0.08);
+}
+
+.nc-fy-text {
+    flex: 1;
+}
+
+.nc-fy-name {
+    font-weight: 500;
+}
+
+.nc-fy-range {
+    white-space: nowrap;
+    color: var(--text-muted, #6b7280);
+    font-size: var(--text-xs, 0.75rem);
+}
