@@ -213,6 +213,10 @@ doc_events = {
         "validate": "nepal_compliance.print_seal.secure_company_stamp",
         "on_change": "nepal_compliance.print_seal.detach_company_stamp",
     },
+    "File": {
+        "before_validate": "nepal_compliance.private_files.prevent_making_public",
+        "after_insert": "nepal_compliance.private_files.make_upload_private",
+    },
     "User": {
         "validate": "nepal_compliance.print_seal.secure_user_signature",
     },
