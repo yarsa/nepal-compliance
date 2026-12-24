@@ -140,10 +140,13 @@ def get_data(filters):
         "Sales Invoice", "si"
     )
 
+    # every amount is in the company currency, as IRD wants the registers in rupees;
+    # item_vat_detail and item_wise_tax_detail already are
     query = """
         SELECT
-            si.name as invoice, si.rounded_total, si.posting_date, si.customer_name, si.tax_id as invoice_pan, si.customer, si.company,
-            si.total, si.net_total, si.grand_total, si.summary_grand_total, si.total_taxes_and_charges as total_tax,
+            si.name as invoice, si.base_rounded_total as rounded_total, si.posting_date, si.customer_name, si.tax_id as invoice_pan, si.customer, si.company,
+            si.base_total as total, si.base_net_total as net_total, si.base_grand_total as grand_total,
+            ROUND(si.summary_grand_total * si.conversion_rate, 2) as summary_grand_total, si.base_total_taxes_and_charges as total_tax,
             si.customs_declaration_number, si.customs_declaration_date_bs,
             si.taxable_amount as stored_taxable_amount, si.item_vat_detail as stored_item_vat_detail,
             si.ird_party_country as stored_party_country,
@@ -182,7 +185,7 @@ def get_data(filters):
                 fields=[
                     "parent",
                     "is_nontaxable_item",
-                    "net_amount",
+                    "base_net_amount as net_amount",
                     "amount",
                     "item_code",
                     "item_name",

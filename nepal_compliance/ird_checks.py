@@ -154,6 +154,8 @@ def check_amounts(context, settings):
         else context.get("vat_amount")
     )
     total = flt(context.get("summary_grand_total"))
+    # the register's amounts are in the company currency, the Bill Total in the invoice currency
+    rate = (flt(context.get("conversion_rate")) or 1) if context.get("check_taxable_amount") is not None else 1
     pan_bill = bool(context.get("is_pan_or_abbreviated_bill"))
 
     if settings.get("enable_vat_amount_check"):
@@ -172,11 +174,18 @@ def check_amounts(context, settings):
             )
 
     if settings.get("enable_total_amount_check"):
-        expected_total = flt(taxable + non_taxable + vat, 2)
-        allowed_totals = [expected_total]
-        if not context.get("disable_rounded_total"):
-            allowed_totals.append(flt(taxable + non_taxable + vat, 0))
-        if all(abs(total - allowed) >= MONEY_TOLERANCE for allowed in allowed_totals):
+        bill = (taxable + non_taxable + vat) / rate
+        expected_total = flt(bill, 2)
+        # each item and tax amount rounds to a paisa in base currency, so the drift grows with item count
+        drift = 0.005 * ((context.get("item_count") or 1) + 1) / abs(rate) if rate != 1 else 0
+        matches_total = abs(total - expected_total) < MONEY_TOLERANCE + drift
+        if not matches_total and not context.get("disable_rounded_total"):
+            rounded_total = flt(total, 0)
+            matches_total = (
+                abs(total - rounded_total) < MONEY_TOLERANCE
+                and flt(bill - drift, 0) <= rounded_total <= flt(bill + drift, 0)
+            )
+        if not matches_total:
             errors.append(
                 issue(
                     "total_mismatch",
@@ -624,6 +633,8 @@ def decorate_rows(rows, doctype, filters=None):
     contexts = _invoice_contexts(doctype, names, settings)
     _report_check_amounts(rows, contexts)
     hover_items = _invoice_hover_items(doctype, contexts)
+    for name, items in hover_items.items():
+        contexts[name].item_count = len(items)
     parties = _parties(doctype, contexts)
     returns_by_source = _submitted_returns(doctype, names)
     party_field = "customer" if doctype == "Sales Invoice" else "supplier"
