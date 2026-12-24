@@ -226,6 +226,7 @@ function ird_upload(frm, index) {
 		doctype: "IRD Certification",
 		docname: frm.doc.name,
 		folder: "Home/Attachments",
+		allow_toggle_private: false,
 		restrictions: {
 			max_file_size: 25 * 1024 * 1024,
 			allowed_file_types: [".pdf", ".jpg", ".jpeg", ".png"],
