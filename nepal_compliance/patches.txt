@@ -34,3 +34,4 @@ nepal_compliance.patches.add_payroll_bs_month_fields
 nepal_compliance.patches.set_amount_in_words_language
 nepal_compliance.patches.summary_amounts_in_invoice_currency
 nepal_compliance.patches.lock_cbms_status_fields
+nepal_compliance.patches.remove_public_ird_register_files
