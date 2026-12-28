@@ -7,7 +7,7 @@ DOCTYPE = "IRD Certification"
 
 
 def execute():
-    """Move certification papers out of /files/, where anyone could open them."""
+    """Move certification papers out of /files/, where anyone could open them. Runs on every migrate, to retry failures."""
     urls = frappe.get_all(
         "File", {"attached_to_doctype": DOCTYPE, "file_url": ["like", "/files/%"]}, pluck="file_url"
     )
@@ -41,3 +41,4 @@ def _make_private(url):
         frappe.log_error("IRD Certification file needs review", f"{url} is still public, as another document uses it")
     else:
         os.replace(source, target)
+        frappe.db.after_rollback.add(lambda: os.replace(target, source))

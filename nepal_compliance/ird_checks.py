@@ -8,7 +8,8 @@ import re
 import frappe
 from frappe import _
 from frappe.desk.reportview import get_match_cond
-from frappe.permissions import get_user_permissions
+from frappe.permissions import get_role_permissions, get_user_permissions
+from frappe.share import get_shared
 from frappe.utils import flt
 
 MONEY_TOLERANCE = 0.01
@@ -29,6 +30,11 @@ IRD_CHECK_FIELDS = (
 def report_permission_condition(doctype, alias):
     """Return Frappe user-permission SQL rewritten for a report table alias."""
     condition = get_match_cond(doctype)
+    # Frappe adds no condition for a user whose roles can't read the doctype but who has some documents shared
+    if not get_role_permissions(doctype).get("read"):
+        frappe.has_permission(doctype, "read", throw=True)
+        names = ", ".join(frappe.db.escape(name) for name in get_shared(doctype)) or "''"
+        condition += f" and `tab{doctype}`.name in ({names})"
     return condition.replace(f"`tab{doctype}`", f"`{alias}`")
 
 
