@@ -9,7 +9,7 @@ from frappe.utils import getdate
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 
-from nepal_compliance.ird_download import check_report_access, excel_download
+from nepal_compliance.ird_download import check_report_access, excel_download, write_cell
 from nepal_compliance.ird_filters import fiscal_year_ad_range, resolve_ird_fiscal_year_start
 from nepal_compliance.nepali_date_utils.utils import bs_date
 
@@ -190,9 +190,7 @@ def _build_purchase_register_workbook(rows, filters, *, title, subtitle, file_na
         ]
 
         for col_idx, val in enumerate(row_data, 1):
-            cell = ws.cell(row=row_idx, column=col_idx, value=val)
-            if isinstance(val, str):
-                cell.data_type = "s"  # text starting with = is not a formula
+            cell = write_cell(ws, row_idx, col_idx, val)
             cell.alignment = center
             cell.border = border
             if isinstance(val, (int, float)):
