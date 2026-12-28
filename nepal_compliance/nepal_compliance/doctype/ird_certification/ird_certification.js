@@ -334,6 +334,7 @@ function ird_upload(frm, index) {
 		doctype: IRD_DOCTYPE,
 		docname: frm.doc.name,
 		folder: "Home/Attachments",
+		allow_multiple: false,
 		allow_toggle_private: false,
 		restrictions: {
 			max_file_size: 25 * 1024 * 1024,
