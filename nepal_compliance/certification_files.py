@@ -6,7 +6,7 @@ import frappe
 DOCTYPE = "IRD Certification"
 
 
-def execute():
+def make_certification_files_private():
     """Move certification papers out of /files/, where anyone could open them. Runs on every migrate, to retry failures."""
     urls = frappe.get_all(
         "File", {"attached_to_doctype": DOCTYPE, "file_url": ["like", "/files/%"]}, pluck="file_url"
