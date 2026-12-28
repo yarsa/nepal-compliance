@@ -93,6 +93,7 @@ class TestSecureFiles(unittest.TestCase):
 
         file.save.side_effect = save
         company = frappe._dict(doctype="Company", name="Yarsa", company_stamp="/files/stamp.png")
+        company.has_value_changed = lambda field: True
         with patch.object(print_seal.frappe, "db", SimpleNamespace(exists=lambda *a, **k: False)), \
              patch.object(print_seal.frappe, "get_all", return_value=["FILE-1"]), \
              patch.object(print_seal.frappe, "get_doc", return_value=file):
@@ -107,6 +108,7 @@ class TestSecureFiles(unittest.TestCase):
 
     def test_already_secured_stamp_is_left_alone(self):
         company = frappe._dict(doctype="Company", name="Yarsa", company_stamp="/private/files/stamp.png")
+        company.has_value_changed = lambda field: False
         with patch.object(print_seal.frappe, "db", SimpleNamespace(exists=lambda *a, **k: True)), \
              patch.object(print_seal.frappe, "get_doc") as get_doc:
             print_seal.secure_company_stamp(company)

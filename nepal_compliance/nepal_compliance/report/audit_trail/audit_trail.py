@@ -15,7 +15,7 @@ from frappe.utils.data import (
     getdate,
 )
 
-from nepal_compliance.nepal_compliance.report.audit_trail.utils import get_audit_trail_doctypes
+from nepal_compliance.nepal_compliance.report.audit_trail.utils import get_audit_trail_doctypes, readable_doctypes
 
 DoctypeFields = {
     "customer_name": [
@@ -145,18 +145,14 @@ class BaseAuditTrail:
             users = frappe.get_all("User", pluck="name")
             return ["in", users]
 
-    def get_doctypes(self):
-        doctypes = list(get_relevant_doctypes())
-        return doctypes
+    def get_doctypes(self, selected=None):
+        return readable_doctypes(get_relevant_doctypes(), selected)
 
     def update_count(self):
         fields = ["owner as user_name", "count(name) as count"]
         self.filters["creation"] = self.get_date()
 
-        if doctype := self.filters.pop("doctype", None):
-            doctypes = [doctype]
-        else:
-            doctypes = self.get_doctypes()
+        doctypes = self.get_doctypes(self.filters.pop("doctype", None))
 
         if user := self.filters.pop("user", None):
             self.filters["owner"] = user
@@ -165,7 +161,7 @@ class BaseAuditTrail:
         del filters["company"]
 
         for doctype in doctypes:
-            new_count = frappe.get_all(
+            new_count = frappe.get_list(
                 doctype,
                 filters=self.filters,
                 fields=fields,
@@ -265,15 +261,12 @@ class ReportSummary(BaseAuditTrail):
     def get_data(self):
         self.data = []
 
-        if doctype := self.filters.get("doctype"):
-            doctypes = [doctype]
-        else:
-            doctypes = self.get_doctypes()
+        doctypes = self.get_doctypes(self.filters.get("doctype"))
 
         for doctype in doctypes:
             conditions = self.get_conditions(doctype)
             fields = self.get_fields(doctype)
-            records = frappe.get_all(doctype, fields=fields, filters=conditions)
+            records = frappe.get_list(doctype, fields=fields, filters=conditions, limit_page_length=0)
             self.append_rows(records, doctype)
 
         return self.data
