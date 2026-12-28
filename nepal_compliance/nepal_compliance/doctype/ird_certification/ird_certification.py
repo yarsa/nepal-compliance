@@ -18,14 +18,9 @@ def require_private_file(doc, method=None):
     if doc.attached_to_doctype == "IRD Certification" and not doc.is_private:
         frappe.throw(_("IRD Certification files must be private. Upload the file itself, not a public file or a link."))
 
-def _safe_file_path(file_url):
-    site_base = os.path.realpath(frappe.get_site_path())
-    requested_path = os.path.realpath(os.path.join(site_base, file_url.lstrip("/")))
-
-    if not requested_path.startswith(site_base + os.sep):
-        frappe.throw(_("Invalid file path"))
-
-    return requested_path
+def _throw_unreadable(files):
+    names = "<br>".join(frappe.utils.escape_html(f.file_name) for f in files)
+    frappe.throw(_("These documents can't be read. Upload them again:") + "<br>" + names)
 
 def _get_sorted_ird_files(docname):
     frappe.get_doc("IRD Certification", docname).check_permission("read")
@@ -51,6 +46,10 @@ def _get_sorted_ird_files(docname):
         return 9999
     
     files.sort(key=get_index)
+    for f in files:
+        f.path = frappe.get_doc("File", f.name).get_full_path()
+    if missing := [f for f in files if not os.path.isfile(f.path)]:
+        _throw_unreadable(missing)
     return files
 
 @frappe.whitelist(allow_guest=False)
@@ -58,21 +57,10 @@ def download_all_ird_files_stream(docname: str) -> io.BytesIO:
     files = _get_sorted_ird_files(docname)
 
     zip_buffer = io.BytesIO()
-    files_added = 0
 
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in files:
-            file_doc = frappe.get_doc("File", f.name)
-            file_path = _safe_file_path(file_doc.file_url)
-
-            if os.path.exists(file_path):
-                zf.write(file_path, f.file_name)
-                files_added += 1
-            else:
-                frappe.logger().warning(f"File not found: {f.file_name} at {file_path}")
-
-    if files_added == 0:
-        frappe.throw(_("No valid files found to include in the ZIP archive."))
+            zf.write(f.path, f.file_name)
 
     zip_buffer.seek(0)
     filename = f"IRD_All_{now_datetime().strftime('%Y%m%d_%H%M%S')}.zip"
@@ -92,16 +80,14 @@ def generate_combined_ird_pdf_stream(docname: str) -> Optional[bytes]:
 
     try:
         for f in files:
-            fdoc = frappe.get_doc("File", f.name)
-            path = _safe_file_path(fdoc.file_url)
             ext = os.path.splitext(f.file_name)[1].lower()
 
             try:
                 if ext == ".pdf":
-                    merger.append(path)
+                    merger.append(f.path)
                     files_merged += 1
                 elif ext in [".jpg", ".jpeg", ".png"]:
-                    img = Image.open(path).convert("RGB")
+                    img = Image.open(f.path).convert("RGB")
                     img_bytes = io.BytesIO()
                     img.save(img_bytes, format="PDF")
                     img_bytes.seek(0)
@@ -109,6 +95,7 @@ def generate_combined_ird_pdf_stream(docname: str) -> Optional[bytes]:
                     files_merged += 1
             except (OSError, IOError, ValueError) as e:
                 frappe.logger().error(f"Error processing {f.file_name}: {e}")
+                _throw_unreadable([f])
         
         if files_merged == 0:
             frappe.throw(_("No valid PDF or image files found to merge."))

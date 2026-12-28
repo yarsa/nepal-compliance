@@ -371,7 +371,11 @@ function ird_download(frm, method) {
 	frappe.show_alert({ message: __("Preparing your file..."), indicator: "blue" });
 	fetch(url, { credentials: "include" })
 		.then(async (response) => {
-			if (!response.ok) throw new Error(response.statusText);
+			if (!response.ok) {
+				const { _server_messages } = await response.json().catch(() => ({}));
+				if (_server_messages) return frappe.msgprint(JSON.parse(_server_messages));
+				throw new Error(response.statusText);
+			}
 			const disposition = response.headers.get("Content-Disposition") || "";
 			const name = /filename="?([^";]+)"?/.exec(disposition);
 			const link = document.createElement("a");
