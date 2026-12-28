@@ -8,7 +8,10 @@ import re
 import frappe
 from frappe import _
 from frappe.desk.reportview import get_match_cond
-from frappe.permissions import get_role_permissions, get_user_permissions
+from frappe.model.db_query import requires_owner_constraint
+from frappe.permissions import get_allowed_docs_for_doctype, get_role_permissions, get_user_permissions
+from frappe.query_builder import Criterion
+from frappe.query_builder.functions import IfNull
 from frappe.share import get_shared
 from frappe.utils import flt
 
@@ -41,21 +44,32 @@ def report_permission_condition(doctype, alias):
 def only_readable(doctype, rows, name_field="name"):
     """Drop rows of invoices the user can't open because of a link in the item or tax rows."""
     permissions = get_user_permissions(frappe.session.user)
-    if not permissions:
+    # someone who reads only their own invoices can open them whatever the rows link to
+    if not rows or not permissions or requires_owner_constraint(get_role_permissions(doctype)):
         return rows
-    linked = {
-        field.options
-        for table in frappe.get_meta(doctype).get_table_fields()
-        for field in frappe.get_meta(table.options).get_link_fields()
-        if not field.ignore_user_permissions
-    }
-    # opening each invoice is slow, so skip it when no permission applies to those rows
-    if linked.isdisjoint(permissions):
-        return rows
-    readable = {
-        name for name in {row[name_field] for row in rows} if frappe.has_permission(doctype, "read", name)
-    }
-    return [row for row in rows if row[name_field] in readable]
+    strict = frappe.get_system_settings("apply_strict_user_permissions")
+    names = list({row[name_field] for row in rows})
+    hidden = set()
+    for table in {field.options for field in frappe.get_meta(doctype).get_table_fields()}:
+        child = frappe.qb.DocType(table)
+        not_allowed = []
+        for field in frappe.get_meta(table).get_link_fields():
+            allowed = get_allowed_docs_for_doctype(permissions.get(field.options, []), doctype)
+            if not allowed or field.ignore_user_permissions or field.get("is_virtual"):
+                continue
+            value = IfNull(child[field.fieldname], "")
+            not_allowed.append(value.notin(allowed if strict else [*allowed, ""]))
+        if not_allowed:
+            hidden.update(
+                frappe.qb.from_(child)
+                .select(child.parent)
+                .distinct()
+                .where((child.parenttype == doctype) & child.parent.isin(names) & Criterion.any(not_allowed))
+                .run(pluck=True)
+            )
+    if hidden:
+        hidden -= set(get_shared(doctype))
+    return [row for row in rows if row[name_field] not in hidden]
 
 
 def _get_all_in_batches(
