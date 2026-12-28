@@ -200,6 +200,9 @@ doc_events = {
         "validate": "nepal_compliance.backdated_doctype_restriction.validate_backdate_and_sequence",
         "on_change": "nepal_compliance.onboarding.on_change",
     },
+    "File": {
+        "before_validate": "nepal_compliance.nepal_compliance.doctype.ird_certification.ird_certification.require_private_file",
+    },
     "Employee": {
         "on_update": "nepal_compliance.biometric_attendance.on_employee_update",
     },

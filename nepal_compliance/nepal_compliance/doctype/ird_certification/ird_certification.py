@@ -13,6 +13,11 @@ from typing import Optional
 class IRDCertification(Document):
     pass
 
+def require_private_file(doc, method=None):
+    """File before_validate: certification papers must never be public."""
+    if doc.attached_to_doctype == "IRD Certification" and not doc.is_private:
+        frappe.throw(_("IRD Certification files must be private. Upload the file itself, not a public file or a link."))
+
 def _safe_file_path(file_url):
     site_base = os.path.realpath(frappe.get_site_path())
     requested_path = os.path.realpath(os.path.join(site_base, file_url.lstrip("/")))

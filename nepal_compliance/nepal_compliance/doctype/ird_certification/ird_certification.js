@@ -330,10 +330,11 @@ function ird_confirm_company(frm, proceed) {
 }
 
 function ird_upload(frm, index) {
-	new frappe.ui.FileUploader({
+	const uploader = new frappe.ui.FileUploader({
 		doctype: IRD_DOCTYPE,
 		docname: frm.doc.name,
 		folder: "Home/Attachments",
+		allow_toggle_private: false,
 		restrictions: {
 			max_file_size: 25 * 1024 * 1024,
 			allowed_file_types: [".pdf", ".jpg", ".jpeg", ".png"],
@@ -359,6 +360,8 @@ function ird_upload(frm, index) {
 			ird_load(frm);
 		},
 	});
+	// Frappe keeps the "Set all public" button even when the switch is off
+	uploader.dialog.get_secondary_btn().remove();
 }
 
 function ird_download(frm, method) {
