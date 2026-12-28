@@ -334,6 +334,13 @@ def check_invoice_arg(doc_name: Any, ptype: str) -> None:
     elif isinstance(doc_name, (dict, list)) or not hasattr(doc_name, "doctype"):
         frappe.throw(_("Invalid Sales Invoice"), frappe.PermissionError)
 
+def check_can_send(invoice_name: str) -> None:
+    """Refuse a direct call for a bill that isn't submitted, or that IRD has or is about to get."""
+    # locked, so two calls at once can't both send it
+    invoice = frappe.db.get_value("Sales Invoice", invoice_name, ["docstatus", "cbms_status"], as_dict=True, for_update=True)
+    if invoice and (invoice.docstatus != 1 or invoice.cbms_status not in (None, "", "Failed")):
+        frappe.throw(_("Only a submitted invoice that is not already sent or queued can be sent to IRD CBMS."))
+
 @frappe.whitelist(methods=["POST"])
 def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = None) -> None:
     """Submit sales invoice or return to CBMS via background queue upon submission.
@@ -343,6 +350,8 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
     """
     # outside the try, so a refusal isn't turned into an error log
     check_invoice_arg(doc_name, "submit")
+    if isinstance(doc_name, str):
+        check_can_send(doc_name)
     try:
         if isinstance(doc_name, Document) or hasattr(doc_name, "doctype") or hasattr(doc_name, "name"):
             doc = doc_name

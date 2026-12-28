@@ -379,7 +379,7 @@ def tax_this_month(doctype, filters=None):
     today = getdate(nowdate())
     value = total(doctype, in_base("vat_amount"), [
         ["company", "=", company], ["docstatus", "=", 1],
-        ["posting_date", "between", [today.replace(day=1), today]],
+        ["posting_date", "between", [add_days(today, 1 - ad_to_bs(today)["day"]), today]],
     ] + (claimable(company) if doctype == "Purchase Invoice" else [])) if frappe.has_permission(doctype, "read") else 0
     currency = frappe.get_cached_value("Company", company, "default_currency") if company else None
     return fmt_money(value, precision=0, currency=currency)

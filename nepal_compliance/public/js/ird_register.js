@@ -222,20 +222,32 @@ nepal_compliance.setup_ird_register = function (report, download_method) {
 		return;
 	}
 	report.page.add_inner_button(__("Download IRD Format"), function () {
-		const filters = report.get_filter_values(true);
-		frappe.call({
-			method: download_method,
-			args: {
-				filters: JSON.stringify(filters),
-			},
-			callback: function (r) {
-				if (r.message) {
-					window.open(r.message);
-				} else {
-					frappe.msgprint(__("No data found or export failed."));
-				}
-			},
-		});
+		nepal_compliance.download_ird_excel(report, download_method);
+	});
+};
+
+nepal_compliance.download_ird_excel = function (report, method) {
+	const filters = report.get_filter_values(true);
+	frappe.call({
+		method: method,
+		args: {
+			filters: JSON.stringify(filters),
+		},
+		callback: function (r) {
+			if (!r.message) {
+				frappe.msgprint(__("No data found or export failed."));
+				return;
+			}
+			const bytes = Uint8Array.from(atob(r.message.content), (char) => char.charCodeAt(0));
+			const type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+			const link = document.createElement("a");
+			link.href = URL.createObjectURL(new Blob([bytes], { type }));
+			link.download = r.message.filename;
+			document.body.appendChild(link);
+			link.click();
+			link.remove();
+			setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+		},
 	});
 };
 

@@ -2,11 +2,11 @@
 
 import frappe
 from frappe import _
-from frappe.utils import get_site_path
 import json
 import openpyxl
 from openpyxl.styles import Alignment, Font, Border, Side
 from openpyxl.utils import get_column_letter
+from nepal_compliance.ird_download import check_report_access, excel_download
 from nepal_compliance.nepali_date_utils.utils import bs_date
 
 def convert_to_nepali_fy_format(year_start_date, year_end_date):
@@ -27,6 +27,7 @@ def generate_ird_sales_register_excel():
     """Generate the filtered IRD Sales Return Register as an XLSX download."""
     from nepal_compliance.nepal_compliance.report.sales_return_register_ird.sales_return_register_ird import get_data
 
+    check_report_access("Sales Return Register IRD")
     filters = frappe._dict(json.loads(frappe.form_dict.get("filters") or "{}"))
     rows = get_data(filters)
 
@@ -36,7 +37,7 @@ def generate_ird_sales_register_excel():
     company = filters.get("company")
     company_info = frappe.get_doc("Company", company) if company else None
     company_name = company_info.company_name if company_info else "Company Name"
-    pan = company_info.tax_id or "N/A"
+    pan = (company_info.tax_id if company_info else None) or "N/A"
 
     invoice_name = rows[0].get("invoice_name") or rows[0].get("invoice")
     if not invoice_name:
@@ -167,6 +168,4 @@ def generate_ird_sales_register_excel():
                 max_len = max(max_len, len(str(val)))
         ws.column_dimensions[get_column_letter(col)].width = max_len + 4
 
-    filepath = get_site_path("public", "files", "IRD_Sales_Return_Register.xlsx")
-    wb.save(filepath)
-    return "/files/IRD_Sales_Return_Register.xlsx"
+    return excel_download(wb, "IRD_Sales_Return_Register.xlsx")
