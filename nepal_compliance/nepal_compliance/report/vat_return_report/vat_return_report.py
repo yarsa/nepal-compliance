@@ -79,8 +79,10 @@ def execute(filters=None):
     if filters.get("party_type") == "Supplier" and filters.get("supplier"):
         purchase_conditions += " AND pi.supplier = %(supplier)s"
 
-    conditions += report_permission_condition("Sales Invoice", "si")
-    purchase_conditions += report_permission_condition("Purchase Invoice", "pi")
+    if "sales" in sides:
+        conditions += report_permission_condition("Sales Invoice", "si")
+    if "purchase" in sides:
+        purchase_conditions += report_permission_condition("Purchase Invoice", "pi")
 
     party_type = filters.get("party_type", "All")
     sales_invoices = []

@@ -8,6 +8,7 @@ import re
 import frappe
 from frappe import _
 from frappe.desk.reportview import get_match_cond
+from frappe.permissions import get_user_permissions
 from frappe.utils import flt
 
 MONEY_TOLERANCE = 0.01
@@ -29,6 +30,26 @@ def report_permission_condition(doctype, alias):
     """Return Frappe user-permission SQL rewritten for a report table alias."""
     condition = get_match_cond(doctype)
     return condition.replace(f"`tab{doctype}`", f"`{alias}`")
+
+
+def only_readable(doctype, rows, name_field="name"):
+    """Drop rows of invoices the user can't open because of a link in the item or tax rows."""
+    permissions = get_user_permissions(frappe.session.user)
+    if not permissions:
+        return rows
+    linked = {
+        field.options
+        for table in frappe.get_meta(doctype).get_table_fields()
+        for field in frappe.get_meta(table.options).get_link_fields()
+        if not field.ignore_user_permissions
+    }
+    # opening each invoice is slow, so skip it when no permission applies to those rows
+    if linked.isdisjoint(permissions):
+        return rows
+    readable = {
+        name for name in {row[name_field] for row in rows} if frappe.has_permission(doctype, "read", name)
+    }
+    return [row for row in rows if row[name_field] in readable]
 
 
 def _get_all_in_batches(

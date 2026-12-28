@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate
 
-from nepal_compliance.ird_checks import report_permission_condition
+from nepal_compliance.ird_checks import only_readable, report_permission_condition
 
 
 def execute(filters=None):
@@ -84,7 +84,7 @@ def execute(filters=None):
 
     query = query.replace("{conditions}", conditions_sql)
 
-    result = frappe.db.sql(query, values=values, as_dict=True)
+    result = only_readable("Sales Invoice", frappe.db.sql(query, values=values, as_dict=True), "invoice_number")
     invoice_totals = {}
     current_invoice = None
 

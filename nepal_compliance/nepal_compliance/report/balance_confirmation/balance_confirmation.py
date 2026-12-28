@@ -5,6 +5,7 @@ from __future__ import unicode_literals
 import frappe
 from frappe import _
 from datetime import datetime
+from frappe.permissions import get_allowed_docs_for_doctype, get_user_permissions
 
 from nepal_compliance.ird_checks import report_permission_condition
 
@@ -122,13 +123,24 @@ def get_current_conditions(filters):
     return " AND ".join(parts)
 
 
+def get_party_permission_condition():
+    """Limit parties to the user's permissions. Frappe skips them, as party is a Dynamic Link."""
+    condition = ""
+    permissions = get_user_permissions(frappe.session.user)
+    for party_type in frappe.get_all("Party Type", pluck="name"):
+        if allowed := get_allowed_docs_for_doctype(permissions.get(party_type, []), "GL Entry"):
+            names = ", ".join(frappe.db.escape(name) for name in allowed)
+            condition += f" AND (IFNULL(party_type, '') != {frappe.db.escape(party_type)} OR party IN ({names}))"
+    return condition
+
+
 def get_gl_entries(filters):
     opening_conditions = get_opening_conditions(filters)
     current_conditions = get_current_conditions(filters)
 
     opening_sql = f"AND {opening_conditions}" if opening_conditions else ""
     current_sql = f"AND {current_conditions}" if current_conditions else ""
-    permission_sql = report_permission_condition("GL Entry", "tabGL Entry")
+    permission_sql = report_permission_condition("GL Entry", "tabGL Entry") + get_party_permission_condition()
 
     query = """
         WITH OpeningBalance AS (
