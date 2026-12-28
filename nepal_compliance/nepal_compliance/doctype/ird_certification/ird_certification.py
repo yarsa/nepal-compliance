@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import cint, now_datetime
 from PyPDF2 import PdfMerger
 from PIL import Image
 import io, os, zipfile
@@ -15,8 +15,15 @@ class IRDCertification(Document):
 
 def require_private_file(doc, method=None):
     """File before_validate: certification papers must never be public."""
-    if doc.attached_to_doctype == "IRD Certification" and not doc.is_private:
+    if cint(doc.is_private):
+        return
+    if doc.attached_to_doctype == "IRD Certification":
         frappe.throw(_("IRD Certification files must be private. Upload the file itself, not a public file or a link."))
+    # Frappe makes every File with the same content public along with this one
+    if not doc.is_new() and doc.content_hash and doc.has_value_changed("is_private") and frappe.db.exists(
+        "File", {"content_hash": doc.content_hash, "attached_to_doctype": "IRD Certification"}
+    ):
+        frappe.throw(_("This file is also an IRD Certification document, so it must stay private."))
 
 def _throw_unreadable(files):
     names = "<br>".join(frappe.utils.escape_html(f.file_name) for f in files)
