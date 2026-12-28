@@ -6,7 +6,7 @@ import frappe
 from frappe import _
 from datetime import datetime
 from frappe.model.db_query import DatabaseQuery
-from frappe.permissions import get_allowed_docs_for_doctype, get_user_permissions
+from frappe.permissions import get_allowed_docs_for_doctype, get_role_permissions, get_user_permissions
 from frappe.share import get_shared
 
 from nepal_compliance.ird_checks import report_permission_condition
@@ -133,18 +133,27 @@ def get_party_permission_condition():
         if allowed := get_allowed_docs_for_doctype(permissions.get(party_type, []), "GL Entry"):
             names = ", ".join(frappe.db.escape(name) for name in allowed)
             condition += f" AND (IFNULL(party_type, '') != {frappe.db.escape(party_type)} OR party IN ({names}))"
-        # links on the party, such as Customer Group
-        query = DatabaseQuery(party_type)
-        query.match_filters, query.match_conditions = [], []
-        query.add_user_permissions(permissions)
-        if query.match_conditions:
-            limit = query.match_conditions[0].replace("%", "%%")
-            shared = ", ".join(frappe.db.escape(name) for name in get_shared(party_type)) or "''"
+        if limit := get_party_limit(party_type, permissions):
             condition += (
                 f" AND (IFNULL(party_type, '') != {frappe.db.escape(party_type)} OR party IN"
-                f" (SELECT name FROM `tab{party_type}` WHERE ({limit}) OR name IN ({shared})))"
+                f" (SELECT name FROM `tab{party_type}` WHERE 1 = 1 {limit}))"
             )
     return condition
+
+
+def get_party_limit(party_type, permissions):
+    """The parties the user can open: their own, shared, or allowed by a link such as Customer Group."""
+    if get_role_permissions(party_type).get("read"):
+        return report_permission_condition(party_type, f"tab{party_type}")
+    # an Auditor can't open parties but still needs their balances, so only user permissions apply
+    query = DatabaseQuery(party_type)
+    query.match_filters, query.match_conditions = [], []
+    query.add_user_permissions(permissions)
+    if not query.match_conditions:
+        return ""
+    limit = query.match_conditions[0].replace("%", "%%")
+    shared = ", ".join(frappe.db.escape(name) for name in get_shared(party_type)) or "''"
+    return f"AND (({limit}) OR name IN ({shared}))"
 
 
 def get_gl_entries(filters):
