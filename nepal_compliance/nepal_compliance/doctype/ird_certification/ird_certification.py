@@ -20,7 +20,7 @@ def require_private_file(doc, method=None):
 
 def _throw_unreadable(files):
     names = "<br>".join(frappe.utils.escape_html(f.file_name) for f in files)
-    frappe.throw(_("These documents can't be read. Upload them again:") + "<br>" + names)
+    frappe.throw(_("These documents can't be read. They may be missing, damaged or password-protected. Upload them again:") + "<br>" + names)
 
 def _get_sorted_ird_files(docname):
     frappe.get_doc("IRD Certification", docname).check_permission("read")
@@ -77,14 +77,18 @@ def generate_combined_ird_pdf_stream(docname: str) -> Optional[bytes]:
     merger = PdfMerger()
     files_merged = 0
     merged_bytes = None
+    unreadable = []
 
     try:
         for f in files:
+            pages = len(merger.pages)
             ext = os.path.splitext(f.file_name)[1].lower()
 
             try:
                 if ext == ".pdf":
                     merger.append(f.path)
+                    if len(merger.pages) == pages:
+                        raise ValueError("no pages")
                     files_merged += 1
                 elif ext in [".jpg", ".jpeg", ".png"]:
                     img = Image.open(f.path).convert("RGB")
@@ -93,10 +97,13 @@ def generate_combined_ird_pdf_stream(docname: str) -> Optional[bytes]:
                     img_bytes.seek(0)
                     merger.append(img_bytes)
                     files_merged += 1
-            except (OSError, IOError, ValueError) as e:
+            except Exception as e:  # a damaged PDF can raise almost anything
                 frappe.logger().error(f"Error processing {f.file_name}: {e}")
-                _throw_unreadable([f])
-        
+                unreadable.append(f)
+
+        if unreadable:
+            _throw_unreadable(unreadable)
+
         if files_merged == 0:
             frappe.throw(_("No valid PDF or image files found to merge."))
 
