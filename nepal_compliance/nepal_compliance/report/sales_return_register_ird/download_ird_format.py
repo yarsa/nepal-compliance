@@ -152,6 +152,8 @@ def generate_ird_sales_register_excel():
         for offset, val in enumerate(values):
             col_idx = start_col + offset
             cell = ws.cell(row=row_idx, column=col_idx, value=val)
+            if isinstance(val, str):
+                cell.data_type = "s"  # text starting with = is not a formula
             cell.alignment = center
             cell.border = border
             if isinstance(val, (int, float)):

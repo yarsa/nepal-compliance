@@ -162,6 +162,8 @@ def generate_ird_purchase_register_excel():
 
         for col_idx, val in enumerate(row_data, 1):
             cell = ws.cell(row=row_idx, column=col_idx, value=val)
+            if isinstance(val, str):
+                cell.data_type = "s"  # text starting with = is not a formula
             cell.alignment = center
             cell.border = border
             if isinstance(val, (int, float)):
