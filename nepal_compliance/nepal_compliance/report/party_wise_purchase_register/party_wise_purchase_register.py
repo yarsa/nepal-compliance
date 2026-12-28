@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+from nepal_compliance.ird_checks import report_permission_condition
+
 def execute(filters=None):
     filters = filters or {}
 
@@ -51,7 +53,7 @@ def execute(filters=None):
         conditions.append("pi.name = %s")
         values.append(filters["invoice_number"])
 
-    conditions_sql = " AND ".join(conditions)
+    conditions_sql = " AND ".join(conditions) + report_permission_condition("Purchase Invoice", "pi")
 
     query = """
         SELECT

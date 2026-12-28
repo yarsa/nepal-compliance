@@ -6,6 +6,8 @@ import frappe
 from frappe import _
 from datetime import datetime
 
+from nepal_compliance.ird_checks import report_permission_condition
+
 
 def execute(filters=None):
     filters = filters or {}
@@ -126,6 +128,7 @@ def get_gl_entries(filters):
 
     opening_sql = f"AND {opening_conditions}" if opening_conditions else ""
     current_sql = f"AND {current_conditions}" if current_conditions else ""
+    permission_sql = report_permission_condition("GL Entry", "tabGL Entry")
 
     query = """
         WITH OpeningBalance AS (
@@ -201,8 +204,8 @@ def get_gl_entries(filters):
         ORDER BY party_type, party
     """
 
-    query = query.replace("{opening_conditions}", opening_sql)
-    query = query.replace("{current_conditions}", current_sql)
+    query = query.replace("{opening_conditions}", opening_sql + permission_sql)
+    query = query.replace("{current_conditions}", current_sql + permission_sql)
 
     return frappe.db.sql(query, filters, as_dict=1)
 

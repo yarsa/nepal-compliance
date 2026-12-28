@@ -1,6 +1,8 @@
 import frappe
 from frappe import _
 
+from nepal_compliance.ird_checks import report_permission_condition
+
 def execute(filters=None):
     columns = get_columns()
     data = get_data(filters)
@@ -91,7 +93,7 @@ def get_data(filters):
             si.creation DESC
     """
     
-    data = data.replace("{conditions}", conditions)
+    data = data.replace("{conditions}", conditions + report_permission_condition("Sales Invoice", "si"))
     
     return frappe.db.sql(data, filters, as_dict=1)
 

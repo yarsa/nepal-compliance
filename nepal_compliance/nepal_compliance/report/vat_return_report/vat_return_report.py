@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 
+from nepal_compliance.ird_checks import report_permission_condition
 from nepal_compliance.ird_filters import ird_purchase_exclusion_condition
 from nepal_compliance.utils import get_configured_vat_accounts
 
@@ -77,6 +78,9 @@ def execute(filters=None):
 
     if filters.get("party_type") == "Supplier" and filters.get("supplier"):
         purchase_conditions += " AND pi.supplier = %(supplier)s"
+
+    conditions += report_permission_condition("Sales Invoice", "si")
+    purchase_conditions += report_permission_condition("Purchase Invoice", "pi")
 
     party_type = filters.get("party_type", "All")
     sales_invoices = []
