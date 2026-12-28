@@ -79,7 +79,7 @@ def execute(filters=None):
         JOIN
             `tabSales Invoice Item` item ON item.parent = si.name
         WHERE {conditions}
-        ORDER BY si.posting_date DESC
+        ORDER BY si.posting_date DESC, si.name, item.idx
     """
 
     query = query.replace("{conditions}", conditions_sql)

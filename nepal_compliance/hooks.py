@@ -308,6 +308,7 @@ before_tests = "nepal_compliance.install.before_tests"
 
 override_whitelisted_methods = {
     "frappe.desk.desktop.update_onboarding_step": "nepal_compliance.onboarding.update_onboarding_step",
+    "frappe.utils.change_log.get_versions": "nepal_compliance.app_versions.get_versions",
     "hrms.payroll.doctype.payroll_entry.payroll_entry.get_end_date": "nepal_compliance.overrides.payroll_dates.get_end_date",
 }
 
