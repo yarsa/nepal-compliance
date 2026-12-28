@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 from frappe.utils import nowdate
-from nepal_compliance.ird_checks import report_permission_condition
+from nepal_compliance.ird_checks import only_readable, report_permission_condition
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
 from nepal_compliance.nepali_date_utils.utils import bs_date
 
@@ -53,7 +53,7 @@ def execute(filters=None):
 	"""
 	query = query.replace("{conditions}", conditions + report_permission_condition("Purchase Invoice", "pi"))
 
-	rows = frappe.db.sql(query, values, as_dict=True)
+	rows = only_readable("Purchase Invoice", frappe.db.sql(query, values, as_dict=True), "invoice_number")
 
 	target_month = NEPALI_MONTH_MAP.get(filters.get("nepali_month"))
 

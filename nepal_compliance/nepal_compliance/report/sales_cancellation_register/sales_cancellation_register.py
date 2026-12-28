@@ -1,7 +1,7 @@
 import frappe
 from frappe import _
 
-from nepal_compliance.ird_checks import report_permission_condition
+from nepal_compliance.ird_checks import only_readable, report_permission_condition
 
 def execute(filters=None):
     columns = get_columns()
@@ -95,7 +95,7 @@ def get_data(filters):
     
     data = data.replace("{conditions}", conditions + report_permission_condition("Sales Invoice", "si"))
     
-    return frappe.db.sql(data, filters, as_dict=1)
+    return only_readable("Sales Invoice", frappe.db.sql(data, filters, as_dict=1), "invoice_number")
 
 def get_conditions(filters):
     conditions = []
