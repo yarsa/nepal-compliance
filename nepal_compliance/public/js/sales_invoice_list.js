@@ -52,10 +52,7 @@ function open_invoice_download(listview) {
 			const missing = rows.filter((row) => needed(row).some((field) => !row[field])).map((row) => row.name);
 			const download = () => {
 				dialog.hide();
-				open_url_post("/api/method/nepal_compliance.invoice_download.download_attached_invoices", {
-					names: JSON.stringify(names),
-					copies,
-				});
+				download_invoice_copies(names, copies);
 			};
 			if (!missing.length) {
 				download();
@@ -74,4 +71,29 @@ function open_invoice_download(listview) {
 		},
 	});
 	dialog.show();
+}
+
+// not open_url_post, which would leave the list for an error page
+async function download_invoice_copies(names, copies) {
+	frappe.show_alert({ message: __("Preparing your file..."), indicator: "blue" });
+	try {
+		const response = await fetch("/api/method/nepal_compliance.invoice_download.download_attached_invoices", {
+			method: "POST",
+			headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, Accept: "application/json" },
+			body: new URLSearchParams({ names: JSON.stringify(names), copies }),
+		});
+		if (!response.ok) {
+			const { _server_messages } = await response.json().catch(() => ({}));
+			if (_server_messages) return frappe.msgprint(JSON.parse(_server_messages));
+			throw new Error(response.statusText);
+		}
+		const link = document.createElement("a");
+		link.href = URL.createObjectURL(await response.blob());
+		link.download = `sales-invoices-${copies.replace("_", "-")}.pdf`;
+		link.click();
+		URL.revokeObjectURL(link.href);
+	} catch (error) {
+		console.error("Download error:", error);
+		frappe.msgprint(__("Could not download the file. Please try again."));
+	}
 }
