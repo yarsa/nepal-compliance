@@ -25,13 +25,14 @@ frappe.ui.form.on("CBMS Settings", {
 	},
 });
 
-function fill_pan(frm, cdt, cdn) {
+async function fill_pan(frm, cdt, cdn) {
 	const row = locals[cdt][cdn];
-	if (!row.company || row.panvat_no) return;
-	frappe.db.get_value("Company", row.company, "tax_id").then(({ message }) => {
-		const pan = (message?.tax_id || "").replace(/\D/g, "");
-		if (pan && !row.panvat_no) frappe.model.set_value(cdt, cdn, "panvat_no", pan);
-	});
+	const { company } = row;
+	if (!company) return;
+	const { message } = await frappe.db.get_value("Company", company, "tax_id");
+	// another company may have been picked meanwhile
+	if (row.company !== company) return;
+	frappe.model.set_value(cdt, cdn, "panvat_no", (message?.tax_id || "").replace(/\D/g, ""));
 }
 
 frappe.ui.form.on("CBMS Company", { company: fill_pan, companies_add: fill_pan });

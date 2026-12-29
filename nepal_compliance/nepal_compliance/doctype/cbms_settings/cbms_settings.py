@@ -59,6 +59,12 @@ class CBMSSettings(Document):
 					title=_("PAN Does Not Match"),
 				)
 
+			if not row.get_password(raise_exception=False):
+				frappe.throw(
+					_("Row {0}: Enter the IRD password of {1} again. A duplicated row doesn't keep it.").format(row.idx, frappe.bold(row.company)),
+					title=_("Missing Password"),
+				)
+
 	def on_update(self):
 		before = self.get_doc_before_save()
 		kept = {row.name for row in self.companies}
