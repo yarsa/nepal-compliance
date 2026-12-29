@@ -159,7 +159,7 @@ def buyer_pans(doc):
 
 def check_buyer_pan(doc):
     pans = buyer_pans(doc)
-    if pans and not any(map(clean_pan, pans)):
+    if pans and not any(clean_pan(pan) for pan in pans):
         frappe.throw(
             _("The PAN of {0} is {1}, but a PAN has 9 digits. Correct the Tax ID on the customer, then try again.").format(
                 doc.customer, frappe.utils.escape_html(pans[0])
@@ -291,7 +291,7 @@ class CBMSIntegration:
         return abs(sum(flt(i.net_amount) for i in items)), excise
 
     def get_buyer_pan(self):
-        return next(filter(None, map(clean_pan, buyer_pans(self.doc))), None)
+        return next((pan for value in buyer_pans(self.doc) if (pan := clean_pan(value))), None)
 
     def prepare_payload(self):
         from nepal_compliance.nepali_date_utils.nepali_date import format_bs
