@@ -16,6 +16,11 @@ def create_income_tax_slabs_for_all_companies():
         else:
             frappe.msgprint(f"No fiscal year found for company: {company['name']}")
 
+def not_in_ssf():
+    """Condition for the 1% slab: it is the Social Security Tax, which SSF contributors don't pay."""
+    abbr = frappe.db.get_value("Salary Component", "Employee's Contribution SSF", "salary_component_abbr")
+    return f"not {abbr}" if abbr else None
+
 def get_fiscal_year_for_company(company_name):
     try:
         fy = get_fiscal_year(frappe.utils.today(), company=company_name, as_dict=True)
@@ -39,12 +44,11 @@ def create_income_tax_slab_for_company(company_name, year_start_date, company_cu
         income_tax_slab.nepali_date = nepali_date
 
     # Nepal income tax slabs (single set, identical for married and unmarried).
-    # condition is None on every slab so the brackets apply regardless of marital status.
     slabs = [{
         "from_amount": 0,
         "to_amount": 1000000,
         "percent_deduction": 1,
-        "condition": None
+        "condition": not_in_ssf()
     },
     {
         "from_amount": 1000000,
