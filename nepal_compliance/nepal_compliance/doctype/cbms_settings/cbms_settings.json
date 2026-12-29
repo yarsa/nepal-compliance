@@ -7,13 +7,12 @@
  "field_order": [
   "overview_section",
   "configure_cbms",
+  "sending_site",
   "overview_html",
   "details_section",
   "unsynced_html",
   "credentials_html",
-  "user_name",
-  "password",
-  "panvat_no",
+  "companies",
   "endpoints_html",
   "sales_api_url",
   "credit_note_api_url",
@@ -31,6 +30,15 @@
    "fieldname": "configure_cbms",
    "fieldtype": "Check",
    "label": "Send Invoices to IRD CBMS"
+  },
+  {
+   "fieldname": "sending_site",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Sending Site",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1
   },
   {
    "fieldname": "overview_html",
@@ -52,25 +60,11 @@
    "label": "IRD Sign-in"
   },
   {
-   "description": "Your IRD CBMS username.",
-   "fieldname": "user_name",
-   "fieldtype": "Data",
-   "label": "Username",
-   "mandatory_depends_on": "eval:doc.configure_cbms"
-  },
-  {
-   "description": "Your IRD CBMS password. Stored encrypted.",
-   "fieldname": "password",
-   "fieldtype": "Password",
-   "label": "Password",
-   "mandatory_depends_on": "eval:doc.configure_cbms"
-  },
-  {
-   "description": "The 9-digit PAN registered with IRD. It is sent as the seller PAN on every invoice.",
-   "fieldname": "panvat_no",
-   "fieldtype": "Data",
-   "label": "PAN/VAT Number",
-   "mandatory_depends_on": "eval:doc.configure_cbms"
+   "fieldname": "companies",
+   "fieldtype": "Table",
+   "label": "IRD Sign-ins",
+   "mandatory_depends_on": "eval:doc.configure_cbms",
+   "options": "CBMS Company"
   },
   {
    "fieldname": "endpoints_html",
@@ -108,7 +102,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-21 17:00:00.000000",
+ "modified": "2026-12-29 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "CBMS Settings",

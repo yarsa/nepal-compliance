@@ -54,11 +54,10 @@ class BaseAuditTrail:
         conditions = {}
         conditions["company"] = self.filters.get("company")
 
+        # only sales are sent to IRD, and the filter is hidden for purchases
         sync_with_ird = self.filters.get("sync_with_ird")
-        if sync_with_ird == "Yes":
-            conditions["docstatus"] = ["in", [1, 2]]
-        elif sync_with_ird == "No":
-            conditions["docstatus"] = 0
+        if sync_with_ird and self.filters.get("doctype") != "Purchase Invoice":
+            conditions["cbms_status"] = ["=" if sync_with_ird == "Yes" else "!=", "Success"]
         if self.filters.get("party_name"):
             if self.filters.get("doctype") in DOC["supplier_name"]:
                 conditions["supplier_name"] = ["like", f"%{self.filters['party_name']}%"]
@@ -184,7 +183,7 @@ class ColumnDetail(BaseAuditTrail):
 
         selected = self.filters.get("doctype")
         doctypes = self.get_doctypes(selected)
-        if not selected and sync_with_ird == "Yes":
+        if not selected and sync_with_ird:
             doctypes = [dt for dt in doctypes if dt != "Purchase Invoice"]
 
         for doctype in doctypes:
@@ -214,6 +213,7 @@ class ColumnDetail(BaseAuditTrail):
         elif doctype in DOC["customer_name"]:
             fields.append("customer_name as party_name")
             fields.append("vat_number")
+            fields.append("cbms_status")
 
         if doctype in DOC["remark_field"]:
             fields.append("remarks")
@@ -254,7 +254,7 @@ class ColumnDetail(BaseAuditTrail):
             row["printed_by"] = printed_by_user 
             
             if self.filters.get("doctype") != "Purchase Invoice":
-                row["sync_with_ird"] = 1 if doctype == "Sales Invoice" and row.get("docstatus") in [1, 2] else 0
+                row["sync_with_ird"] = 1 if row.get("cbms_status") == "Success" else 0
                 
             vat = 0.0
             tds = 0.0
