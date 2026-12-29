@@ -250,7 +250,7 @@ doc_events = {
         ],
         "before_submit": [
             "nepal_compliance.utils.require_manual_sales_invoice_attachment",
-            "nepal_compliance.cbms_api.check_buyer_pan_before_submit",
+            "nepal_compliance.cbms_api.check_before_submit",
             "nepal_compliance.utils.set_signed_by",
         ],
         "on_submit": "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",
@@ -258,7 +258,7 @@ doc_events = {
         "before_cancel": "nepal_compliance.cbms_api.block_cancel_after_cbms",
         # on_change runs after every app's on_submit
         "on_change": "nepal_compliance.invoice_pdf.attach_invoice_pdf",
-        "before_update_after_submit": "nepal_compliance.cbms_api.keep_cbms_status",
+        "before_update_after_submit": "nepal_compliance.cbms_api.keep_what_ird_has",
         "on_update_after_submit": "nepal_compliance.invoice_pdf.clear_not_attached_tag",
         "validate": [
             "nepal_compliance.ird_country.set_invoice_party_country",

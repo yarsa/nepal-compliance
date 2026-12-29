@@ -202,10 +202,21 @@ def check_buyer_pan(doc, submitted=False):
         frappe.throw(message.format(doc.customer, frappe.utils.escape_html(pans[0])), title=_("Invalid Customer PAN"))
 
 
-def check_buyer_pan_before_submit(doc, method=None):
-    # IRD can't correct a bill it has, so stop a wrong PAN before it is sent
+def check_original_invoice(doc):
+    if doc.is_return and not doc.return_against:
+        frappe.throw(
+            _("IRD accepts a credit note only against its original invoice. Open that invoice and use Create > Return / Credit Note instead of this one."),
+            title=_("Original Invoice Missing"),
+        )
+
+
+def check_before_submit(doc, method=None):
+    # IRD can't correct a bill it has, so stop what it would refuse or record wrongly
     if not sends_to_cbms(doc.company):
         return
+    # ERPNext makes the merged POS returns itself, so an error would stop the POS closing
+    if not doc.get("is_consolidated"):
+        check_original_invoice(doc)
     check_buyer_pan(doc)
     # the bill and the Sales Register show the same PAN as IRD gets
     pan = CBMSIntegration(doc).get_buyer_pan()
@@ -332,22 +343,13 @@ class CBMSIntegration:
 
     def prepare_payload(self):
         from nepal_compliance.nepali_date_utils.nepali_date import format_bs
-        # outside the try, so the reason reaches the invoice
         if not get_configured_vat_accounts().get(self.doc.company, {}).get("sales"):
             # without it every item reads as VAT-free and IRD would get the bill as exempt
             raise Exception(_("Set the sales VAT account for {0} in Nepal Compliance Settings, then retry.").format(self.doc.company))
+        check_original_invoice(self.doc)
         check_buyer_pan(self.doc, submitted=True)
         try:
-            try:
-                invoice_date = format_bs(self.doc.posting_date, "YYYY.MM.DD")
-            except ValueError as e:
-                frappe.log_error(f"Invalid Posting date format: {self.doc.posting_date}. Error: {str(e)}", "CBMS API Error")
-                return None
-            except AttributeError as e:
-                frappe.msgprint(_("Posting Date Missing"))
-                frappe.log_error("Posting date is missing in the Sales Invoice.", "CBMS API Error")
-                return None
-
+            invoice_date = format_bs(self.doc.posting_date, "YYYY.MM.DD")
             # site time zone, so no UTC "Z"
             formatted_datetime = now_datetime().strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -382,8 +384,8 @@ class CBMSIntegration:
             
             return self.invoice_payload
         except Exception as e:
-            frappe.log_error(title="CBMS API Error", message=f"Error preparing payload: {str(e)}")
-            return None
+            frappe.log_error(title="CBMS API Error", message=f"Error preparing {self.doc.name}\n{frappe.get_traceback()}")
+            raise Exception(_("Could not prepare the bill for IRD: {0}").format(str(e) or type(e).__name__)) from e
 
     def send_to_cbms(self, doc=None, realtime=True):
         """Send sales invoice or credit note to CBMS and record response status."""
@@ -418,8 +420,6 @@ class CBMSIntegration:
                 return {"message": _("API URL is not configured for CBMS."), "status": "failed"}
 
             payload = self.prepare_payload()
-            if not payload:
-                raise Exception(_("Failed to prepare payload."))
 
             if realtime and frappe.cache.get_value(PAUSE_KEY, expires=True):
                 set_status(doc, "Failed", "Not sent yet, because IRD can't be reached", retry={"not_tried": True})
@@ -832,11 +832,21 @@ def confirm_ird_status(invoice_name: str, ird_has_it: int) -> None:
     set_status(doc, status, response)
 
 
-def keep_cbms_status(doc, method=None):
-    """Only the CBMS job sets the status; a user edit would let a bill IRD has be cancelled."""
+def ird_may_have(doc):
+    return doc.get("cbms_status") in ("Success", "Pending") or bool(doc.get("cbms_status") == "Failed" and get_retry(doc.name).may_be_saved)
+
+
+def keep_what_ird_has(doc, method=None):
+    """Only the CBMS job sets the status, and the buyer's PAN stays as IRD got it."""
     before = doc.get_doc_before_save()
-    if before:
-        doc.cbms_status, doc.cbms_response = before.get("cbms_status"), before.get("cbms_response")
+    if not before:
+        return
+    doc.cbms_status, doc.cbms_response = before.get("cbms_status"), before.get("cbms_response")
+    if (doc.get("vat_number") or "") != (before.get("vat_number") or "") and ird_may_have(doc):
+        frappe.throw(
+            _("The Customer VAT/PAN of {0} can't be changed, because IRD may already have the bill.").format(frappe.bold(doc.name)),
+            title=_("Reported to IRD"),
+        )
 
 
 def block_cancel_after_cbms(doc, method=None):
