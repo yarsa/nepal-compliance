@@ -187,6 +187,27 @@ class TestIrdReturnChecks(unittest.TestCase):
         self.assertFalse(configured["CN-1"])
         self.assertIn(("SINV-1", "SOURCE-ROW"), item_vat)
 
+    def test_foreign_currency_credit_note_matches(self):
+        for doc in (self.source, self.note):
+            doc.update(currency="USD", conversion_rate=143.5)
+        docs = {"SINV-1": self.source, "CN-1": self.note}
+        items = {"SINV-1": [self.source_item], "CN-1": [self.note_item]}
+        # get_vat_breakup returns the company currency
+        breakup = {
+            "SINV-1": {"item_vat": {"Item": 130 * 143.5}, "configured": True},
+            "CN-1": {"item_vat": {"Item": -52 * 143.5}, "configured": True},
+        }
+
+        with patch("nepal_compliance.ird_return_checks.get_vat_breakup", return_value=breakup):
+            item_vat, configured = ird_return_checks._item_vat("Sales Invoice", docs, items)
+
+        self.assertEqual(
+            ird_return_checks._compare_pair(
+                "Sales Invoice", self.note, self.source, items, "sales_invoice_item", item_vat, configured
+            ),
+            [],
+        )
+
     @patch("nepal_compliance.ird_return_checks.frappe.get_all", return_value=[])
     def test_manual_items_load_item_name_for_vat_allocation(self, get_all):
         ird_return_checks._items("Sales Invoice", ["SINV-1"])
