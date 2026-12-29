@@ -297,6 +297,9 @@ scheduler_events = {
         "nepal_compliance.patches.add_bill_discount_fields.resume",
         "nepal_compliance.cbms_api.fail_stuck_invoices",
     ],
+    "hourly_long": [
+        "nepal_compliance.cbms_api.retry_failed_invoices",
+    ],
     "cron": {
         "*/15 * * * *": ["nepal_compliance.biometric_attendance.check_device_sync"],
     },

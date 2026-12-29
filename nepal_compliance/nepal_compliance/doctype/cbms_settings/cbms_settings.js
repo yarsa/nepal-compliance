@@ -99,7 +99,7 @@ function hero_state(frm, data) {
 		return { tone: "red", icon: "solid-warning", title: __("IRD is rejecting invoices"), line: __("The latest answer for {0} was “{1}”. Check the sign-in below.", [data.rejected[0].company, data.rejected[0].cbms_response]) };
 	}
 	if (data.failed) {
-		return { tone: "red", icon: "solid-warning", title: __("{0} invoices failed", [data.failed]), line: __("IRD refused them. Read the reason on each, fix it, then retry.") };
+		return { tone: "red", icon: "solid-warning", title: __("{0} invoices failed", [data.failed]), line: __("Read the reason on each. Fix it and retry, unless it says the invoice is sent again automatically.") };
 	}
 	const last = data.last_success[0];
 	if (!last) {
@@ -260,7 +260,7 @@ function render_unsynced(frm, data) {
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("Didn't Reach IRD")}</h4>
 		${rows.length ? `<span class="nc-cbms-meta">${rows.length}</span>` : ""}<span class="nc-cbms-head-actions">${all}${retry}</span></div>${body}`);
 	wrapper.find(".nc-cbms-retry").on("click", () =>
-		frappe.confirm(__("Send {0} failed invoices to IRD again? Fix the reason first, or they fail the same way.", [data.failed]), () =>
+		frappe.confirm(__("Send {0} failed invoices to IRD again? Fix the reason first, or they fail the same way. If IRD may already have a credit note, check the taxpayer portal first.", [data.failed]), () =>
 			frappe
 				.call({
 					method: "nepal_compliance.cbms_api.sync_failed_cbms_invoices",

@@ -108,9 +108,10 @@ class TestCBMSSend(unittest.TestCase):
         self.assertEqual(self.test_doc.cbms_status, "Failed")
         mock_commit.assert_called_once()
 
+    @patch("nepal_compliance.cbms_api.plan_retry", return_value="")
     @patch("nepal_compliance.cbms_api.frappe.db.commit")
     @patch("nepal_compliance.cbms_api.requests.post")
-    def test_send_http_error(self, mock_post, mock_commit):
+    def test_send_http_error(self, mock_post, mock_commit, _plan_retry):
 
         mock_response = MagicMock()
         mock_response.status_code = 500

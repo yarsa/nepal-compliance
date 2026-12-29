@@ -1,0 +1,59 @@
+{
+ "actions": [],
+ "autoname": "field:sales_invoice",
+ "creation": "2026-12-29 12:00:00.000000",
+ "description": "Sales Invoices the hourly job sends to IRD again.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sales_invoice",
+  "attempts",
+  "retry_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Sales Invoice",
+   "read_only": 1,
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "attempts",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Failed Attempts",
+   "read_only": 1
+  },
+  {
+   "description": "Blank while a credit note waits for its original invoice to reach IRD.",
+   "fieldname": "retry_at",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Retry At",
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Nepal Compliance",
+ "name": "CBMS Retry",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
