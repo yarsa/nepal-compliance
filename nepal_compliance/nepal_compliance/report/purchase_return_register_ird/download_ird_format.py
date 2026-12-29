@@ -90,7 +90,7 @@ def generate_ird_purchase_register_excel():
     ws.merge_cells("A3:P3")
     ws["A3"] = ""
     ws.merge_cells("A4:P4")
-    ws["A4"] = f"करदाता दर्ता नं (PAN): {pan}        करदाताको नाम: {company_name}         आर्थिक वर्ष: {fiscal_year_nepali}"
+    write_cell(ws, 4, 1, f"करदाता दर्ता नं (PAN): {pan}        करदाताको नाम: {company_name}         आर्थिक वर्ष: {fiscal_year_nepali}")
 
     for r in range(1, 5):
         ws[f"A{r}"].alignment = center

@@ -83,7 +83,7 @@ def generate_ird_sales_register_excel():
     ws["A3"] = ""
 
     ws.merge_cells("A4:K4")
-    ws["A4"] = f"करदाता दर्ता नं (PAN): {pan}        करदाताको नाम: {company_name}         आर्थिक वर्ष: {fiscal_year_nepali}"
+    write_cell(ws, 4, 1, f"करदाता दर्ता नं (PAN): {pan}        करदाताको नाम: {company_name}         आर्थिक वर्ष: {fiscal_year_nepali}")
     ws["A4"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
     ws["A4"].font = bold_center
 

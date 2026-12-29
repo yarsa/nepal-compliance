@@ -108,9 +108,10 @@ def _build_purchase_register_workbook(rows, filters, *, title, subtitle, file_na
     ws["A3"] = ""
 
     ws.merge_cells("A4:M4")
-    ws["A4"] = (
+    write_cell(
+        ws, 4, 1,
         f"करदाता दर्ता नं (PAN): {pan}        करदाताको नाम: {company_name}         "
-        f"आर्थिक वर्ष: {fiscal_year_nepali}"
+        f"आर्थिक वर्ष: {fiscal_year_nepali}",
     )
     ws["A4"].font = bold_center
     ws["A4"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
