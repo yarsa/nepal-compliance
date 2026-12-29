@@ -10,14 +10,14 @@ from nepal_compliance.nepal_compliance.doctype.cbms_settings import cbms_setting
 
 
 class TestCBMSSettings(FrappeTestCase):
-	def settings(self, **values):
+	def settings(self, panvat_no=" 123456789 ", **values):
 		doc = frappe.get_doc("CBMS Settings")
 		doc.update(
 			{
 				"configure_cbms": 1,
-				"user_name": " ird-user ",
-				"password": "secret",
-				"panvat_no": " 123456789 ",
+				"companies": [
+					{"company": "_Test Company", "user_name": " ird-user ", "password": "secret", "panvat_no": panvat_no}
+				],
 				"sales_api_url": "https://cbapi.ird.gov.np/api/bill",
 				"credit_note_api_url": "https://cbapi.ird.gov.np/api/billreturn",
 				**values,
@@ -28,7 +28,7 @@ class TestCBMSSettings(FrappeTestCase):
 	def test_valid_settings_are_trimmed(self):
 		doc = self.settings()
 		doc.validate()
-		self.assertEqual((doc.user_name, doc.panvat_no), ("ird-user", "123456789"))
+		self.assertEqual((doc.companies[0].user_name, doc.companies[0].panvat_no), ("ird-user", "123456789"))
 
 	def test_pan_must_be_nine_digits(self):
 		for pan in ("12345678", "1234567890", "12345678A"):

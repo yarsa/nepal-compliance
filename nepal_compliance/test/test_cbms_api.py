@@ -40,15 +40,13 @@ class TestCBMSConfiguration(unittest.TestCase):
     def test_cbms_configured(self, mock_get_doc):
         mock_settings = MagicMock()
         mock_settings.configure_cbms = 1
-        mock_settings.user_name = "user"
-        mock_settings.panvat_no = "123456789"
+        mock_settings.companies = [MagicMock(company="ABC", user_name="user", panvat_no="123456789")]
         mock_settings.sales_api_url = "http://test"
         mock_settings.credit_note_api_url = "http://test"
-        mock_settings.get_password.return_value = "pass"
 
         mock_get_doc.return_value = mock_settings
 
-        cbms = CBMSIntegration(None)
+        cbms = CBMSIntegration(SimpleNamespace(company="ABC"))
         result = cbms.is_cbms_configured()
 
         self.assertEqual(result["status"], "configured")

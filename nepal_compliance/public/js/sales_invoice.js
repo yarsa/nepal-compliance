@@ -55,7 +55,7 @@ frappe.require([
                             indicator: "green"
                         });
                     }
-                    else if (r.message.status === "disabled" || r.message.status === "not_found") {
+                    else if (["disabled", "not_found", "not_listed"].includes(r.message.status)) {
                         // Silent skip (intended behavior)
                     }
                     else if (r.message.status === "error") {

@@ -52,10 +52,30 @@ def queue_invoice(doc, realtime=True):
         {"cbms_status": "Pending", "cbms_response": "Queued for IRD", "modified": doc.modified}, update_modified=False,
     )
 
+
+def sign_in_companies():
+    return frappe.db.get_values("CBMS Company", {"parent": "CBMS Settings"}, "company", pluck=True)
+
+
+def company_filter():
+    """Only the companies that send to IRD; all of them while a sign-in has no company yet."""
+    companies = sign_in_companies()
+    return {"company": ["in", companies]} if companies and all(companies) else {}
+
+
+def sends_to_cbms(company):
+    """Whether this company's invoices go to IRD."""
+    if not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
+        return False
+    companies = sign_in_companies()
+    return company in companies or not companies or not all(companies)
+
+
 class CBMSIntegration:
     def __init__(self, doc):
         self.doc = doc
         self.cbms_settings = None
+        self.sign_in = None
         self.api_url = None
         self.invoice_payload = None
         self.realtime = True
@@ -72,10 +92,24 @@ class CBMSIntegration:
                     "message": _("CBMS is disabled.")
                 }
             
+            rows = self.cbms_settings.companies
+            self.sign_in = next((row for row in rows if row.company == self.doc.company), None)
+            if not self.sign_in and rows and all(row.company for row in rows):
+                return {
+                    "status": "not_listed",
+                    "message": _("{0} has no IRD sign-in in CBMS Settings.").format(self.doc.company)
+                }
+
+            if not self.sign_in:
+                return {
+                    "status": "configuration_error",
+                    "message": _("Choose the company of the IRD sign-in in CBMS Settings, then retry.")
+                }
+
             if not all([
-                self.cbms_settings.user_name,
-                self.cbms_settings.get_password("password"),  
-                self.cbms_settings.panvat_no,
+                self.sign_in.user_name,
+                self.sign_in.get_password("password", raise_exception=False),
+                self.sign_in.panvat_no,
                 self.cbms_settings.sales_api_url,  
                 self.cbms_settings.credit_note_api_url  
             ]):
@@ -166,13 +200,6 @@ class CBMSIntegration:
             # without it every item reads as VAT-free and IRD would get the bill as exempt
             raise Exception(_("Set the sales VAT account for {0} in Nepal Compliance Settings, then retry.").format(self.doc.company))
         try:
-            if not self.cbms_settings:
-                self.cbms_settings = frappe.get_doc("CBMS Settings")
-            
-            if not self.cbms_settings:
-                frappe.log_error("CBMS Settings not found", "CBMS API Error")
-                return None
-
             try:
                 invoice_date = format_bs(self.doc.posting_date, "YYYY.MM.DD")
             except ValueError as e:
@@ -187,9 +214,9 @@ class CBMSIntegration:
             formatted_datetime = now_datetime().strftime("%Y-%m-%dT%H:%M:%S")
 
             self.invoice_payload = {
-                "username": self.cbms_settings.user_name,
-                "password": self.cbms_settings.get_password("password"),
-                "seller_pan": self.cbms_settings.panvat_no,
+                "username": self.sign_in.user_name,
+                "password": self.sign_in.get_password("password"),
+                "seller_pan": self.sign_in.panvat_no,
                 "buyer_pan": self.get_buyer_pan(),
                 "buyer_name": self.doc.customer_name or "",
                 "fiscal_year": self.bs_fiscal_year(),
@@ -238,6 +265,10 @@ class CBMSIntegration:
                     "message": config.get("message"),
                     "status": config.get("status")
                 }
+
+            if config["status"] == "not_listed":
+                set_status(doc, "Failed", f"Not sent: {config['message']}")
+                return config
 
             if config["status"] != "configured":
                 frappe.throw(config["message"], title=_("CBMS Configuration Error"))
@@ -366,6 +397,9 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
         cbms_integration = CBMSIntegration(doc)
         config = cbms_integration.is_cbms_configured()
         
+        if config.get("status") == "configuration_error":
+            # Failed, so Retry sends it once the settings are complete
+            frappe.db.set_value("Sales Invoice", invoice_name, {"cbms_status": "Failed", "cbms_response": f"Not sent: {config['message']}"}, update_modified=False)
         if config.get("status") != "configured":
             return config
 
@@ -395,7 +429,8 @@ def post_sales_invoice_status(doc_name: Any, method: Optional[str] = None) -> di
         if not frappe.db.exists("Sales Invoice", invoice_name):
             return {"message": _("Sales Invoice not found"), "status": "error"}
 
-        cbms_integration = CBMSIntegration(None)
+        company = frappe.db.get_value("Sales Invoice", invoice_name, "company")
+        cbms_integration = CBMSIntegration(frappe._dict(company=company))
         config = cbms_integration.is_cbms_configured()
 
         if config["status"] == "configured":
@@ -418,7 +453,7 @@ def sync_failed_cbms_invoices():
 
     failed_invoices = frappe.get_list(
         "Sales Invoice",
-        filters={"docstatus": 1, "cbms_status": "Failed"},
+        filters={**company_filter(), "docstatus": 1, "cbms_status": "Failed"},
         pluck="name"
     )
 

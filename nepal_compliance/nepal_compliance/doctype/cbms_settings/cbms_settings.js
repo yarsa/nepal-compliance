@@ -8,7 +8,9 @@ const dot = (color) => `<span class="nc-cbms-dot nc-cbms-dot--${color}" aria-hid
 
 frappe.ui.form.on("CBMS Settings", {
 	refresh(frm) {
-		if (!frm.is_dirty()) frm.nc_saved_user = frm.doc.user_name;
+		if (!frm.is_dirty()) frm.nc_has_sign_in = Boolean(frm.doc.companies?.length);
+		// a new password is plain text until it is saved
+		frappe.meta.get_docfield("CBMS Company", "password", frm.doc.name).formatter = (value) => (value ? "••••••" : "");
 		set_endpoints_editable(frm, Boolean(frm.nc_endpoints_unlocked));
 		widen_main_column(frm);
 		render(frm);
@@ -23,10 +25,24 @@ frappe.ui.form.on("CBMS Settings", {
 	},
 });
 
-// before the first sign-in is saved the page is a three-step setup
-const is_fresh = (frm) => !frm.nc_saved_user && !frm.doc.configure_cbms;
+function fill_pan(frm, cdt, cdn) {
+	const row = locals[cdt][cdn];
+	if (!row.company || row.panvat_no) return;
+	frappe.db.get_value("Company", row.company, "tax_id").then(({ message }) => {
+		const pan = (message?.tax_id || "").replace(/\D/g, "");
+		if (pan && !row.panvat_no) frappe.model.set_value(cdt, cdn, "panvat_no", pan);
+	});
+}
 
-const MOVED_FIELDS = ["user_name", "password", "panvat_no", "sales_api_url", "credit_note_api_url"];
+frappe.ui.form.on("CBMS Company", { company: fill_pan, companies_add: fill_pan });
+
+// before the first sign-in is saved the page is a two-step setup
+const is_fresh = (frm) => !frm.nc_has_sign_in && !frm.doc.configure_cbms;
+
+const MOVED_FIELDS = ["companies", "sales_api_url", "credit_note_api_url"];
+
+const sign_ins = (frm) => frm.doc.companies || [];
+const is_complete = (row) => row.company && row.user_name && row.password && row.panvat_no;
 
 // .html() strips the event handlers of every control inside, so move them out first
 function rescue_fields(frm, wrapper) {
@@ -65,22 +81,22 @@ function widen_main_column(frm) {
 	right.siblings(".form-column").removeClass("col-sm-6").addClass("col-sm-8");
 }
 
-// IRD answers 100 when the username or password is wrong, and every later invoice fails the same way
-const credentials_rejected = (data) => Boolean(data?.replies?.[0]?.cbms_response?.startsWith("100"));
-
 function hero_state(frm, data) {
 	if (is_fresh(frm)) {
-		return { tone: "gray", icon: "link-url", title: __("Not connected yet"), line: __("Sign in with your IRD CBMS account once, and every submitted invoice is sent to IRD.") };
+		return { tone: "gray", icon: "link-url", title: __("Not connected yet"), line: __("Add each company's IRD CBMS sign-in once, and its submitted invoices are sent to IRD.") };
 	}
 	if (!frm.doc.configure_cbms) {
 		return { tone: "gray", icon: "lock", title: __("Turned off"), line: __("Submitted invoices are not sent to IRD. Your sign-in details are kept.") };
 	}
 	if (!data) return { tone: "gray", icon: "refresh", title: __("CBMS"), line: __("Loading...") };
-	if (!frm.doc.user_name || !frm.doc.panvat_no) {
-		return { tone: "red", icon: "solid-warning", title: __("Sign-in details missing"), line: __("CBMS is on, but the username, password or PAN is empty, so every invoice fails. Fill them in below and save.") };
+	if (sign_ins(frm).some((row) => !row.company)) {
+		return { tone: "red", icon: "solid-warning", title: __("Choose a company"), line: __("No invoice is sent until you choose the company of the IRD sign-in below and save. Then retry the failed ones.") };
 	}
-	if (credentials_rejected(data)) {
-		return { tone: "red", icon: "solid-warning", title: __("IRD is rejecting invoices"), line: __("The latest answer was “{0}”. Check the username and password below.", [data.replies[0].cbms_response]) };
+	if (!sign_ins(frm).length || !sign_ins(frm).every(is_complete)) {
+		return { tone: "red", icon: "solid-warning", title: __("Sign-in details missing"), line: __("CBMS is on, but a company, username, password or PAN is empty. Fill them in below and save.") };
+	}
+	if (data.rejected.length) {
+		return { tone: "red", icon: "solid-warning", title: __("IRD is rejecting invoices"), line: __("The latest answer for {0} was “{1}”. Check the sign-in below.", [data.rejected[0].company, data.rejected[0].cbms_response]) };
 	}
 	if (data.failed) {
 		return { tone: "red", icon: "solid-warning", title: __("{0} invoices failed", [data.failed]), line: __("IRD refused them. Read the reason on each, fix it, then retry.") };
@@ -125,12 +141,16 @@ function list_url(filters) {
 	return `/app/${frappe.router.slug(INVOICE)}?${new URLSearchParams(params)}`;
 }
 
+function invoices_url(data, filters) {
+	return list_url(data.companies.length ? { company: ["in", data.companies], ...filters } : filters);
+}
+
 function stats_html(data) {
 	const last = data.last_success[0];
 	const stats = [
-		{ label: __("Reached IRD"), value: format_number(data.synced, null, 0), sub: __("Submitted invoices"), url: list_url({ docstatus: 1, cbms_status: "Success" }) },
-		{ label: __("Failed"), value: data.failed, sub: data.failed ? __("Refused by IRD") : __("None"), color: data.failed && "red", url: list_url({ docstatus: 1, cbms_status: "Failed" }) },
-		{ label: __("Not Sent"), value: data.not_sent, sub: data.not_sent ? __("Queued or sent while off") : __("None waiting"), color: data.not_sent && "orange", url: list_url({ docstatus: 1, cbms_status: ["in", ["Pending", ""]] }) },
+		{ label: __("Reached IRD"), value: format_number(data.synced, null, 0), sub: __("Submitted invoices"), url: invoices_url(data, { docstatus: 1, cbms_status: "Success" }) },
+		{ label: __("Failed"), value: data.failed, sub: data.failed ? __("Refused by IRD") : __("None"), color: data.failed && "red", url: invoices_url(data, { docstatus: 1, cbms_status: "Failed" }) },
+		{ label: __("Not Sent"), value: data.not_sent, sub: data.not_sent ? __("Queued or sent while off") : __("None waiting"), color: data.not_sent && "orange", url: invoices_url(data, { docstatus: 1, cbms_status: ["in", ["Pending", ""]] }) },
 		{
 			label: __("Last Accepted"),
 			value: last ? esc(frappe.datetime.str_to_user(last.modified).split(" ")[1]?.slice(0, 5) || "") : "—",
@@ -140,7 +160,7 @@ function stats_html(data) {
 	return `<div class="nc-cbms-stats">${stats
 		.map((s) => {
 			const tag = s.url ? "a" : "div";
-			return `<${tag} class="nc-cbms-stat" ${s.url ? `href="${s.url}"` : ""}>
+			return `<${tag} class="nc-cbms-stat" ${s.url ? `href="${esc(s.url)}"` : ""}>
 				<div class="nc-cbms-stat-label">${s.color ? dot(s.color) : ""}${esc(s.label)}</div>
 				<div class="nc-cbms-stat-value">${esc(s.value)}</div>
 				<div class="nc-cbms-stat-sub ${s.color === "red" ? "nc-cbms-bad" : ""}">${esc(s.sub)}</div>
@@ -149,55 +169,46 @@ function stats_html(data) {
 		.join("")}</div>`;
 }
 
-// three short steps instead of one long form
 function render_setup(frm) {
 	const wrapper = frm.get_field("overview_html").$wrapper.find(".nc-cbms-setup");
-	const steps = [__("IRD Sign-in"), __("PAN/VAT Number"), __("Review and Turn On")];
+	const steps = [__("IRD Sign-in"), __("Review and Turn On")];
 	const step = (frm.nc_setup_step = frm.nc_setup_step || 0);
-	const fields = [["user_name", "password"], ["panvat_no"], []][step];
-	const pan_ok = /^\d{9}$/.test((frm.doc.panvat_no || "").trim());
 	rescue_fields(frm, wrapper);
 	wrapper.html(`<div class="nc-cbms-flow">
 		<ol class="nc-cbms-flow-steps">${steps
 			.map((label, i) => `<li class="${i === step ? "active" : i < step ? "done" : ""}">${i < step ? frappe.utils.icon("tick", "xs") : `<span>${i + 1}</span>`}${esc(label)}</li>`)
 			.join("")}</ol>
-		<div class="nc-cbms-flow-body">
+		<div class="nc-cbms-flow-body ${step ? "" : "nc-cbms-flow-body--wide"}">
 			<div class="text-muted small">${__("Step {0} of {1}", [step + 1, steps.length])}</div>
 			<h4 class="nc-cbms-flow-title">${esc(steps[step])}</h4>
 			<div class="nc-cbms-flow-fields"></div>
-			${step === 2
+			${step === 1
 				? `<ul class="nc-cbms-rows nc-cbms-review">
-					<li><span>${__("Username")}</span><span>${esc(frm.doc.user_name)}</span></li>
-					<li><span>${__("PAN")}</span><span>${esc(frm.doc.panvat_no)}</span></li>
+					${sign_ins(frm).map((row) => `<li><span>${esc(row.company)}</span><span>${__("PAN {0}, signed in as {1}", [esc(row.panvat_no), esc(row.user_name)])}</span></li>`).join("")}
 					<li><span>${__("Sends To")}</span><code>${esc(frm.doc.sales_api_url)}</code></li>
 				</ul>
-				<p class="text-muted small">${__("From now on, each Sales Invoice and Sales Return is sent to IRD when it is submitted. Invoices submitted before are not sent.")}</p>`
+				<p class="text-muted small">${__("From now on, each Sales Invoice and Sales Return of these companies is sent to IRD when it is submitted. Invoices submitted before are not sent.")}</p>`
 				: ""}
 			<div class="nc-cbms-flow-nav">
 				${step ? `<button class="btn btn-default btn-sm" data-go="back">${__("Back")}</button>` : ""}
-				${step < 2
+				${step < 1
 					? `<button class="btn btn-primary btn-sm" data-go="next">${__("Continue")}</button>`
 					: `<button class="btn btn-primary btn-sm" data-go="finish">${__("Turn On CBMS")}</button>`}
 			</div>
 		</div>
 	</div>`);
-	const body = wrapper.find(".nc-cbms-flow-fields");
-	for (const fieldname of ["user_name", "password", "panvat_no"]) {
-		const field = frm.fields_dict[fieldname].$wrapper.detach();
-		if (fields.includes(fieldname)) body.append(field);
-		else frm.fields_dict.details_section.wrapper.append(field);
-	}
+	if (step === 0) wrapper.find(".nc-cbms-flow-fields").append(frm.fields_dict.companies.$wrapper.detach());
 	const go = (to) => {
 		frm.nc_setup_step = to;
 		render_setup(frm);
 	};
 	wrapper.find('[data-go="back"]').on("click", () => go(step - 1));
 	wrapper.find('[data-go="next"]').on("click", () => {
-		if (step === 0 && !(frm.doc.user_name && frm.doc.password)) {
-			frappe.msgprint(__("Enter the username and password you use on the taxpayer portal."));
+		if (!sign_ins(frm).length || !sign_ins(frm).every(is_complete)) {
+			frappe.msgprint(__("For each company, enter the PAN and the username and password you use on the taxpayer portal."));
 			return;
 		}
-		if (step === 1 && !/^\d{9}$/.test((frm.doc.panvat_no || "").trim())) {
+		if (!sign_ins(frm).every((row) => /^\d{9}$/.test(row.panvat_no.trim()))) {
 			frappe.msgprint(__("PAN/VAT Number must be the 9-digit PAN registered with IRD."));
 			return;
 		}
@@ -211,7 +222,6 @@ function render_setup(frm) {
 				frappe.show_alert({ message: __("CBMS is on. New invoices go to IRD when submitted."), indicator: "green" });
 			});
 	});
-	return pan_ok;
 }
 
 function render_unsynced(frm, data) {
@@ -229,7 +239,7 @@ function render_unsynced(frm, data) {
 		? `<button class="btn btn-primary btn-xs nc-cbms-retry">${__("Retry {0} Failed", [data.failed])}</button>`
 		: "";
 	const all = rows.length
-		? `<a class="btn btn-default btn-xs" href="${list_url({ docstatus: 1, cbms_status: ["!=", "Success"] })}">${__("All Unsynced")}</a>`
+		? `<a class="btn btn-default btn-xs" href="${esc(invoices_url(data, { docstatus: 1, cbms_status: ["!=", "Success"] }))}">${__("All Unsynced")}</a>`
 		: "";
 	const body = rows.length
 		? `${reasons ? `<ul class="nc-cbms-reasons">${reasons}</ul>` : ""}
@@ -238,7 +248,7 @@ function render_unsynced(frm, data) {
 					${dot(r.cbms_status === "Failed" ? "red" : "orange")}
 					<div class="nc-cbms-invoice-body">
 						<div class="nc-cbms-invoice-who">${esc(r.customer_name)}${r.is_return ? ` <span class="indicator-pill gray">${__("Return")}</span>` : ""}</div>
-						<div class="nc-cbms-meta">${esc(r.name)} · ${esc(r.cbms_status === "Failed" ? r.cbms_response || __("Failed") : __("Not sent yet"))}</div>
+						<div class="nc-cbms-meta">${esc(r.name)}${data.companies.length === 1 ? "" : ` · ${esc(r.company)}`} · ${esc(r.cbms_status === "Failed" ? r.cbms_response || __("Failed") : __("Not sent yet"))}</div>
 					</div>
 					<div class="nc-cbms-invoice-amount">
 						<div>${esc(format_currency(r.grand_total, r.currency))}</div>
@@ -267,26 +277,18 @@ function render_unsynced(frm, data) {
 
 function render_credentials(frm, data) {
 	const wrapper = frm.get_field("credentials_html").$wrapper;
-	const missing = frm.doc.configure_cbms && !(frm.nc_saved_user && frm.doc.panvat_no);
-	const rejected = frm.doc.configure_cbms && !missing && credentials_rejected(data);
-	const rows = [
-		["user_name", __("Username"), __("As on taxpayerportal.ird.gov.np")],
-		["password", __("Password"), __("Stored encrypted")],
-		["panvat_no", __("PAN/VAT Number"), __("The 9-digit PAN registered with IRD. Sent as the seller PAN on every invoice.")],
-	];
+	const rejected = (frm.doc.configure_cbms && data?.rejected) || [];
 	rescue_fields(frm, wrapper);
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("IRD Sign-in")}</h4></div>
-		<div class="nc-cbms-card ${rejected || missing ? "nc-cbms-card--bad" : ""}">${rows
-			.map(([fieldname, label, help]) => `<div class="nc-cbms-setting" data-field="${fieldname}">
-				<div class="nc-cbms-setting-text"><div class="nc-cbms-setting-label">${esc(label)}</div><div class="nc-cbms-meta">${esc(help)}</div></div>
-				<div class="nc-cbms-setting-control"></div>
-			</div>${fieldname === "password" && rejected
-				? `<div class="nc-cbms-alert">${__("IRD answered “{0}”. Sign in to the taxpayer portal to check them, update them here, save, then retry.", [esc(data.replies[0].cbms_response)])}</div>`
-				: ""}`)
-			.join("")}</div>`);
-	for (const [fieldname] of rows) {
-		wrapper.find(`[data-field="${fieldname}"] .nc-cbms-setting-control`).append(frm.fields_dict[fieldname].$wrapper.detach());
-	}
+		<p class="nc-cbms-meta">${__("One row for each company that reports to IRD. Its invoices are sent with its own PAN.")}</p>
+		${rejected
+			.map((r) => `<div class="nc-cbms-alert">${__("{0}: IRD answered “{1}”. Sign in to the taxpayer portal to check the details, update them here, save, then retry.", [esc(r.company), esc(r.cbms_response)])}</div>`)
+			.join("")}
+		<div class="nc-cbms-sign-ins"></div>
+		${frm.doc.configure_cbms && data?.not_reporting?.length
+			? `<p class="nc-cbms-meta">${__("Not sent to IRD: {0}. Add a row to send a company's invoices.", [esc(data.not_reporting.join(", "))])}</p>`
+			: ""}`);
+	wrapper.find(".nc-cbms-sign-ins").append(frm.fields_dict.companies.$wrapper.detach());
 }
 
 function render_endpoints(frm) {
@@ -387,7 +389,6 @@ const STYLE = `<style>
 	.nc-cbms-invoice-amount { text-align: right; font-variant-numeric: tabular-nums; }
 	.nc-cbms-clear { display: flex; align-items: center; gap: var(--padding-sm); padding: var(--padding-md); border: 1px solid var(--border-color); border-radius: var(--border-radius-lg); color: var(--text-muted); }
 	.nc-cbms-card { border: 1px solid var(--border-color); border-radius: var(--border-radius-lg); }
-	.nc-cbms-card--bad { border-color: var(--red-300); }
 	.nc-cbms-card > * + * { border-top: 1px solid var(--border-color); }
 	.nc-cbms-setting { display: flex; flex-wrap: wrap; align-items: center; gap: var(--padding-sm) var(--padding-md); padding: var(--padding-md); }
 	.nc-cbms-setting-text { flex: 1; min-width: 180px; }
@@ -396,7 +397,8 @@ const STYLE = `<style>
 	.nc-cbms-setting-control.nc-cbms-wide { flex: 3; width: auto; min-width: 240px; }
 	.nc-cbms-setting-control .frappe-control { margin-bottom: 0; }
 	.nc-cbms-setting-control .control-label, .nc-cbms-setting-control .help-box { display: none; }
-	.nc-cbms-alert { padding: 10px var(--padding-md); background: var(--bg-red); color: var(--text-on-red); font-size: var(--text-sm); }
+	.nc-cbms-sign-ins .control-label, .nc-cbms-flow-fields .control-label { display: none; }
+	.nc-cbms-alert { margin-bottom: var(--margin-sm); border-radius: var(--border-radius-md); padding: 10px var(--padding-md); background: var(--bg-red); color: var(--text-on-red); font-size: var(--text-sm); }
 	.nc-cbms-log { border: 1px solid var(--border-color); border-radius: var(--border-radius-lg); background: var(--subtle-fg); }
 	.nc-cbms-log-head { display: flex; align-items: center; gap: var(--padding-sm); padding: 10px var(--padding-md); border-bottom: 1px solid var(--border-color); font-weight: 600; }
 	.nc-cbms-log-head .nc-cbms-meta { margin-left: auto; font-weight: 400; }
@@ -420,6 +422,7 @@ const STYLE = `<style>
 	.nc-cbms-flow-steps li.active { background: var(--bg-light-gray); color: var(--text-color); }
 	.nc-cbms-flow-steps li.done { color: var(--text-muted); }
 	.nc-cbms-flow-body { max-width: 440px; }
+	.nc-cbms-flow-body--wide { max-width: none; min-width: 0; }
 	.nc-cbms-flow-title { margin: 2px 0 var(--margin-md); color: var(--heading-color); font-size: var(--text-xl); font-weight: 600; }
 	.nc-cbms-flow-nav { display: flex; justify-content: flex-end; gap: var(--padding-sm); margin-top: var(--margin-md); }
 	.nc-cbms-review { margin-bottom: var(--margin-sm); }
