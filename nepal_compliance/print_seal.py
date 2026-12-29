@@ -11,6 +11,7 @@ import base64
 import mimetypes
 
 import frappe
+from frappe import _
 from frappe.utils import cint, flt
 
 SETTINGS = "Nepal Compliance Settings"
@@ -28,6 +29,8 @@ def secure_company_stamp(doc, method=None):
     Compliance Settings (System Manager only) instead.
     """
     if doc.get("company_stamp"):
+        if doc.has_value_changed("company_stamp"):
+            _check_file_access(doc.company_stamp)
         doc.company_stamp = _make_private(doc.company_stamp, doc, "company_stamp", (SETTINGS, SETTINGS, None))
 
 
@@ -57,7 +60,18 @@ def secure_user_signature(doc, method=None):
     attaching it there already limits downloads to them.
     """
     if doc.get("signature_image"):
+        if doc.has_value_changed("signature_image"):
+            _check_file_access(doc.signature_image)
         doc.signature_image = _make_private(doc.signature_image, doc, "signature_image")
+
+
+def _check_file_access(file_url):
+    """Throw if file_url is a private file the current user may not open."""
+    files = frappe.get_all("File", {"file_url": file_url}, pluck="name")
+    if (files or file_url.startswith("/private/")) and not any(
+        frappe.get_doc("File", name).is_downloadable() for name in files
+    ):
+        frappe.throw(_("You do not have access to this image. Upload your own."), frappe.PermissionError)
 
 
 def _make_private(file_url, doc, fieldname, attach_to=None):

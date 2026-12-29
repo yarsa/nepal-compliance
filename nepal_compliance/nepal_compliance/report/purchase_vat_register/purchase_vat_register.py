@@ -5,6 +5,7 @@ from __future__ import unicode_literals
 import frappe
 from frappe import _
 
+from nepal_compliance.ird_checks import only_readable, report_permission_condition
 from nepal_compliance.ird_filters import ird_purchase_exclusion_condition
 
 def execute(filters=None):
@@ -143,9 +144,10 @@ def execute(filters=None):
     if conditions:
         query += " AND " + " AND ".join(conditions)
 
+    query += report_permission_condition("Purchase Invoice", "pi")
     query += " ORDER BY modified DESC"
 
-    purchase_invoice = frappe.db.sql(query, values, as_dict=True)
+    purchase_invoice = only_readable("Purchase Invoice", frappe.db.sql(query, values, as_dict=True))
     for purchase in purchase_invoice:
         items = frappe.get_all("Purchase Invoice Item", filters={"parent":purchase.name}, fields=['*'])
         tax = frappe.get_all("Purchase Taxes and Charges", filters={"parent":purchase.name}, fields=['*'])

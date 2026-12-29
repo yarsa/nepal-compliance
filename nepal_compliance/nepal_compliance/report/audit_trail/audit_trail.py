@@ -5,6 +5,8 @@ def execute(filters=None):
 	columns, data = [], []
 	return columns, data
 
+from collections import Counter
+
 import frappe
 from frappe import _
 from frappe.utils.data import (
@@ -15,7 +17,8 @@ from frappe.utils.data import (
     getdate,
 )
 
-from nepal_compliance.nepal_compliance.report.audit_trail.utils import get_audit_trail_doctypes
+from nepal_compliance.ird_checks import only_readable
+from nepal_compliance.nepal_compliance.report.audit_trail.utils import get_audit_trail_doctypes, readable_doctypes
 
 DoctypeFields = {
     "customer_name": [
@@ -145,41 +148,34 @@ class BaseAuditTrail:
             users = frappe.get_all("User", pluck="name")
             return ["in", users]
 
-    def get_doctypes(self):
-        doctypes = list(get_relevant_doctypes())
-        return doctypes
+    def get_doctypes(self, selected=None):
+        return readable_doctypes(get_relevant_doctypes(), selected)
 
     def update_count(self):
-        fields = ["owner as user_name", "count(name) as count"]
-        self.filters["creation"] = self.get_date()
+        """Count new documents and changes, leaving out documents the user can't open."""
+        filters = {"creation": self.get_date()}
+        if user := self.filters.get("user"):
+            filters["owner"] = user
 
-        if doctype := self.filters.pop("doctype", None):
-            doctypes = [doctype]
-        else:
-            doctypes = self.get_doctypes()
-
-        if user := self.filters.pop("user", None):
-            self.filters["owner"] = user
-
-        filters = self.filters.copy()
-        del filters["company"]
-
-        for doctype in doctypes:
-            new_count = frappe.get_all(
-                doctype,
-                filters=self.filters,
-                fields=fields,
-                group_by=self.group_by,
+        for doctype in self.get_doctypes(self.filters.get("doctype")):
+            created = self.get_readable(doctype, filters)
+            changes = frappe.get_all(
+                "Version", filters={**filters, "ref_doctype": doctype}, fields=["docname", "owner"]
             )
+            changed = self.get_readable(doctype, {"name": ["in", list({row.docname for row in changes})]})
+            names = {row.name for row in changed}
+            changes = [row for row in changes if row.docname in names]
+            self.append_rows(self.count_by_user(created), self.count_by_user(changes), doctype)
 
-            modified_count = frappe.get_all(
-                "Version",
-                filters={**filters, "ref_doctype": doctype},
-                fields=fields,
-                group_by=self.group_by,
-            )
+    def get_readable(self, doctype, filters):
+        filters = {**filters, "company": self.filters.get("company")}
+        return only_readable(
+            doctype, frappe.get_list(doctype, filters=filters, fields=["name", "owner"], limit_page_length=0)
+        )
 
-            self.append_rows(new_count, modified_count, doctype)
+    def count_by_user(self, rows):
+        counts = Counter(row.owner for row in rows)
+        return [{"user_name": user, "count": count} for user, count in counts.items()]
 
     def field_exists(self, doctype, fieldname):
         meta = frappe.get_meta(doctype)
@@ -265,16 +261,13 @@ class ReportSummary(BaseAuditTrail):
     def get_data(self):
         self.data = []
 
-        if doctype := self.filters.get("doctype"):
-            doctypes = [doctype]
-        else:
-            doctypes = self.get_doctypes()
+        doctypes = self.get_doctypes(self.filters.get("doctype"))
 
         for doctype in doctypes:
             conditions = self.get_conditions(doctype)
             fields = self.get_fields(doctype)
-            records = frappe.get_all(doctype, fields=fields, filters=conditions)
-            self.append_rows(records, doctype)
+            records = frappe.get_list(doctype, fields=fields, filters=conditions, limit_page_length=0)
+            self.append_rows(only_readable(doctype, records, "document_name"), doctype)
 
         return self.data
 
@@ -373,7 +366,6 @@ class DocTypeReport(BaseAuditTrail):
 
     def get_data(self):
         self.data = {}
-        self.group_by = ""
         self.update_count()
         return list(self.data.values())
 
@@ -419,7 +411,6 @@ class UserReport(BaseAuditTrail):
 
     def get_data(self):
         self.data = {}
-        self.group_by = "owner"
         self.update_count()
 
         return list(self.data.values())

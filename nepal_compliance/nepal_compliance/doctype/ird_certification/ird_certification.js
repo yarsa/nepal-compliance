@@ -330,10 +330,12 @@ function ird_confirm_company(frm, proceed) {
 }
 
 function ird_upload(frm, index) {
-	new frappe.ui.FileUploader({
+	const uploader = new frappe.ui.FileUploader({
 		doctype: IRD_DOCTYPE,
 		docname: frm.doc.name,
 		folder: "Home/Attachments",
+		allow_multiple: false,
+		allow_toggle_private: false,
 		restrictions: {
 			max_file_size: 25 * 1024 * 1024,
 			allowed_file_types: [".pdf", ".jpg", ".jpeg", ".png"],
@@ -359,6 +361,8 @@ function ird_upload(frm, index) {
 			ird_load(frm);
 		},
 	});
+	// Frappe keeps the "Set all public" button even when the switch is off
+	uploader.dialog.get_secondary_btn().remove();
 }
 
 function ird_download(frm, method) {
@@ -368,7 +372,11 @@ function ird_download(frm, method) {
 	frappe.show_alert({ message: __("Preparing your file..."), indicator: "blue" });
 	fetch(url, { credentials: "include" })
 		.then(async (response) => {
-			if (!response.ok) throw new Error(response.statusText);
+			if (!response.ok) {
+				const { _server_messages } = await response.json().catch(() => ({}));
+				if (_server_messages) return frappe.msgprint(JSON.parse(_server_messages));
+				throw new Error(response.statusText);
+			}
 			const disposition = response.headers.get("Content-Disposition") || "";
 			const name = /filename="?([^";]+)"?/.exec(disposition);
 			const link = document.createElement("a");

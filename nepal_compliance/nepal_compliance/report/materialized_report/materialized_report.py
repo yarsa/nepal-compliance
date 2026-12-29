@@ -11,6 +11,8 @@ from frappe.utils.data import (
     getdate,
 )
 
+from nepal_compliance.ird_checks import only_readable
+from nepal_compliance.nepal_compliance.report.audit_trail.utils import readable_doctypes
 from nepal_compliance.nepal_compliance.report.materialized_report.utils import get_purchase_sales_doctype
 DOC = {
     "supplier_name": [
@@ -65,9 +67,8 @@ class BaseAuditTrail:
 
         return conditions
 
-    def get_doctypes(self):
-            doctypes = list(get_purchase_sales_doctype())
-            return doctypes
+    def get_doctypes(self, selected=None):
+        return readable_doctypes(get_purchase_sales_doctype(), selected)
 
 class ColumnDetail(BaseAuditTrail):
     def get_columns(self):
@@ -181,17 +182,15 @@ class ColumnDetail(BaseAuditTrail):
         conditions = self.get_conditions()
         sync_with_ird = self.filters.get("sync_with_ird")
 
-        if doctype := self.filters.get("doctype"):
-            doctypes = [doctype]
-        else:
-            doctypes = self.get_doctypes()
-            if sync_with_ird == "Yes":
-                doctypes = [dt for dt in doctypes if dt != "Purchase Invoice"]
+        selected = self.filters.get("doctype")
+        doctypes = self.get_doctypes(selected)
+        if not selected and sync_with_ird == "Yes":
+            doctypes = [dt for dt in doctypes if dt != "Purchase Invoice"]
 
         for doctype in doctypes:
             fields = self.get_fields(doctype)
-            records = frappe.get_all(doctype, fields=fields, filters=conditions)
-            self.append_rows(records, doctype)
+            records = frappe.get_list(doctype, fields=fields, filters=conditions, limit_page_length=0)
+            self.append_rows(only_readable(doctype, records, "document_name"), doctype)
 
         return self.data
 

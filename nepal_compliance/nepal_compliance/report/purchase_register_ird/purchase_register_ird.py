@@ -10,6 +10,7 @@ from nepal_compliance.ird_checks import (
     check_summary,
     decorate_rows,
     filter_summary_rows,
+    only_readable,
     report_permission_condition,
 )
 from nepal_compliance.ird_country import is_foreign_country, resolve_ird_country
@@ -214,7 +215,7 @@ def get_data(filters, bucket="all"):
 
     query = query.replace("{conditions}", conditions_sql)
 
-    invoices = frappe.db.sql(query, values, as_dict=True)
+    invoices = only_readable("Purchase Invoice", frappe.db.sql(query, values, as_dict=True), "invoice")
     if not invoices:
         return []
 
