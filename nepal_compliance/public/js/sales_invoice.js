@@ -1,92 +1,94 @@
-frappe.require([
-    "/assets/nepal_compliance/js/utils.js",
-    "/assets/nepal_compliance/js/validate.js",
-    "/assets/nepal_compliance/js/email.js"
-], function () {
+frappe.ui.form.on("Sales Invoice", {
+    onload(frm) {
+        if (frm.is_new()) fetch_vat_number(frm, "Company", "supplier_vat_number");
+    },
+    validate(frm) {
+        validate_field(frm);
+    },
+    customer(frm) {
+        fetch_vat_number(frm, "Customer", "vat_number");
+    },
+    async refresh(frm) {
+        for (const field of ["cbms_status", "cbms_response", "vat_number", "supplier_vat_number"]) {
+            frm.set_df_property(field, "read_only", 1);
+        }
+        handle_send_email(frm, "Sales Invoice");
+        sync_nepali_date(frm, "posting_date");
+        attach_bs_picker(frm, "posting_date");
+        use_company_print_format(frm);
+        add_confirm_ird_status(frm);
+        await apply_manual_invoice_settings(frm);
+    },
+    async company(frm) {
+        fetch_vat_number(frm, "Company", "supplier_vat_number");
+        // the switches are per company, so re-read them when it changes
+        use_company_print_format(frm);
+        await apply_manual_invoice_settings(frm);
+    },
+    posting_date(frm) {
+        sync_nepali_date(frm, "posting_date");
+    },
+    nepali_date(frm) {
+        sync_ad_date(frm, "posting_date");
+    },
+    on_submit(frm) {
+        frappe.call({
+            method: "nepal_compliance.cbms_api.post_sales_invoice_status",
+            args: {
+                doc_name: frm.doc.name
+            },
+            freeze: true,
+            freeze_message: __("Checking CBMS configuration..."),
+            callback: function(r) {
+                if (!r.message) return;
 
-    frappe.ui.form.on("Sales Invoice", {
-        async refresh(frm) {
-            if (typeof handle_send_email === "function") {
-                handle_send_email(frm, "Sales Invoice");
-            }
-            sync_nepali_date(frm, "posting_date");
-            attach_bs_picker(frm, "posting_date");
-            use_company_print_format(frm);
-            await apply_manual_invoice_settings(frm);
-        },
-        async company(frm) {
-            // the switches are per company, so re-read them when it changes
-            use_company_print_format(frm);
-            await apply_manual_invoice_settings(frm);
-        },
-        posting_date(frm) {
-            sync_nepali_date(frm, "posting_date");
-        },
-        nepali_date(frm) {
-            sync_ad_date(frm, "posting_date");
-        },
-        on_submit(frm) {
-            frappe.call({
-                method: "nepal_compliance.cbms_api.post_sales_invoice_status",
-                args: {
-                    doc_name: frm.doc.name
-                },
-                freeze: true,
-                freeze_message: __("Checking CBMS configuration..."),
-                callback: function(r) {
-                    if (!r.message) return;
-
-                    if (r.message.status === "configuration_error") {
-                        frappe.msgprint({
-                            title: __("CBMS Configuration Required"),
-                            message: r.message.message || __("CBMS is not properly configured. Please check your settings."),
-                            indicator: "red",
-                            primary_action: {
-                                label: __("Configure CBMS"),
-                                action() {
-                                    frappe.set_route("Form", "CBMS Settings");
-                                }
+                if (r.message.status === "configuration_error") {
+                    frappe.msgprint({
+                        title: __("CBMS Configuration Required"),
+                        message: r.message.message || __("CBMS is not properly configured. Please check your settings."),
+                        indicator: "red",
+                        primary_action: {
+                            label: __("Configure CBMS"),
+                            action() {
+                                frappe.set_route("Form", "CBMS Settings");
                             }
-                        });
-                    }
-                    else if (r.message.status === "queued") {
-                        frappe.show_alert({
-                            message: r.message.message || __("Invoice queued for CBMS"),
-                            indicator: "green"
-                        });
-                    }
-                    else if (["disabled", "not_found", "not_listed"].includes(r.message.status)) {
-                        // Silent skip (intended behavior)
-                    }
-                    else if (r.message.status === "error") {
-                        frappe.msgprint({
-                            title: __("CBMS Error"),
-                            message: r.message.message || __("An error occurred while submitting to CBMS."),
-                            indicator: "red"
-                        });
-                    }
-                    else {
-                        frappe.show_alert({
-                            message: r.message.message || __("Unexpected response from CBMS"),
-                            indicator: "orange"
-                        });
-                    }
-                },
-                error: function(r) {
-                    console.error("CBMS submission error:", r);
+                        }
+                    });
+                }
+                else if (r.message.status === "queued") {
+                    frappe.show_alert({
+                        message: r.message.message || __("Invoice queued for CBMS"),
+                        indicator: "green"
+                    });
+                }
+                else if (["disabled", "not_found", "not_listed"].includes(r.message.status)) {
+                    // Silent skip (intended behavior)
+                }
+                else if (r.message.status === "error") {
                     frappe.msgprint({
                         title: __("CBMS Error"),
-                        message: __("Failed to submit invoice to CBMS. Please try again or contact support."),
+                        message: r.message.message || __("An error occurred while submitting to CBMS."),
                         indicator: "red"
                     });
                 }
-            });
-        }
-    });
+                else {
+                    frappe.show_alert({
+                        message: r.message.message || __("Unexpected response from CBMS"),
+                        indicator: "orange"
+                    });
+                }
+            },
+            error: function(r) {
+                console.error("CBMS submission error:", r);
+                frappe.msgprint({
+                    title: __("CBMS Error"),
+                    message: __("Failed to submit invoice to CBMS. Please try again or contact support."),
+                    indicator: "red"
+                });
+            }
+        });
+    }
 });
-
-// outside frappe.require, whose handlers miss the first form opened
-frappe.ui.form.on("Sales Invoice", { refresh: add_confirm_ird_status });
 
 function add_confirm_ird_status(frm) {
     if (!frm.doc.__onload?.cbms_unclear || frm.doc.cbms_status !== "Failed") return;

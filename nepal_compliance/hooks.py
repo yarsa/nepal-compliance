@@ -67,9 +67,9 @@ update_website_context = "nepal_compliance.boot.set_login_logo"
 # include js in doctype views
 doctype_js = {
     "Company": "public/js/validate.js",
-    "Purchase Invoice": ["public/js/purchase_invoice.js", "public/js/bill_summary.js", "public/js/field_help.js"],
+    "Purchase Invoice": ["public/js/validate.js", "public/js/email.js", "public/js/purchase_invoice.js", "public/js/bill_summary.js", "public/js/field_help.js"],
     "Purchase Order": "public/js/field_help.js",
-    "Sales Invoice": ["public/js/sales_invoice.js", "public/js/bill_summary.js"],
+    "Sales Invoice": ["public/js/validate.js", "public/js/email.js", "public/js/sales_invoice.js", "public/js/bill_summary.js"],
     "Sales Order": ["public/js/sales_order.js", "public/js/bill_summary.js"],
     "Supplier": "public/js/validate.js",
     "Customer": "public/js/validate.js",

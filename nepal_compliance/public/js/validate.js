@@ -60,50 +60,6 @@ window.expand_section_and_focus = function (frm, fieldname) {
     }, 300);
 };
 
-frappe.ui.form.on("Sales Invoice", {
-    validate: function(frm) {
-        validate_field(frm);
-    },
-    customer: function(frm) {
-        fetch_vat_number(frm, 'Customer', 'vat_number');
-    },
-    company: function(frm) {
-        fetch_vat_number(frm, 'Company', 'supplier_vat_number')
-    },
-    onload: function(frm){
-        if (frm.is_new()) {
-            fetch_vat_number(frm, 'Company', 'supplier_vat_number');
-        }
-    }
-});
-
-frappe.ui.form.on("Sales Invoice", {
-    validate: frm => validate_field(frm),
-    customer: frm => fetch_vat_number(frm, "Customer", "vat_number"),
-    company: frm => fetch_vat_number(frm, "Company", "supplier_vat_number"),
-    onload: frm => frm.is_new() && fetch_vat_number(frm, "Company", "supplier_vat_number")
-});
-
-frappe.ui.form.on("Purchase Invoice", {
-    validate: frm => validate_field(frm),
-    supplier: frm => fetch_vat_number(frm, "Supplier", "vat_number"),
-    company: frm => fetch_vat_number(frm, "Company", "customer_vat_number"),
-    onload: frm => frm.is_new() && fetch_vat_number(frm, "Company", "customer_vat_number"),
-    before_submit(frm) {
-        if (frappe.flags.in_import || frappe.flags.in_install || frappe.flags.in_migrate) return;
-
-        if (!frm.doc.bill_no?.toString().trim()) {
-            frappe.msgprint({
-                title: __('Missing Bill Number'),
-                indicator: 'red',
-                message: __('Please fill in the <b>Bill No</b> before submitting.')
-            });
-            expand_section_and_focus(frm, 'bill_no');
-            frappe.validated = false;
-        }
-    }
-});
-
 frappe.ui.form.on("Company", {
     validate: frm => validate_field_value(frm, 'company_vat_number')
 });
