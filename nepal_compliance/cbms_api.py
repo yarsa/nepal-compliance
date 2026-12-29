@@ -139,9 +139,10 @@ def sends_to_cbms(company):
 
 
 def clean_pan(value):
-    """The 9-digit PAN in English digits, without spaces, dots or dashes; None if it isn't one."""
-    digits = re.sub(r"[\s.-]", "", str(value or ""))
-    return "".join(str(int(d)) for d in digits) if re.fullmatch(r"\d{9}", digits) else None
+    """The 9-digit PAN in English digits, None if it isn't one. Only 301-234-567 may be grouped, as 12-3456789 is a US number."""
+    if not re.fullmatch(r"\d{3}([\s.-]?)\d{3}\1\d{3}", str(value or "").strip()):
+        return None
+    return "".join(str(int(d)) for d in str(value) if d.isdigit())
 
 
 def buyer_pans(doc):
@@ -157,15 +158,14 @@ def buyer_pans(doc):
     return [pan for pan in entered if re.search(r"[1-9१-९]", str(pan or ""))]
 
 
-def check_buyer_pan(doc):
+def check_buyer_pan(doc, submitted=False):
     pans = buyer_pans(doc)
     if pans and not any(clean_pan(pan) for pan in pans):
-        frappe.throw(
-            _("The PAN of {0} is {1}, but a PAN has 9 digits. Correct the Tax ID on the customer, then try again.").format(
-                doc.customer, frappe.utils.escape_html(pans[0])
-            ),
-            title=_("Invalid Customer PAN"),
-        )
+        if submitted:
+            message = _("{1} is not a valid Nepali PAN. Correct the Tax ID of {0}, or if the buyer is outside Nepal, set their country with IRD Country Correction. Then try again.")
+        else:
+            message = _("{1} is not a valid Nepali PAN. Correct the Tax ID of {0}, or if the buyer is outside Nepal, select their address on the invoice. Then try again.")
+        frappe.throw(message.format(doc.customer, frappe.utils.escape_html(pans[0])), title=_("Invalid Customer PAN"))
 
 
 def check_buyer_pan_before_submit(doc, method=None):
@@ -299,7 +299,7 @@ class CBMSIntegration:
         if not get_configured_vat_accounts().get(self.doc.company, {}).get("sales"):
             # without it every item reads as VAT-free and IRD would get the bill as exempt
             raise Exception(_("Set the sales VAT account for {0} in Nepal Compliance Settings, then retry.").format(self.doc.company))
-        check_buyer_pan(self.doc)
+        check_buyer_pan(self.doc, submitted=True)
         try:
             try:
                 invoice_date = format_bs(self.doc.posting_date, "YYYY.MM.DD")
@@ -355,6 +355,7 @@ class CBMSIntegration:
         if isinstance(doc, str):
             doc = frappe.get_doc("Sales Invoice", doc)
         self.doc = doc
+        sent, answer = False, None
         
         try:
             config = self.is_cbms_configured()
@@ -384,6 +385,7 @@ class CBMSIntegration:
                 raise Exception(_("Failed to prepare payload."))
 
             headers = {"Content-Type": "application/json"}
+            sent = True
             response = requests.post(api_url, json=payload, headers=headers, timeout=60)
 
             if response.status_code != 200:
@@ -406,12 +408,12 @@ class CBMSIntegration:
             try:
                 cbms_code = int(cbms_raw_response)
             except ValueError:
-                set_status(doc, "Failed", f"Invalid CBMS response: {cbms_raw_response}")
+                set_status(doc, "Failed", f"Invalid CBMS response: {cbms_raw_response[:500] or 'empty'}", retry={"may_be_saved": True})
                 frappe.log_error(
                     title="CBMS API",
                     message=f"Invalid CBMS response format: {cbms_raw_response}",
                 )
-                return {"message": _("Invalid response received from CBMS"), "status": "failed"}
+                return {"message": _("Invalid response received from CBMS"), "status": "failed", "unreachable": True}
 
             if cbms_code == 200:
                 doc.cbms_status = "Success"
@@ -446,7 +448,10 @@ class CBMSIntegration:
                 retry = {}
             elif doc.is_return and doc.return_against and cbms_code in (101, 105):
                 retry = {"wait_for_original": True}
-            set_status(doc, doc.cbms_status, doc.cbms_response, retry)
+            elif cbms_code not in (100, 101, 104, 105, 200):
+                retry = {"may_be_saved": True}
+            answer = (doc.cbms_status, doc.cbms_response, retry)
+            set_status(doc, *answer)
 
             if doc.cbms_status == "Success":
                 return {
@@ -471,7 +476,8 @@ class CBMSIntegration:
             return {"message": _("Could not reach CBMS"), "status": "failed", "unreachable": True}
 
         except Exception as e:
-            set_status(doc, "Failed", str(e))
+            # IRD may have the bill by now, so keep its answer or have a person check
+            set_status(doc, *(answer or ("Failed", str(e), {"may_be_saved": True} if sent else None)))
             frappe.log_error(title="CBMS API", message=f"Unexpected error while sending data to CBMS: {str(e)}")
             return {"message": _("Unexpected error occurred"), "status": "failed", "error": str(e)}
 

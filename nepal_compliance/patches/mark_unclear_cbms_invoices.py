@@ -9,6 +9,11 @@ NO_CLEAR_ANSWER = (
     "HTTP Error 5%",
     "HTTP Error 408%",
     "IRD did not answer%",
+    "Invalid CBMS response%",
+    "%Unknown CBMS response%",
+    "%Lock wait timeout%",
+    "%Deadlock found%",
+    "%exceeded maximum timeout%",
 )
 
 
