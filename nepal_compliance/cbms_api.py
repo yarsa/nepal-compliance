@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+from pathlib import Path
 from urllib.parse import urlencode
 
 import frappe
@@ -34,10 +35,15 @@ FAILURES_KEY, PAUSE_KEY = "cbms_failures_in_a_row", "cbms_paused"
 RETRY_JOB_ID = "nepal_compliance::cbms_retry_failed"
 
 
-def site_key():
-    """Differs between a site and a copy of it under another name or database."""
+def site_key(create=False):
+    """Differs between a site and a copy of it, also one with the same name, as every Docker site is "frontend"."""
+    # not part of a backup, so a restored site doesn't have it
+    id_file = Path(frappe.get_site_path("cbms_site_id"))
+    if create and not id_file.exists():
+        id_file.write_text(frappe.generate_hash(length=16))
+    site_id = id_file.read_text() if id_file.exists() else ""
     site = os.path.basename(os.path.realpath(frappe.get_site_path()))
-    return hashlib.sha256(f"{site}:{frappe.conf.db_name}".encode()).hexdigest()[:16]
+    return hashlib.sha256(f"{site}:{frappe.conf.db_name}:{site_id}".encode()).hexdigest()[:16]
 
 
 def is_site_copy(settings=None):
@@ -66,6 +72,11 @@ def job_id(invoice_name):
 
 def get_retry(invoice_name):
     return frappe.db.get_value("CBMS Retry", invoice_name, ["attempts", "may_be_saved"], as_dict=True) or frappe._dict(attempts=0)
+
+
+def lock_retry(invoice_name):
+    # the latest saved values; lock it before the invoice, as every send saves them in that order
+    return frappe.db.get_value("CBMS Retry", invoice_name, ["retry_at", "may_be_saved"], as_dict=True, for_update=True)
 
 
 def save_retry(invoice_name, **values):
@@ -544,11 +555,12 @@ def check_invoice_arg(doc_name: Any, ptype: str) -> None:
 
 def check_can_send(invoice_name: str) -> None:
     """Refuse a direct call for a bill that isn't submitted, or that IRD has or is about to get."""
+    retry = lock_retry(invoice_name)
     # locked, so two calls at once can't both send it
-    invoice = frappe.db.get_value("Sales Invoice", invoice_name, ["docstatus", "cbms_status"], as_dict=True, for_update=True)
+    invoice = frappe.db.get_value("Sales Invoice", invoice_name, ["docstatus", "cbms_status", "is_return"], as_dict=True, for_update=True)
     if invoice and (invoice.docstatus != 1 or invoice.cbms_status not in (None, "", "Failed")):
         frappe.throw(_("Only a submitted invoice that is not already sent or queued can be sent to IRD CBMS."))
-    if invoice_name in unclear_credit_notes():
+    if invoice and invoice.is_return and retry and retry.may_be_saved:
         frappe.throw(_("IRD may already have credit note {0}. Check the taxpayer portal, then use Confirm IRD Status on it.").format(frappe.bold(invoice_name)))
 
 
@@ -697,10 +709,16 @@ def retry_failed_invoices():
         for name in get_names():
             if unreachable >= MAX_UNREACHABLE or now_datetime() > stop_at:
                 return
-            if not is_failed(name):
+            retry = lock_retry(name)
+            if not retry or not is_failed(name):
                 continue
             try:
                 doc = frappe.get_doc("Sales Invoice", name)
+                if doc.is_return and retry.may_be_saved:
+                    # another run marked it after the list was read
+                    if retry.retry_at:
+                        set_status(doc, "Failed", "Not sent again", retry={})
+                    continue
                 set_status(doc, "Pending", "Sending to IRD again")
                 result = CBMSIntegration(doc).send_to_cbms(realtime=False)
             except Exception:

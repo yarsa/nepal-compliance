@@ -24,7 +24,7 @@ class CBMSSettings(Document):
 
 		before = self.get_doc_before_save()
 		if not (before and before.configure_cbms):
-			self.sending_site = site_key()
+			self.sending_site = site_key(create=True)
 
 		self.validate_companies()
 
@@ -70,7 +70,7 @@ class CBMSSettings(Document):
 @frappe.whitelist(methods=["POST"])
 def send_from_this_site():
 	doc = frappe.get_doc("CBMS Settings")
-	doc.sending_site = site_key()
+	doc.sending_site = site_key(create=True)
 	doc.save()
 
 

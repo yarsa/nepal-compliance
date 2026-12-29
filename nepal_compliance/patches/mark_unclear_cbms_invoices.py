@@ -5,6 +5,9 @@ from nepal_compliance.cbms_api import save_retry
 NO_CLEAR_ANSWER = (
     "%Read timed out%",
     "%Connection aborted%",
+    "%Connection broken%",
+    "%Response ended prematurely%",
+    "%failed to decode it%",
     "%background job stopped%",
     "HTTP Error 5%",
     "HTTP Error 408%",
