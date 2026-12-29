@@ -8,7 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils.password import remove_encrypted_password
 
-from nepal_compliance.cbms_api import company_filter, unclear_credit_notes
+from nepal_compliance.cbms_api import company_filter, is_site_copy, site_key, unclear_credit_notes
 
 
 class CBMSSettings(Document):
@@ -21,6 +21,10 @@ class CBMSSettings(Document):
 
 		if not self.configure_cbms:
 			return
+
+		before = self.get_doc_before_save()
+		if not (before and before.configure_cbms):
+			self.sending_site = site_key()
 
 		self.validate_companies()
 
@@ -61,6 +65,13 @@ class CBMSSettings(Document):
 		for row in before.companies if before else []:
 			if row.name not in kept:
 				remove_encrypted_password(row.doctype, row.name)
+
+
+@frappe.whitelist(methods=["POST"])
+def send_from_this_site():
+	doc = frappe.get_doc("CBMS Settings")
+	doc.sending_site = site_key()
+	doc.save()
 
 
 @frappe.whitelist()
@@ -124,7 +135,8 @@ def get_overview():
 	summary["not_reporting"] = [c for c in readable if c not in companies] if companies else []
 	summary["rejected"] = rejected_sign_ins(summary["companies"])
 	summary["unclear"] = len(frappe.get_list("Sales Invoice", filters={**company_filter(), "name": ["in", unclear_credit_notes()]}, pluck="name"))
-	summary["can_retry"] = frappe.has_permission("CBMS Settings", "write")
+	summary["site_copy"] = is_site_copy()
+	summary["can_write"] = frappe.has_permission("CBMS Settings", "write")
 	return summary
 
 

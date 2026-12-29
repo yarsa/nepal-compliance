@@ -1,4 +1,6 @@
+import hashlib
 import json
+import os
 import re
 from urllib.parse import urlencode
 
@@ -25,7 +27,37 @@ STUCK_RESPONSE = "The background job stopped before IRD answered"
 # a retry run ends early while IRD is down, so it doesn't hold the queue
 MAX_UNREACHABLE = 3
 MAX_RETRY_RUN_MINUTES = 20
+# seconds to connect, and to wait for the answer
+REQUEST_TIMEOUT = (10, 60)
+PAUSE_MINUTES = 10
+FAILURES_KEY, PAUSE_KEY = "cbms_failures_in_a_row", "cbms_paused"
 RETRY_JOB_ID = "nepal_compliance::cbms_retry_failed"
+
+
+def site_key():
+    """Differs between a site and a copy of it under another name or database."""
+    site = os.path.basename(os.path.realpath(frappe.get_site_path()))
+    return hashlib.sha256(f"{site}:{frappe.conf.db_name}".encode()).hexdigest()[:16]
+
+
+def is_site_copy(settings=None):
+    saved = (settings or frappe.get_doc("CBMS Settings")).get("sending_site")
+    return bool(saved and saved != site_key())
+
+
+def site_copy_message():
+    return _("This looks like a copy of your live site, so nothing is sent to IRD. If it is the live site, confirm that in CBMS Settings.")
+
+
+def note_connection(reached):
+    """After a few failures in a row, new invoices skip IRD for a while, so they don't hold the queue."""
+    if reached:
+        frappe.cache.delete_value([FAILURES_KEY, PAUSE_KEY])
+        return
+    failures = (frappe.cache.get_value(FAILURES_KEY, expires=True) or 0) + 1
+    frappe.cache.set_value(FAILURES_KEY, failures, expires_in_sec=3600)
+    if failures >= MAX_UNREACHABLE:
+        frappe.cache.set_value(PAUSE_KEY, 1, expires_in_sec=PAUSE_MINUTES * 60)
 
 
 def job_id(invoice_name):
@@ -57,7 +89,7 @@ def restart_retries(invoice_name):
     frappe.db.set_value("CBMS Retry", invoice_name, "attempts", 0)
 
 
-def plan_retry(doc, wait_for_original=False, may_be_saved=False):
+def plan_retry(doc, wait_for_original=False, may_be_saved=False, not_tried=False):
     """Plan the next automatic send of a failed invoice and return a note about it for the invoice."""
     previous = get_retry(doc.name)
     attempts, may_be_saved = previous.attempts, int(may_be_saved or previous.may_be_saved or 0)
@@ -68,6 +100,8 @@ def plan_retry(doc, wait_for_original=False, may_be_saved=False):
 
     if wait_for_original and frappe.db.get_value("Sales Invoice", doc.return_against, "cbms_status") != "Success":
         retry_at, note = None, "It is sent again automatically once the original invoice reaches IRD."
+    elif not_tried:
+        retry_at, note = now_datetime(), "It is sent automatically once IRD can be reached."
     elif attempts < len(RETRY_AFTER_HOURS):
         # 10 minutes early, so the hourly job doesn't miss it by seconds
         retry_at = add_to_date(now_datetime(), hours=RETRY_AFTER_HOURS[attempts], minutes=-10)
@@ -200,6 +234,9 @@ class CBMSIntegration:
                     "status": "disabled",
                     "message": _("CBMS is disabled.")
                 }
+
+            if is_site_copy(self.cbms_settings):
+                return {"status": "configuration_error", "message": site_copy_message()}
             
             rows = self.cbms_settings.companies
             self.sign_in = next((row for row in rows if row.company == self.doc.company), None)
@@ -384,9 +421,13 @@ class CBMSIntegration:
             if not payload:
                 raise Exception(_("Failed to prepare payload."))
 
+            if realtime and frappe.cache.get_value(PAUSE_KEY, expires=True):
+                set_status(doc, "Failed", "Not sent yet, because IRD can't be reached", retry={"not_tried": True})
+                return {"message": _("Could not reach CBMS"), "status": "failed", "unreachable": True}
+
             headers = {"Content-Type": "application/json"}
             sent = True
-            response = requests.post(api_url, json=payload, headers=headers, timeout=60)
+            response = requests.post(api_url, json=payload, headers=headers, timeout=REQUEST_TIMEOUT)
 
             if response.status_code != 200:
                 unreachable = response.status_code >= 500 or response.status_code in (408, 429)
@@ -394,6 +435,7 @@ class CBMSIntegration:
                     doc, "Failed", f"HTTP Error {response.status_code}: {response.text[:500]}",
                     retry={"may_be_saved": response.status_code != 429} if unreachable else None,
                 )
+                note_connection(not unreachable)
                 frappe.log_error(
                     title="CBMS API",
                     message=f"CBMS HTTP Error {response.status_code}: {response.text}",
@@ -409,6 +451,7 @@ class CBMSIntegration:
                 cbms_code = int(cbms_raw_response)
             except ValueError:
                 set_status(doc, "Failed", f"Invalid CBMS response: {cbms_raw_response[:500] or 'empty'}", retry={"may_be_saved": True})
+                note_connection(False)
                 frappe.log_error(
                     title="CBMS API",
                     message=f"Invalid CBMS response format: {cbms_raw_response}",
@@ -452,6 +495,7 @@ class CBMSIntegration:
                 retry = {"may_be_saved": True}
             answer = (doc.cbms_status, doc.cbms_response, retry)
             set_status(doc, *answer)
+            note_connection(True)
 
             if doc.cbms_status == "Success":
                 return {
@@ -472,6 +516,7 @@ class CBMSIntegration:
             never_connected = could_not_connect(e)
             reason = "Could not connect to IRD" if never_connected else "IRD did not answer"
             set_status(doc, "Failed", reason, retry={"may_be_saved": not never_connected})
+            note_connection(False)
             frappe.log_error(title="CBMS API", message=f"No answer from CBMS for {doc.name}: {str(e)}")
             return {"message": _("Could not reach CBMS"), "status": "failed", "unreachable": True}
 
@@ -598,6 +643,8 @@ def sync_failed_cbms_invoices():
         frappe.throw(_("You are not permitted to sync CBMS invoices."), frappe.PermissionError)
     if not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
         frappe.throw(_("Turn on Send Invoices to IRD CBMS first."))
+    if is_site_copy():
+        frappe.throw(site_copy_message())
 
     failed_invoices = frappe.get_list(
         "Sales Invoice",
@@ -640,7 +687,7 @@ def is_failed(invoice_name):
 
 def retry_failed_invoices():
     """Hourly, and from Retry Failed: send again the failed invoices that are due."""
-    if not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
+    if not frappe.db.get_single_value("CBMS Settings", "configure_cbms") or is_site_copy():
         return
     remove_finished_retries()
     stop_at = add_to_date(now_datetime(), minutes=MAX_RETRY_RUN_MINUTES)

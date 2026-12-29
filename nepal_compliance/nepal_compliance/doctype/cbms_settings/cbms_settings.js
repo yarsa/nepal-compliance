@@ -89,6 +89,9 @@ function hero_state(frm, data) {
 		return { tone: "gray", icon: "lock", title: __("Turned off"), line: __("Submitted invoices are not sent to IRD. Your sign-in details are kept.") };
 	}
 	if (!data) return { tone: "gray", icon: "refresh", title: __("CBMS"), line: __("Loading...") };
+	if (data.site_copy) {
+		return { tone: "red", icon: "solid-warning", title: __("This looks like a copy of your live site"), line: __("Nothing is sent to IRD from here, because IRD can't remove a bill. If you moved or renamed the live site, click Send From This Site.") };
+	}
 	if (sign_ins(frm).some((row) => !row.company)) {
 		return { tone: "red", icon: "solid-warning", title: __("Choose a company"), line: __("No invoice is sent until you choose the company of the IRD sign-in below and save. Then retry the failed ones.") };
 	}
@@ -123,11 +126,19 @@ function render_hero(frm, data) {
 			</div>
 			<div class="nc-cbms-hero-actions">
 				<div class="nc-cbms-switch"></div>
+				${frm.doc.configure_cbms && data?.site_copy && data.can_write ? `<button class="btn btn-default btn-sm nc-cbms-this-site">${__("Send From This Site")}</button>` : ""}
 				<a class="btn btn-default btn-sm" href="${PORTAL}" target="_blank" rel="noopener">${__("Taxpayer Portal")} ${frappe.utils.icon("arrow-up-right", "xs")}</a>
 			</div>
 		</div>
 		${data && frm.doc.configure_cbms && !fresh ? stats_html(data) : ""}
 		<div class="nc-cbms-setup"></div>`);
+	wrapper.find(".nc-cbms-this-site").on("click", () =>
+		frappe.confirm(__("Is this your live site? Its invoices are sent to IRD from now on, and IRD can't remove them. On a test copy, choose No."), () =>
+			frappe
+				.call({ method: "nepal_compliance.nepal_compliance.doctype.cbms_settings.cbms_settings.send_from_this_site", freeze: true })
+				.then(() => frm.reload_doc())
+		)
+	);
 	if (fresh) {
 		wrapper.find(".nc-cbms-switch").remove();
 		frm.fields_dict.overview_section.wrapper.append(toggle.addClass("hide-control"));
@@ -239,7 +250,7 @@ function render_unsynced(frm, data) {
 	const left_out = data.unclear
 		? `<p class="nc-cbms-meta">${__("Left out of Retry: {0} credit note(s) IRD may already have. Open each one and use Confirm IRD Status.", [data.unclear])}</p>`
 		: "";
-	const retry = retryable > 0 && data.can_retry
+	const retry = retryable > 0 && data.can_write && !data.site_copy
 		? `<button class="btn btn-primary btn-xs nc-cbms-retry">${__("Retry {0} Failed", [retryable])}</button>`
 		: "";
 	const all = rows.length

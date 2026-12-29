@@ -40,6 +40,7 @@ class TestCBMSConfiguration(unittest.TestCase):
     def test_cbms_configured(self, mock_get_doc):
         mock_settings = MagicMock()
         mock_settings.configure_cbms = 1
+        mock_settings.get.return_value = None
         mock_settings.companies = [MagicMock(company="ABC", user_name="user", panvat_no="123456789")]
         mock_settings.sales_api_url = "http://test"
         mock_settings.credit_note_api_url = "http://test"
@@ -93,9 +94,10 @@ class TestCBMSSend(unittest.TestCase):
         self.assertEqual(self.test_doc.cbms_status, "Success")
         mock_commit.assert_called_once()
 
+    @patch("nepal_compliance.cbms_api.plan_retry", return_value="")
     @patch("nepal_compliance.cbms_api.frappe.db.commit")
     @patch("nepal_compliance.cbms_api.requests.post")
-    def test_send_invalid_response_format(self, mock_post, mock_commit):
+    def test_send_invalid_response_format(self, mock_post, mock_commit, _plan_retry):
 
         mock_response = MagicMock()
         mock_response.status_code = 200

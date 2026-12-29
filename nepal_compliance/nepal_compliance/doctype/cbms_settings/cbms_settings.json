@@ -7,6 +7,7 @@
  "field_order": [
   "overview_section",
   "configure_cbms",
+  "sending_site",
   "overview_html",
   "details_section",
   "unsynced_html",
@@ -29,6 +30,15 @@
    "fieldname": "configure_cbms",
    "fieldtype": "Check",
    "label": "Send Invoices to IRD CBMS"
+  },
+  {
+   "fieldname": "sending_site",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Sending Site",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1
   },
   {
    "fieldname": "overview_html",
@@ -92,7 +102,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-29 10:00:00.000000",
+ "modified": "2026-12-29 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "CBMS Settings",
