@@ -11,6 +11,7 @@ from frappe.utils.data import (
     getdate,
 )
 
+from nepal_compliance.ird_checks import only_readable
 from nepal_compliance.nepal_compliance.report.audit_trail.utils import readable_doctypes
 from nepal_compliance.nepal_compliance.report.materialized_report.utils import get_purchase_sales_doctype
 DOC = {
@@ -189,7 +190,7 @@ class ColumnDetail(BaseAuditTrail):
         for doctype in doctypes:
             fields = self.get_fields(doctype)
             records = frappe.get_list(doctype, fields=fields, filters=conditions, limit_page_length=0)
-            self.append_rows(records, doctype)
+            self.append_rows(only_readable(doctype, records, "document_name"), doctype)
 
         return self.data
 
