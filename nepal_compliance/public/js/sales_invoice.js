@@ -16,6 +16,7 @@ frappe.ui.form.on("Sales Invoice", {
         sync_nepali_date(frm, "posting_date");
         attach_bs_picker(frm, "posting_date");
         use_company_print_format(frm);
+        add_send_to_ird(frm);
         add_confirm_ird_status(frm);
         await apply_manual_invoice_settings(frm);
     },
@@ -90,6 +91,26 @@ frappe.ui.form.on("Sales Invoice", {
     }
 });
 
+function add_send_to_ird(frm) {
+    if (!frm.doc.__onload?.cbms_can_send || !["", "Failed"].includes(frm.doc.cbms_status || "")) return;
+    frm.add_custom_button(__("Send to IRD"), () => {
+        const question = frm.doc.cbms_status
+            ? __("Send {0} to IRD again? Fix the reason in CBMS Response first, or it fails the same way.", [frm.doc.name])
+            : __("Send {0} to IRD? It was not sent from here before. Don't send it if IRD already has it from another system, because IRD can't remove a bill.", [frm.doc.name]);
+        frappe.confirm(question, async () => {
+            const { message } = await frappe.call({
+                method: "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",
+                args: { doc_name: frm.doc.name },
+                freeze: true,
+            });
+            if (message && message.status !== "queued") {
+                frappe.msgprint({ title: __("Not Sent to IRD"), message: message.message, indicator: "red" });
+            }
+            frm.reload_doc();
+        });
+    });
+}
+
 function add_confirm_ird_status(frm) {
     if (!frm.doc.__onload?.cbms_unclear || frm.doc.cbms_status !== "Failed") return;
     frm.add_custom_button(__("Confirm IRD Status"), () => {
@@ -108,7 +129,7 @@ function add_confirm_ird_status(frm) {
                 options: `<p>${__("IRD gave no clear answer when this was sent. Look for it in the taxpayer portal first.")}</p>
                     <ul>
                         <li>${__("<b>IRD has it</b>: it is marked as sent and can no longer be cancelled.")}</li>
-                        <li>${__("<b>IRD doesn't have it</b>: you can send it again with Retry Failed, or cancel it.")}</li>
+                        <li>${__("<b>IRD doesn't have it</b>: you can send it again with Send to IRD, or cancel it.")}</li>
                     </ul>`,
             }],
             primary_action_label: __("IRD Has It"),

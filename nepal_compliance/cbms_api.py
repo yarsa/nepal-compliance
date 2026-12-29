@@ -1,3 +1,5 @@
+import re
+
 import frappe
 import requests
 import json
@@ -44,6 +46,12 @@ def stop_retry(invoice_name):
         frappe.db.delete("CBMS Retry", {"name": invoice_name})
 
 
+def restart_retries(invoice_name):
+    # sent by hand, so the automatic retries start over
+    stop_retry(invoice_name)
+    frappe.db.set_value("CBMS Retry", invoice_name, "attempts", 0)
+
+
 def plan_retry(doc, wait_for_original=False, may_be_saved=False):
     """Plan the next automatic send of a failed invoice and return a note about it for the invoice."""
     previous = get_retry(doc.name)
@@ -63,7 +71,7 @@ def plan_retry(doc, wait_for_original=False, may_be_saved=False):
         if may_be_saved:
             save_retry(doc.name, may_be_saved=1)
         stop_retry(doc.name)
-        return "Automatic retries stopped. Use Retry Failed in CBMS Settings."
+        return "Automatic retries stopped. Use Send to IRD to try again."
 
     save_retry(doc.name, attempts=attempts, retry_at=retry_at, may_be_saved=may_be_saved)
     return note
@@ -123,6 +131,48 @@ def sends_to_cbms(company):
         return False
     companies = sign_in_companies()
     return company in companies or not companies or not all(companies)
+
+
+def clean_pan(value):
+    """The 9-digit PAN in English digits, without spaces, dots or dashes; None if it isn't one."""
+    digits = re.sub(r"[\s.-]", "", str(value or ""))
+    return "".join(str(int(d)) for d in digits) if re.fullmatch(r"\d{9}", digits) else None
+
+
+def buyer_pans(doc):
+    """Every PAN entered for the buyer, in the order the Sales Register reads them."""
+    from nepal_compliance.ird_country import is_foreign_country
+
+    if is_foreign_country(getattr(doc, "ird_party_country", None)):
+        return []
+    customer = getattr(doc, "customer", None)
+    saved = (customer and frappe.db.get_value("Customer", customer, ["tax_id", "customer_vat_number"], as_dict=True)) or {}
+    entered = [getattr(doc, "tax_id", None), saved.get("tax_id"), getattr(doc, "vat_number", None), saved.get("customer_vat_number")]
+    # "N/A" or "0" means the buyer has none
+    return [pan for pan in entered if re.search(r"[1-9१-९]", str(pan or ""))]
+
+
+def check_buyer_pan(doc):
+    pans = buyer_pans(doc)
+    if pans and not any(map(clean_pan, pans)):
+        frappe.throw(
+            _("The PAN of {0} is {1}, but a PAN has 9 digits. Correct the Tax ID on the customer, then try again.").format(
+                doc.customer, frappe.utils.escape_html(pans[0])
+            ),
+            title=_("Invalid Customer PAN"),
+        )
+
+
+def check_buyer_pan_before_submit(doc, method=None):
+    # IRD can't correct a bill it has, so stop a wrong PAN before it is sent
+    if not sends_to_cbms(doc.company):
+        return
+    check_buyer_pan(doc)
+    # the bill and the Sales Register show the same PAN as IRD gets
+    pan = CBMSIntegration(doc).get_buyer_pan()
+    for field in ("tax_id", "vat_number"):
+        if pan and doc.get(field) and not clean_pan(doc.get(field)):
+            doc.set(field, pan)
 
 
 class CBMSIntegration:
@@ -236,16 +286,7 @@ class CBMSIntegration:
         return abs(sum(flt(i.net_amount) for i in items)), excise
 
     def get_buyer_pan(self):
-        vat = getattr(self.doc, "vat_number", None)
-        tax = getattr(self.doc, "tax_id", None)
-
-        pan = vat or tax or ""
-        pan = pan.strip()
-    
-        if pan and pan.isdigit() or pan.replace('.', '').isdigit():
-            return pan
-        else:
-            return None
+        return next(filter(None, map(clean_pan, buyer_pans(self.doc))), None)
 
     def prepare_payload(self):
         from nepal_compliance.nepali_date_utils.nepali_date import format_bs
@@ -253,6 +294,7 @@ class CBMSIntegration:
         if not get_configured_vat_accounts().get(self.doc.company, {}).get("sales"):
             # without it every item reads as VAT-free and IRD would get the bill as exempt
             raise Exception(_("Set the sales VAT account for {0} in Nepal Compliance Settings, then retry.").format(self.doc.company))
+        check_buyer_pan(self.doc)
         try:
             try:
                 invoice_date = format_bs(self.doc.posting_date, "YYYY.MM.DD")
@@ -471,7 +513,8 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
     """
     # outside the try, so a refusal isn't turned into an error log
     check_invoice_arg(doc_name, "submit")
-    if isinstance(doc_name, str):
+    sent_by_hand = isinstance(doc_name, str)
+    if sent_by_hand:
         check_can_send(doc_name)
     try:
         if isinstance(doc_name, Document) or hasattr(doc_name, "doctype") or hasattr(doc_name, "name"):
@@ -494,7 +537,9 @@ def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = 
             return config
 
         try:
-            queue_invoice(doc)
+            queue_invoice(doc, realtime=not sent_by_hand)
+            if sent_by_hand:
+                restart_retries(invoice_name)
         except Exception:
             # So Retry Failed Invoices picks it up
             frappe.db.set_value("Sales Invoice", invoice_name, "cbms_status", "Failed")
@@ -558,9 +603,7 @@ def sync_failed_cbms_invoices():
         try:
             if not is_failed(inv_name):
                 continue
-            # asked for by hand, so the automatic retries start over
-            stop_retry(inv_name)
-            frappe.db.set_value("CBMS Retry", inv_name, "attempts", 0)
+            restart_retries(inv_name)
             queue_invoice(frappe.get_doc("Sales Invoice", inv_name), realtime=False)
             frappe.logger().info(f"Invoice {inv_name} queued for CBMS sync.")
         except Exception as e:
@@ -658,9 +701,15 @@ def fail_stuck_invoices():
             doc.notify_update()
 
 
-def set_unclear_onload(doc, method=None):
-    if doc.docstatus == 1 and doc.get("cbms_status") == "Failed" and frappe.has_permission("CBMS Settings", "write"):
-        doc.set_onload("cbms_unclear", bool(get_retry(doc.name).may_be_saved))
+def set_cbms_onload(doc, method=None):
+    """Tell the form which IRD buttons to show."""
+    if doc.docstatus != 1 or doc.get("cbms_status") not in (None, "", "Failed"):
+        return
+    unclear = bool(get_retry(doc.name).may_be_saved)
+    if unclear and frappe.has_permission("CBMS Settings", "write"):
+        doc.set_onload("cbms_unclear", True)
+    if not (unclear and doc.is_return) and sends_to_cbms(doc.company) and doc.has_permission("submit"):
+        doc.set_onload("cbms_can_send", True)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -676,7 +725,7 @@ def confirm_ird_status(invoice_name: str, ird_has_it: int) -> None:
     if ird_has_it:
         status, response = "Success", "Found in the taxpayer portal"
     else:
-        status, response = "Failed", "Not found in the taxpayer portal. Use Retry Failed in CBMS Settings, or cancel it."
+        status, response = "Failed", "Not found in the taxpayer portal. Use Send to IRD, or cancel it."
     doc.add_comment("Info", _("confirmed the IRD CBMS status: {0}").format(response))
     set_status(doc, status, response)
 
