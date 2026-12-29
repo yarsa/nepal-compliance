@@ -24,6 +24,26 @@ class CustomSalarySlip(SalarySlip):
 
         self.update_payment_status_for_gratuity_and_leave_encashment()
 
+    def add_tax_components(self):
+        if not self.is_taxed_by_formula():
+            return super().add_tax_components()
+
+        # HRMS adds TDS when the structure has none, which would tax the employee twice
+        self._component_based_variable_tax = {}
+        self.set(
+            "deductions",
+            [d for d in self.deductions if not d.variable_based_on_taxable_salary or d.additional_salary],
+        )
+
+    def is_taxed_by_formula(self):
+        if not (self.payroll_entry or flt(self.taxable_salary)):
+            return False
+
+        rows = self._salary_structure_doc.deductions
+        return any(
+            d.salary_component in ("Income Tax Married", "Income Tax Unmarried") and d.formula for d in rows
+        ) and not any(d.variable_based_on_taxable_salary for d in rows)
+
     def compute_taxable_earnings_for_year(self):
         """Wire up include_in_taxable_salary into the tax base.
 

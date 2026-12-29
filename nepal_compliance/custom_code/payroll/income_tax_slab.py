@@ -76,6 +76,8 @@ def create_income_tax_slab_for_company(company_name, year_start_date, company_cu
     }
     ]
 
+    # leaves SSF, PF and CIT contributions out of the taxable income
+    income_tax_slab.allow_tax_exemption = 1
     income_tax_slab.set("slabs", [])
     for slab in slabs:
         income_tax_slab.append("slabs", {

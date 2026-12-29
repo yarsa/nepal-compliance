@@ -39,3 +39,4 @@ nepal_compliance.patches.move_cbms_sign_in_to_company
 nepal_compliance.patches.mark_unclear_cbms_invoices #2026-12-29
 nepal_compliance.patches.remember_cbms_site #2026-12-29
 nepal_compliance.patches.remove_ssf_one_percent_tax
+nepal_compliance.patches.allow_tax_exemption_on_slabs
