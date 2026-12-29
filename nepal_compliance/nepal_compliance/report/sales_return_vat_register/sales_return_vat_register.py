@@ -5,6 +5,8 @@ from __future__ import unicode_literals
 import frappe
 from frappe import _
 
+from nepal_compliance.ird_checks import only_readable, report_permission_condition
+
 
 def execute(filters=None):
 	columns = [
@@ -167,9 +169,10 @@ def execute(filters=None):
 	if conditions:
 		query += " AND " + " AND ".join(conditions)
 
+	query += report_permission_condition("Sales Invoice", "si")
 	query += " ORDER BY si.modified DESC"
 
-	sales_invoice = frappe.db.sql(query, values, as_dict=True)
+	sales_invoice = only_readable("Sales Invoice", frappe.db.sql(query, values, as_dict=True))
 	for sale in sales_invoice:
 		items = frappe.get_all("Sales Invoice Item", filters={"parent":sale.name}, fields=['*'])
 		taxes = frappe.get_all("Sales Taxes and Charges", filters={"parent":sale.name}, fields=['*'])

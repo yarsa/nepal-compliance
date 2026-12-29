@@ -6,7 +6,7 @@ import json
 import openpyxl
 from openpyxl.styles import Alignment, Font, Border, Side
 from openpyxl.utils import get_column_letter
-from nepal_compliance.ird_download import check_report_access, excel_download
+from nepal_compliance.ird_download import check_report_access, excel_download, write_cell
 from nepal_compliance.nepali_date_utils.utils import bs_date
 
 def convert_to_nepali_fy_format(year_start_date, year_end_date):
@@ -83,7 +83,7 @@ def generate_ird_sales_register_excel():
     ws["A3"] = ""
 
     ws.merge_cells("A4:K4")
-    ws["A4"] = f"करदाता दर्ता नं (PAN): {pan}        करदाताको नाम: {company_name}         आर्थिक वर्ष: {fiscal_year_nepali}"
+    write_cell(ws, 4, 1, f"करदाता दर्ता नं (PAN): {pan}        करदाताको नाम: {company_name}         आर्थिक वर्ष: {fiscal_year_nepali}")
     ws["A4"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
     ws["A4"].font = bold_center
 
@@ -151,7 +151,7 @@ def generate_ird_sales_register_excel():
 
         for offset, val in enumerate(values):
             col_idx = start_col + offset
-            cell = ws.cell(row=row_idx, column=col_idx, value=val)
+            cell = write_cell(ws, row_idx, col_idx, val)
             cell.alignment = center
             cell.border = border
             if isinstance(val, (int, float)):

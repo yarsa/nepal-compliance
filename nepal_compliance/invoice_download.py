@@ -32,11 +32,25 @@ def download_attached_invoices(names: str | list, copies: str = "both"):
         limit_page_length=0,
     )
     writer = PdfWriter()
+    unreadable = []
     for field in fields:
         for invoice in invoices:
-            content = _attached_pdf(invoice.name, invoice.get(field))
-            if content:
-                writer.append(BytesIO(content))
+            try:
+                content = _attached_pdf(invoice.name, invoice.get(field))
+                if content is not None:
+                    pages = len(writer.pages)
+                    writer.append(BytesIO(content))
+                    if len(writer.pages) == pages:
+                        raise ValueError("no pages")
+            except Exception:  # a damaged PDF can raise almost anything
+                unreadable.append(invoice.name)
+    if unreadable:
+        frappe.clear_messages()
+        frappe.throw(
+            _("The attached copy of these invoices is missing, damaged or password-protected: {0}. Attach it again, or leave them out.").format(
+                ", ".join(frappe.utils.escape_html(name) for name in dict.fromkeys(unreadable))
+            )
+        )
     if not writer.pages:
         frappe.throw(_("None of the selected invoices has that copy attached."))
 

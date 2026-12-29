@@ -134,6 +134,7 @@ after_migrate = [
     "nepal_compliance.onboarding.sync_all",
     "nepal_compliance.home.ensure_home_block",
     "nepal_compliance.asset_chart.use_date_range",
+    "nepal_compliance.certification_files.make_certification_files_private",
 ]
 after_sync = ["nepal_compliance.custom_code.payroll.salary_structure.create_salary_structures",
               "nepal_compliance.custom_code.leave_type.leave_type.setup_default_leave_types"]
@@ -199,6 +200,9 @@ doc_events = {
     "*": {
         "validate": "nepal_compliance.backdated_doctype_restriction.validate_backdate_and_sequence",
         "on_change": "nepal_compliance.onboarding.on_change",
+    },
+    "File": {
+        "before_validate": "nepal_compliance.nepal_compliance.doctype.ird_certification.ird_certification.require_private_file",
     },
     "Employee": {
         "on_update": "nepal_compliance.biometric_attendance.on_employee_update",
@@ -308,6 +312,7 @@ before_tests = "nepal_compliance.install.before_tests"
 
 override_whitelisted_methods = {
     "frappe.desk.desktop.update_onboarding_step": "nepal_compliance.onboarding.update_onboarding_step",
+    "frappe.utils.change_log.get_versions": "nepal_compliance.app_versions.get_versions",
     "hrms.payroll.doctype.payroll_entry.payroll_entry.get_end_date": "nepal_compliance.overrides.payroll_dates.get_end_date",
 }
 

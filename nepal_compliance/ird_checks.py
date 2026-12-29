@@ -8,6 +8,10 @@ import re
 import frappe
 from frappe import _
 from frappe.desk.reportview import get_match_cond
+from frappe.permissions import get_allowed_docs_for_doctype, get_role_permissions, get_user_permissions
+from frappe.query_builder import Criterion
+from frappe.query_builder.functions import IfNull
+from frappe.share import get_shared
 from frappe.utils import flt
 
 MONEY_TOLERANCE = 0.01
@@ -28,7 +32,59 @@ IRD_CHECK_FIELDS = (
 def report_permission_condition(doctype, alias):
     """Return Frappe user-permission SQL rewritten for a report table alias."""
     condition = get_match_cond(doctype)
+    # Frappe adds no condition for a user whose roles can't read the doctype but who has some documents shared
+    permissions = get_role_permissions(doctype)
+    if not permissions.get("read"):
+        frappe.has_permission(doctype, "read", throw=True)
+        condition += f" and {_shared_condition(doctype)}"
+    # nor for a user who can select any document but read only their own
+    elif "read" in (permissions.get("if_owner") or {}):
+        owner = frappe.db.escape(frappe.session.user)
+        condition += f" and (`tab{doctype}`.owner = {owner} or {_shared_condition(doctype)})"
     return condition.replace(f"`tab{doctype}`", f"`{alias}`")
+
+
+def _shared_condition(doctype):
+    names = ", ".join(frappe.db.escape(name) for name in get_shared(doctype)) or "''"
+    return f"`tab{doctype}`.name in ({names})"
+
+
+def only_readable(doctype, rows, name_field="name"):
+    """Drop rows of documents the user can't open, such as for a link in the item or tax rows."""
+    user = frappe.session.user
+    if not rows or user == "Administrator":
+        return rows
+    names = list({row[name_field] for row in rows})
+    # someone who reads only their own documents can open them whatever the rows link to
+    if "read" in (get_role_permissions(doctype).get("if_owner") or {}):
+        own = frappe.get_all(doctype, {"name": ["in", names], "owner": user}, pluck="name")
+        readable = {*own, *get_shared(doctype)}
+        return [row for row in rows if row[name_field] in readable]
+    permissions = get_user_permissions(user)
+    if not permissions:
+        return rows
+    strict = frappe.get_system_settings("apply_strict_user_permissions")
+    hidden = set()
+    for table in {field.options for field in frappe.get_meta(doctype).get_table_fields()}:
+        child = frappe.qb.DocType(table)
+        not_allowed = []
+        for field in frappe.get_meta(table).get_link_fields():
+            allowed = get_allowed_docs_for_doctype(permissions.get(field.options, []), doctype)
+            if not allowed or field.ignore_user_permissions or field.get("is_virtual"):
+                continue
+            value = IfNull(child[field.fieldname], "")
+            not_allowed.append(value.notin(allowed if strict else [*allowed, ""]))
+        if not_allowed:
+            hidden.update(
+                frappe.qb.from_(child)
+                .select(child.parent)
+                .distinct()
+                .where((child.parenttype == doctype) & child.parent.isin(names) & Criterion.any(not_allowed))
+                .run(pluck=True)
+            )
+    if hidden:
+        hidden -= set(get_shared(doctype))
+    return [row for row in rows if row[name_field] not in hidden]
 
 
 def _get_all_in_batches(

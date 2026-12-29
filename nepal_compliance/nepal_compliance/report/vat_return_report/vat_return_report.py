@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 
+from nepal_compliance.ird_checks import only_readable, report_permission_condition
 from nepal_compliance.ird_filters import ird_purchase_exclusion_condition
 from nepal_compliance.utils import get_configured_vat_accounts
 
@@ -78,6 +79,11 @@ def execute(filters=None):
     if filters.get("party_type") == "Supplier" and filters.get("supplier"):
         purchase_conditions += " AND pi.supplier = %(supplier)s"
 
+    if "sales" in sides:
+        conditions += report_permission_condition("Sales Invoice", "si")
+    if "purchase" in sides:
+        purchase_conditions += report_permission_condition("Purchase Invoice", "pi")
+
     party_type = filters.get("party_type", "All")
     sales_invoices = []
     purchase_invoices = []
@@ -121,9 +127,13 @@ def execute(filters=None):
         params["supplier"] = filters.get("supplier")
 
     if party_type in ["Customer", "All"]:
-        sales_invoices = frappe.db.sql(sales_invoices_query, values=params, as_dict=True)
+        sales_invoices = only_readable(
+            "Sales Invoice", frappe.db.sql(sales_invoices_query, values=params, as_dict=True), "invoice_no"
+        )
     if party_type in ["Supplier", "All"]:
-        purchase_invoices = frappe.db.sql(purchase_invoices_query, values=params, as_dict=True)
+        purchase_invoices = only_readable(
+            "Purchase Invoice", frappe.db.sql(purchase_invoices_query, values=params, as_dict=True), "invoice_no"
+        )
 
     for sale in sales_invoices:
         purchase = next((p for p in purchase_invoices if p['invoice_no'] == sale['invoice_no']), None)

@@ -9,7 +9,7 @@ from frappe.utils import getdate
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 
-from nepal_compliance.ird_download import check_report_access, excel_download
+from nepal_compliance.ird_download import check_report_access, excel_download, write_cell
 from nepal_compliance.ird_filters import fiscal_year_ad_range, resolve_ird_fiscal_year_start
 from nepal_compliance.nepali_date_utils.utils import bs_date
 
@@ -108,9 +108,10 @@ def _build_purchase_register_workbook(rows, filters, *, title, subtitle, file_na
     ws["A3"] = ""
 
     ws.merge_cells("A4:M4")
-    ws["A4"] = (
+    write_cell(
+        ws, 4, 1,
         f"करदाता दर्ता नं (PAN): {pan}        करदाताको नाम: {company_name}         "
-        f"आर्थिक वर्ष: {fiscal_year_nepali}"
+        f"आर्थिक वर्ष: {fiscal_year_nepali}",
     )
     ws["A4"].font = bold_center
     ws["A4"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
@@ -190,7 +191,7 @@ def _build_purchase_register_workbook(rows, filters, *, title, subtitle, file_na
         ]
 
         for col_idx, val in enumerate(row_data, 1):
-            cell = ws.cell(row=row_idx, column=col_idx, value=val)
+            cell = write_cell(ws, row_idx, col_idx, val)
             cell.alignment = center
             cell.border = border
             if isinstance(val, (int, float)):
