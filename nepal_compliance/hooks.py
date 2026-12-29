@@ -67,9 +67,9 @@ update_website_context = "nepal_compliance.boot.set_login_logo"
 # include js in doctype views
 doctype_js = {
     "Company": "public/js/validate.js",
-    "Purchase Invoice": ["public/js/purchase_invoice.js", "public/js/bill_summary.js", "public/js/field_help.js"],
+    "Purchase Invoice": ["public/js/validate.js", "public/js/email.js", "public/js/purchase_invoice.js", "public/js/bill_summary.js", "public/js/field_help.js"],
     "Purchase Order": "public/js/field_help.js",
-    "Sales Invoice": ["public/js/sales_invoice.js", "public/js/bill_summary.js"],
+    "Sales Invoice": ["public/js/validate.js", "public/js/email.js", "public/js/sales_invoice.js", "public/js/bill_summary.js"],
     "Sales Order": ["public/js/sales_order.js", "public/js/bill_summary.js"],
     "Supplier": "public/js/validate.js",
     "Customer": "public/js/validate.js",
@@ -250,13 +250,15 @@ doc_events = {
         ],
         "before_submit": [
             "nepal_compliance.utils.require_manual_sales_invoice_attachment",
+            "nepal_compliance.cbms_api.check_before_submit",
             "nepal_compliance.utils.set_signed_by",
         ],
         "on_submit": "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",
+        "onload": "nepal_compliance.cbms_api.set_cbms_onload",
         "before_cancel": "nepal_compliance.cbms_api.block_cancel_after_cbms",
         # on_change runs after every app's on_submit
         "on_change": "nepal_compliance.invoice_pdf.attach_invoice_pdf",
-        "before_update_after_submit": "nepal_compliance.cbms_api.keep_cbms_status",
+        "before_update_after_submit": "nepal_compliance.cbms_api.keep_what_ird_has",
         "on_update_after_submit": "nepal_compliance.invoice_pdf.clear_not_attached_tag",
         "validate": [
             "nepal_compliance.ird_country.set_invoice_party_country",
@@ -291,11 +293,15 @@ scheduler_events = {
     "daily": [
         "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks",
         "nepal_compliance.biometric_attendance.delete_old_logs",
+        "nepal_compliance.cbms_api.notify_failed_invoices",
     ],
     "hourly": [
         "nepal_compliance.biometric_attendance.retry_mapped_logs",
         "nepal_compliance.patches.add_bill_discount_fields.resume",
         "nepal_compliance.cbms_api.fail_stuck_invoices",
+    ],
+    "hourly_long": [
+        "nepal_compliance.cbms_api.retry_failed_invoices",
     ],
     "cron": {
         "*/15 * * * *": ["nepal_compliance.biometric_attendance.check_device_sync"],

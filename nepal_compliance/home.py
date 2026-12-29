@@ -7,6 +7,7 @@ from nepal_compliance.analytics import (
     BS_MONTHS, PAYROLL_ROLES, Period, analytics_allowed, card, cbms, chart, check_company, claimable, current_fiscal_year, in_base, monthly,
     payroll, readable, records, report, sales, total,
 )
+from nepal_compliance.cbms_api import sends_to_cbms
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs, bs_to_ad, days_in_bs_month
 
 BLOCK = "Nepal Compliance Home"
@@ -131,7 +132,7 @@ def attention(p):
         for w in section["widgets"]:
             if w["type"] == "card" and w.get("indicator") in ("red", "orange") and w.get("value"):
                 flags.append({**w, "section": section["title"]})
-    configured = readable("Sales Invoice") and frappe.db.get_single_value("CBMS Settings", "configure_cbms")
+    configured = readable("Sales Invoice") and sends_to_cbms(p.company)
     if configured:
         base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
         counts = {s: total("Sales Invoice", "count(name)", base + [["cbms_status", "=", s]]) for s in ("Success", "Failed")}

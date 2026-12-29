@@ -48,7 +48,7 @@ def validate_tax_formula(formula):
             frappe.throw(_("Tax formula contains an operation that is not allowed."))
 
 def prevent_invoice_deletion(doc, method):
-    if (doc.docstatus == 1):
+    if doc.docstatus == 1:
         frappe.throw(_(f"Deletion of {doc.name} is not allowed due to compliance rule."))
 
 def custom_autoname(doc, method):

@@ -5,6 +5,7 @@ from frappe import _
 from frappe.core.doctype.user_permission.user_permission import get_user_permissions
 from frappe.utils import add_days, add_years, cint, date_diff, flt, fmt_money, get_datetime, getdate, nowdate
 
+from nepal_compliance.cbms_api import sends_to_cbms
 from nepal_compliance.nepali_date_utils.nepali_date import ad_to_bs
 
 BS_MONTHS = [
@@ -224,7 +225,7 @@ def sales(p):
 
 
 def cbms(p):
-    if not readable("Sales Invoice") or not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
+    if not readable("Sales Invoice") or not sends_to_cbms(p.company):
         return None
     base = [["company", "=", p.company], ["docstatus", "=", 1], p.between()]
     synced = total("Sales Invoice", "count(name)", base + [["cbms_status", "=", "Success"]])
