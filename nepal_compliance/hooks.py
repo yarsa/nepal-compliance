@@ -293,6 +293,7 @@ scheduler_events = {
     "daily": [
         "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks",
         "nepal_compliance.biometric_attendance.delete_old_logs",
+        "nepal_compliance.cbms_api.notify_failed_invoices",
     ],
     "hourly": [
         "nepal_compliance.biometric_attendance.retry_mapped_logs",

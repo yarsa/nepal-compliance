@@ -1,10 +1,14 @@
+import json
 import re
+from urllib.parse import urlencode
 
 import frappe
 import requests
-import json
 from frappe.utils.password import get_decrypted_password
 from frappe.utils.background_jobs import enqueue, is_job_enqueued
+from frappe.utils.user import get_users_with_role
+from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+from frappe.permissions import get_doctype_roles
 from frappe.model.document import Document
 from frappe import _
 from frappe.utils import add_to_date, flt, now_datetime
@@ -21,6 +25,7 @@ STUCK_RESPONSE = "The background job stopped before IRD answered"
 # a retry run ends early while IRD is down, so it doesn't hold the queue
 MAX_UNREACHABLE = 3
 MAX_RETRY_RUN_MINUTES = 20
+RETRY_JOB_ID = "nepal_compliance::cbms_retry_failed"
 
 
 def job_id(invoice_name):
@@ -585,10 +590,13 @@ def post_sales_invoice_status(doc_name: Any, method: Optional[str] = None) -> di
 def sync_failed_cbms_invoices():
     if not frappe.has_permission("CBMS Settings", "write"):
         frappe.throw(_("You are not permitted to sync CBMS invoices."), frappe.PermissionError)
+    if not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
+        frappe.throw(_("Turn on Send Invoices to IRD CBMS first."))
 
     failed_invoices = frappe.get_list(
         "Sales Invoice",
         filters={**company_filter(), "docstatus": 1, "cbms_status": "Failed"},
+        order_by="is_return, creation",
         pluck="name"
     )
 
@@ -599,17 +607,20 @@ def sync_failed_cbms_invoices():
     unclear = set(unclear_credit_notes()) & set(failed_invoices)
     failed_invoices = [name for name in failed_invoices if name not in unclear]
 
-    for inv_name in failed_invoices:
-        try:
-            if not is_failed(inv_name):
-                continue
-            restart_retries(inv_name)
-            queue_invoice(frappe.get_doc("Sales Invoice", inv_name), realtime=False)
-            frappe.logger().info(f"Invoice {inv_name} queued for CBMS sync.")
-        except Exception as e:
-            frappe.log_error(title="CBMS Sync Retry", message=f"Error processing invoice {inv_name} for CBMS sync: {str(e)}")
+    # one job sends them in turn; what it doesn't get to is left for the hourly one
+    for name in failed_invoices:
+        save_retry(name, attempts=0, retry_at=now_datetime())
+    if failed_invoices:
+        frappe.db.set_value(
+            "Sales Invoice", {"name": ["in", failed_invoices], "cbms_status": "Failed"},
+            "cbms_response", "Waiting to be sent to IRD again", update_modified=False,
+        )
+        enqueue(
+            "nepal_compliance.cbms_api.retry_failed_invoices",
+            queue="long", job_id=RETRY_JOB_ID, deduplicate=True, enqueue_after_commit=True,
+        )
 
-    message = _("{} invoice(s) queued for CBMS sync.").format(len(failed_invoices))
+    message = _("{0} invoice(s) will be sent to IRD one at a time in the background. Refresh the page to see the result.").format(len(failed_invoices))
     if unclear:
         message += "<br>" + _("{0} credit note(s) left out, because IRD may already have them. Open each one and use Confirm IRD Status.").format(len(unclear))
     frappe.msgprint(message)
@@ -622,7 +633,7 @@ def is_failed(invoice_name):
 
 
 def retry_failed_invoices():
-    """Hourly: send again the invoices that failed for a reason that passes by itself."""
+    """Hourly, and from Retry Failed: send again the failed invoices that are due."""
     if not frappe.db.get_single_value("CBMS Settings", "configure_cbms"):
         return
     remove_finished_retries()
@@ -699,6 +710,44 @@ def fail_stuck_invoices():
             note = plan_retry(doc, may_be_saved=True)
             frappe.db.set_value("Sales Invoice", name, "cbms_response", f"{STUCK_RESPONSE}. {note}", update_modified=False)
             doc.notify_update()
+
+
+def notify_failed_invoices():
+    """Daily: tell the people who can fix them about the invoices that are not sent again automatically."""
+    notice = {"type": "Alert", "document_type": "CBMS Settings", "document_name": "CBMS Settings"}
+    # only the latest count stays in the bell
+    frappe.db.delete("Notification Log", {**notice, "link": ["is", "set"], "read": 0})
+    names = need_attention() if frappe.db.get_single_value("CBMS Settings", "configure_cbms") else []
+    if not names:
+        return
+
+    for user in {user for role in get_doctype_roles("CBMS Settings", "write") for user in get_users_with_role(role)}:
+        if not frappe.has_permission("Sales Invoice", "read", user=user):
+            continue
+        readable = frappe.get_list("Sales Invoice", filters={"name": ["in", names]}, pluck="name", user=user)
+        if not readable:
+            continue
+        # a long list of names doesn't fit in a link
+        filters = {"name": json.dumps(["in", readable])} if len(readable) <= 50 else {"docstatus": 1, "cbms_status": "Failed"}
+        subject = _("IRD has not accepted {0} invoice(s), and they are not sent again automatically. Read the CBMS Response on each to see why.")
+        enqueue_create_notification(user, {**notice, "subject": subject.format(len(readable)), "link": f"/app/sales-invoice?{urlencode(filters)}"})
+
+
+def need_attention():
+    """Failed invoices with no automatic retry ahead, and credit notes whose original was never sent."""
+    invoice, retry, original = frappe.qb.DocType("Sales Invoice"), frappe.qb.DocType("CBMS Retry"), frappe.qb.DocType("Sales Invoice").as_("original")
+    query = (
+        frappe.qb.from_(invoice)
+        .left_join(retry).on(retry.name == invoice.name)
+        .left_join(original).on(original.name == invoice.return_against)
+        .select(invoice.name)
+        .where((invoice.docstatus == 1) & (invoice.cbms_status == "Failed") & retry.retry_at.isnull())
+        .where(retry.name.isnull() | (retry.may_be_saved == 1) | original.cbms_status.isnull() | (original.cbms_status == ""))
+    )
+    companies = company_filter().get("company")
+    if companies:
+        query = query.where(invoice.company.isin(companies[1]))
+    return query.run(pluck=True)
 
 
 def set_cbms_onload(doc, method=None):
