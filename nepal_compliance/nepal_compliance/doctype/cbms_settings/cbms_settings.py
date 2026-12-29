@@ -8,7 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils.password import remove_encrypted_password
 
-from nepal_compliance.cbms_api import company_filter
+from nepal_compliance.cbms_api import company_filter, unclear_credit_notes
 
 
 class CBMSSettings(Document):
@@ -123,6 +123,7 @@ def get_overview():
 	summary["companies"] = [c for c in companies if frappe.has_permission("Company", "read", c)]
 	summary["not_reporting"] = [c for c in readable if c not in companies] if companies else []
 	summary["rejected"] = rejected_sign_ins(summary["companies"])
+	summary["unclear"] = len(frappe.get_list("Sales Invoice", filters={**company_filter(), "name": ["in", unclear_credit_notes()]}, pluck="name"))
 	summary["can_retry"] = frappe.has_permission("CBMS Settings", "write")
 	return summary
 

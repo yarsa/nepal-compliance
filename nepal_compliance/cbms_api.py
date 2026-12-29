@@ -25,14 +25,34 @@ def job_id(invoice_name):
     return f"nepal_compliance::cbms::{invoice_name}"
 
 
+def get_retry(invoice_name):
+    return frappe.db.get_value("CBMS Retry", invoice_name, ["attempts", "may_be_saved"], as_dict=True) or frappe._dict(attempts=0)
+
+
+def save_retry(invoice_name, **values):
+    if frappe.db.exists("CBMS Retry", invoice_name):
+        frappe.db.set_value("CBMS Retry", invoice_name, values)
+    else:
+        frappe.get_doc({"doctype": "CBMS Retry", "sales_invoice": invoice_name, **values}).insert(ignore_permissions=True)
+
+
+def stop_retry(invoice_name):
+    # a bill IRD may have stays marked until IRD accepts it or a person checks
+    if get_retry(invoice_name).may_be_saved:
+        save_retry(invoice_name, retry_at=None)
+    else:
+        frappe.db.delete("CBMS Retry", {"name": invoice_name})
+
+
 def plan_retry(doc, wait_for_original=False, may_be_saved=False):
     """Plan the next automatic send of a failed invoice and return a note about it for the invoice."""
+    previous = get_retry(doc.name)
+    attempts, may_be_saved = previous.attempts, int(may_be_saved or previous.may_be_saved or 0)
     if may_be_saved and doc.is_return:
         # IRD has no "already exists" answer for credit notes, so a second copy could be recorded twice
-        frappe.db.delete("CBMS Retry", {"name": doc.name})
-        return "IRD may already have this credit note. Check the taxpayer portal before you retry."
+        save_retry(doc.name, retry_at=None, may_be_saved=1)
+        return "IRD may already have this credit note. Check the taxpayer portal, then use Confirm IRD Status."
 
-    attempts = frappe.db.get_value("CBMS Retry", doc.name, "attempts") or 0
     if wait_for_original and frappe.db.get_value("Sales Invoice", doc.return_against, "cbms_status") != "Success":
         retry_at, note = None, "It is sent again automatically once the original invoice reaches IRD."
     elif attempts < len(RETRY_AFTER_HOURS):
@@ -40,15 +60,12 @@ def plan_retry(doc, wait_for_original=False, may_be_saved=False):
         retry_at = add_to_date(now_datetime(), hours=RETRY_AFTER_HOURS[attempts], minutes=-10)
         attempts, note = attempts + 1, "It is sent again automatically."
     else:
-        frappe.db.delete("CBMS Retry", {"name": doc.name})
+        if may_be_saved:
+            save_retry(doc.name, may_be_saved=1)
+        stop_retry(doc.name)
         return "Automatic retries stopped. Use Retry Failed in CBMS Settings."
 
-    if frappe.db.exists("CBMS Retry", doc.name):
-        frappe.db.set_value("CBMS Retry", doc.name, {"attempts": attempts, "retry_at": retry_at})
-    else:
-        frappe.get_doc(
-            {"doctype": "CBMS Retry", "sales_invoice": doc.name, "attempts": attempts, "retry_at": retry_at}
-        ).insert(ignore_permissions=True)
+    save_retry(doc.name, attempts=attempts, retry_at=retry_at, may_be_saved=may_be_saved)
     return note
 
 
@@ -56,7 +73,7 @@ def set_status(doc, status, response, retry=None):
     if retry is not None:
         response = f"{response}. {plan_retry(doc, **retry)}"
     elif status == "Failed":
-        frappe.db.delete("CBMS Retry", {"name": doc.name})
+        stop_retry(doc.name)
     # written past the document hooks, which keep these fields away from users
     doc.cbms_status, doc.cbms_response, doc.modified = status, response, now_datetime()
     frappe.db.set_value(
@@ -433,6 +450,17 @@ def check_can_send(invoice_name: str) -> None:
     invoice = frappe.db.get_value("Sales Invoice", invoice_name, ["docstatus", "cbms_status"], as_dict=True, for_update=True)
     if invoice and (invoice.docstatus != 1 or invoice.cbms_status not in (None, "", "Failed")):
         frappe.throw(_("Only a submitted invoice that is not already sent or queued can be sent to IRD CBMS."))
+    if invoice_name in unclear_credit_notes():
+        frappe.throw(_("IRD may already have credit note {0}. Check the taxpayer portal, then use Confirm IRD Status on it.").format(frappe.bold(invoice_name)))
+
+
+def unclear_credit_notes():
+    """Failed credit notes IRD may already have, which are not sent again until a person has checked."""
+    unclear = frappe.get_all("CBMS Retry", filters={"may_be_saved": 1}, pluck="name")
+    if not unclear:
+        return []
+    return frappe.get_all("Sales Invoice", filters={"name": ["in", unclear], "is_return": 1, "docstatus": 1, "cbms_status": "Failed"}, pluck="name")
+
 
 @frappe.whitelist(methods=["POST"])
 def post_sales_invoice_or_return_to_cbms(doc_name: Any, method: Optional[str] = None) -> None:
@@ -523,18 +551,25 @@ def sync_failed_cbms_invoices():
         frappe.msgprint(_("No invoices with failed status found.")) 
         return {"message": 0} 
 
+    unclear = set(unclear_credit_notes()) & set(failed_invoices)
+    failed_invoices = [name for name in failed_invoices if name not in unclear]
+
     for inv_name in failed_invoices:
         try:
             if not is_failed(inv_name):
                 continue
             # asked for by hand, so the automatic retries start over
-            frappe.db.delete("CBMS Retry", {"name": inv_name})
+            stop_retry(inv_name)
+            frappe.db.set_value("CBMS Retry", inv_name, "attempts", 0)
             queue_invoice(frappe.get_doc("Sales Invoice", inv_name), realtime=False)
             frappe.logger().info(f"Invoice {inv_name} queued for CBMS sync.")
         except Exception as e:
             frappe.log_error(title="CBMS Sync Retry", message=f"Error processing invoice {inv_name} for CBMS sync: {str(e)}")
 
-    frappe.msgprint(_("{} invoice(s) queued for CBMS sync.").format(len(failed_invoices)))
+    message = _("{} invoice(s) queued for CBMS sync.").format(len(failed_invoices))
+    if unclear:
+        message += "<br>" + _("{0} credit note(s) left out, because IRD may already have them. Open each one and use Confirm IRD Status.").format(len(unclear))
+    frappe.msgprint(message)
 
 
 def is_failed(invoice_name):
@@ -580,7 +615,7 @@ def credit_notes_ready():
         .join(credit_note).on(credit_note.name == retry.name)
         .join(original).on(original.name == credit_note.return_against)
         .select(retry.name)
-        .where(retry.retry_at.isnull() & (original.cbms_status == "Success"))
+        .where(retry.retry_at.isnull() & (retry.may_be_saved == 0) & (original.cbms_status == "Success"))
         .run(pluck=True)
     )
 
@@ -623,6 +658,29 @@ def fail_stuck_invoices():
             doc.notify_update()
 
 
+def set_unclear_onload(doc, method=None):
+    if doc.docstatus == 1 and doc.get("cbms_status") == "Failed" and frappe.has_permission("CBMS Settings", "write"):
+        doc.set_onload("cbms_unclear", bool(get_retry(doc.name).may_be_saved))
+
+
+@frappe.whitelist(methods=["POST"])
+def confirm_ird_status(invoice_name: str, ird_has_it: int) -> None:
+    """Record what a person found in the taxpayer portal for a bill IRD gave no clear answer to."""
+    frappe.has_permission("CBMS Settings", "write", throw=True)
+    frappe.has_permission("Sales Invoice", "write", invoice_name, throw=True)
+    if not is_failed(invoice_name) or not get_retry(invoice_name).may_be_saved:
+        frappe.throw(_("{0} is not waiting for an IRD status check.").format(frappe.bold(invoice_name)))
+
+    doc = frappe.get_doc("Sales Invoice", invoice_name)
+    frappe.db.delete("CBMS Retry", {"name": invoice_name})
+    if ird_has_it:
+        status, response = "Success", "Found in the taxpayer portal"
+    else:
+        status, response = "Failed", "Not found in the taxpayer portal. Use Retry Failed in CBMS Settings, or cancel it."
+    doc.add_comment("Info", _("confirmed the IRD CBMS status: {0}").format(response))
+    set_status(doc, status, response)
+
+
 def keep_cbms_status(doc, method=None):
     """Only the CBMS job sets the status; a user edit would let a bill IRD has be cancelled."""
     before = doc.get_doc_before_save()
@@ -632,12 +690,16 @@ def keep_cbms_status(doc, method=None):
 
 def block_cancel_after_cbms(doc, method=None):
     """IRD keeps every bill it receives and has no way to cancel one, so a reported bill is reversed with a credit note."""
-    if frappe.flags.nc_clearing_test_data or doc.get("cbms_status") not in ("Success", "Pending"):
+    if frappe.flags.nc_clearing_test_data or doc.get("cbms_status") not in ("Success", "Pending", "Failed"):
         return
-    if doc.cbms_status == "Pending":
+    if doc.cbms_status == "Failed":
+        if not get_retry(doc.name).may_be_saved:
+            return
+        message = _("IRD CBMS gave no clear answer for {0} and may already have it, so it cannot be cancelled. Check the taxpayer portal, then an Accounts Manager can use Confirm IRD Status on it.")
+    elif doc.cbms_status == "Pending":
         message = _("{0} is being sent to IRD CBMS, so it cannot be cancelled. Once it is sent, make a Sales Return for it instead.")
     elif doc.is_return:
         message = _("IRD CBMS already has credit note {0}, so it cannot be cancelled. Make a new Sales Invoice to reverse it.")
     else:
         message = _("IRD CBMS already has invoice {0}, so it cannot be cancelled. Make a Sales Return (credit note) for it instead.")
-    frappe.throw(message.format(frappe.bold(doc.name)), title=_("Reported to IRD"))
+    frappe.throw(message.format(frappe.bold(doc.name)), title=_("May Be Reported to IRD") if doc.cbms_status == "Failed" else _("Reported to IRD"))

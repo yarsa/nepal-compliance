@@ -36,3 +36,4 @@ nepal_compliance.patches.summary_amounts_in_invoice_currency
 nepal_compliance.patches.lock_cbms_status_fields
 nepal_compliance.patches.remove_public_ird_register_files
 nepal_compliance.patches.move_cbms_sign_in_to_company
+nepal_compliance.patches.mark_unclear_cbms_invoices

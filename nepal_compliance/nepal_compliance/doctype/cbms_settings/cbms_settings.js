@@ -235,8 +235,12 @@ function render_unsynced(frm, data) {
 		.filter((r) => r.cbms_response)
 		.map((r) => `<li><strong>${esc(r.count)}×</strong> ${esc(r.cbms_response)}</li>`)
 		.join("");
-	const retry = data.failed && data.can_retry
-		? `<button class="btn btn-primary btn-xs nc-cbms-retry">${__("Retry {0} Failed", [data.failed])}</button>`
+	const retryable = data.failed - data.unclear;
+	const left_out = data.unclear
+		? `<p class="nc-cbms-meta">${__("Left out of Retry: {0} credit note(s) IRD may already have. Open each one and use Confirm IRD Status.", [data.unclear])}</p>`
+		: "";
+	const retry = retryable > 0 && data.can_retry
+		? `<button class="btn btn-primary btn-xs nc-cbms-retry">${__("Retry {0} Failed", [retryable])}</button>`
 		: "";
 	const all = rows.length
 		? `<a class="btn btn-default btn-xs" href="${esc(invoices_url(data, { docstatus: 1, cbms_status: ["!=", "Success"] }))}">${__("All Unsynced")}</a>`
@@ -258,9 +262,9 @@ function render_unsynced(frm, data) {
 				.join("")}</ul>`
 		: `<div class="nc-cbms-clear">${dot("green")}${__("Nothing is waiting or failed.")}</div>`;
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("Didn't Reach IRD")}</h4>
-		${rows.length ? `<span class="nc-cbms-meta">${rows.length}</span>` : ""}<span class="nc-cbms-head-actions">${all}${retry}</span></div>${body}`);
+		${rows.length ? `<span class="nc-cbms-meta">${rows.length}</span>` : ""}<span class="nc-cbms-head-actions">${all}${retry}</span></div>${left_out}${body}`);
 	wrapper.find(".nc-cbms-retry").on("click", () =>
-		frappe.confirm(__("Send {0} failed invoices to IRD again? Fix the reason first, or they fail the same way. If IRD may already have a credit note, check the taxpayer portal first.", [data.failed]), () =>
+		frappe.confirm(__("Send {0} failed invoices to IRD again? Fix the reason first, or they fail the same way.", [retryable]), () =>
 			frappe
 				.call({
 					method: "nepal_compliance.cbms_api.sync_failed_cbms_invoices",

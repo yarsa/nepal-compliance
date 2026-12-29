@@ -253,6 +253,7 @@ doc_events = {
             "nepal_compliance.utils.set_signed_by",
         ],
         "on_submit": "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",
+        "onload": "nepal_compliance.cbms_api.set_unclear_onload",
         "before_cancel": "nepal_compliance.cbms_api.block_cancel_after_cbms",
         # on_change runs after every app's on_submit
         "on_change": "nepal_compliance.invoice_pdf.attach_invoice_pdf",

@@ -85,6 +85,39 @@ frappe.require([
     });
 });
 
+// outside frappe.require, whose handlers miss the first form opened
+frappe.ui.form.on("Sales Invoice", { refresh: add_confirm_ird_status });
+
+function add_confirm_ird_status(frm) {
+    if (!frm.doc.__onload?.cbms_unclear || frm.doc.cbms_status !== "Failed") return;
+    frm.add_custom_button(__("Confirm IRD Status"), () => {
+        const confirm = (ird_has_it) => {
+            dialog.hide();
+            frappe.call({
+                method: "nepal_compliance.cbms_api.confirm_ird_status",
+                args: { invoice_name: frm.doc.name, ird_has_it },
+                freeze: true,
+            }).then(() => frm.reload_doc());
+        };
+        const dialog = new frappe.ui.Dialog({
+            title: __("Does IRD have {0}?", [frm.doc.name]),
+            fields: [{
+                fieldtype: "HTML",
+                options: `<p>${__("IRD gave no clear answer when this was sent. Look for it in the taxpayer portal first.")}</p>
+                    <ul>
+                        <li>${__("<b>IRD has it</b>: it is marked as sent and can no longer be cancelled.")}</li>
+                        <li>${__("<b>IRD doesn't have it</b>: you can send it again with Retry Failed, or cancel it.")}</li>
+                    </ul>`,
+            }],
+            primary_action_label: __("IRD Has It"),
+            primary_action: () => confirm(1),
+            secondary_action_label: __("IRD Doesn't Have It"),
+            secondary_action: () => confirm(0),
+        });
+        dialog.show();
+    });
+}
+
 // Keep the BS "Nepali Date" field in sync with the AD date field both ways.
 function sync_nepali_date(frm, ad_field) {
     if (typeof NepaliFunctions === "undefined") return;
