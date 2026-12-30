@@ -64,9 +64,14 @@ class TestLeaveType(unittest.TestCase):
         # Check only the arguments actually passed
         mock_create.assert_any_call(
             leave_type_name="Annual Home Leave",
-            max_leaves_allowed="18",
             applicable_after="20",
-            allocate_on_day="First Day"
+            allocate_on_day="First Day",
+            max_leaves_allowed=0,
+            is_carry_forward=1,
+            maximum_carry_forwarded_leaves=90,
+            allow_encashment=1,
+            max_encashable_leaves=0,
+            earning_component="Leave Encashment"
         )
         mock_create.assert_any_call(
             leave_type_name="Annual Sick Leave",
@@ -77,7 +82,7 @@ class TestLeaveType(unittest.TestCase):
             maximum_carry_forwarded_leaves="45",
             allow_encashment=1,
             max_encashable_leaves="45",
-            earning_component="Basic Salary",
+            earning_component="Leave Encashment",
             allocate_on_day="Last Day"
         )
 

@@ -76,7 +76,8 @@ doctype_js = {
     "Salary Slip": "public/js/salary_slip.js",
     "Payroll Entry": "public/js/payroll_entry.js",
     "Payment Entry": "public/js/payment_entry.js",
-    "Leave Application": "public/js/leave_application.js"
+    "Leave Application": "public/js/leave_application.js",
+    "Leave Policy": "public/js/leave_policy.js"
 }
 
 doctype_list_js = {
@@ -190,6 +191,7 @@ override_doctype_class = {  # nosemgrep: frappe-semgrep-rules.rules.override-doc
     "Salary Slip": "nepal_compliance.overrides.salary_slip.CustomSalarySlip",
     "Payroll Entry": "nepal_compliance.overrides.salary_slip.CustomPayrollEntry",
     "Leave Policy Assignment": "nepal_compliance.custom_code.leave_allocation.monthly_leave_bs.LeavePolicyAssignment",
+    "Leave Encashment": "nepal_compliance.overrides.leave_encashment.CustomLeaveEncashment",
     "Asset Depreciation Schedule": "nepal_compliance.overrides.asset_depreciation_schedule.CustomAssetDepreciationSchedule",
     "Purchase Invoice": "nepal_compliance.overrides.purchase_invoice.CustomPurchaseInvoice",
 }

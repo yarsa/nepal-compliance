@@ -3,6 +3,7 @@ from frappe import _
 from frappe.utils import getdate
 from hrms.hr.doctype.leave_policy_assignment.leave_policy_assignment import LeavePolicyAssignment as BaseLeavePolicyAssignment
 from hrms.hr.doctype.leave_allocation.leave_allocation import create_leave_ledger_entry
+from nepal_compliance.custom_code.leave_type.leave_type import HOME_LEAVE, HOME_LEAVE_DAYS
 from typing import Optional, List, Union
 
 class LeavePolicyAssignment(BaseLeavePolicyAssignment):
@@ -13,7 +14,7 @@ class LeavePolicyAssignment(BaseLeavePolicyAssignment):
         allocations = frappe.get_all("Leave Allocation", filters={
             "leave_policy_assignment": self.name,
             "docstatus": 1
-        }, fields=["name", "leave_type", "total_leaves_allocated"])
+        }, fields=["name", "leave_type"])
         try:
             for alloc in allocations:
                 leave_type = frappe.get_doc("Leave Type", alloc.leave_type)
@@ -21,14 +22,15 @@ class LeavePolicyAssignment(BaseLeavePolicyAssignment):
                 if not (leave_type.allocate_leave_on_start_of_bs_month and not leave_type.is_earned_leave):
                     continue
                 monthly_amt = leave_type.bs_monthly_allocation_amount or 0
-                max_allowed = leave_type.max_leaves_allowed or 0
-
-                if monthly_amt <= 0 or max_allowed <= 0:
-                    continue
                 alloc_doc = frappe.get_doc("Leave Allocation", alloc.name)
 
-                if alloc_doc.total_leaves_allocated > monthly_amt:
-                    reduce_by = alloc_doc.total_leaves_allocated - monthly_amt
+                if monthly_amt <= 0 or get_yearly_limit(leave_type, alloc_doc) <= 0:
+                    continue
+
+                # days carried forward from last year stay
+                first_total = (alloc_doc.unused_leaves or 0) + monthly_amt
+                if alloc_doc.total_leaves_allocated > first_total:
+                    reduce_by = alloc_doc.total_leaves_allocated - first_total
 
                     create_leave_ledger_entry(alloc_doc, {
                         "employee": alloc_doc.employee,
@@ -41,13 +43,27 @@ class LeavePolicyAssignment(BaseLeavePolicyAssignment):
                         "doctype": "Leave Ledger Entry"
                         })
 
-                    alloc_doc.db_set("total_leaves_allocated", monthly_amt, update_modified=False)
+                    alloc_doc.db_set("total_leaves_allocated", first_total, update_modified=False)
         except Exception as e:
             frappe.log_error(
                 message=frappe.get_traceback(),
                 title=f"LeavePolicyAssignment submit failed (LPA: {self.name})",
             )
             raise
+
+def get_yearly_limit(leave_type, allocation):
+    """Return the most new days a year, not counting days carried forward."""
+    if leave_type.max_leaves_allowed:
+        return leave_type.max_leaves_allowed
+    if leave_type.name != HOME_LEAVE:
+        return 0
+    return (
+        allocation.leave_policy
+        and frappe.db.get_value(
+            "Leave Policy Detail", {"parent": allocation.leave_policy, "leave_type": HOME_LEAVE}, "annual_allocation"
+        )
+    ) or HOME_LEAVE_DAYS
+
 
 def get_active_leave_allocations(leave_type_name, as_of_date):
     return frappe.get_all("Leave Allocation", filters={
@@ -60,13 +76,15 @@ def get_active_leave_allocations(leave_type_name, as_of_date):
 
 def update_allocation(doc, amount_to_add):
     leave_type_doc = frappe.get_doc("Leave Type", doc.leave_type)
-    max_allowed = leave_type_doc.max_leaves_allowed or 0
+    max_allowed = get_yearly_limit(leave_type_doc, doc)
 
     if max_allowed <= 0:
         frappe.msgprint(_("Skipping {0} allocation: max_leaves_allowed not set.").format(doc.leave_type))
         return False
 
     current_allocated = doc.total_leaves_allocated or 0
+    if leave_type_doc.name == HOME_LEAVE:
+        current_allocated -= doc.unused_leaves or 0
 
     if current_allocated >= max_allowed:
         frappe.msgprint(_("{0}: Max {1} days already allocated for {2}.").format(doc.leave_type, max_allowed, doc.employee))

@@ -1,11 +1,12 @@
 import frappe, traceback
 from frappe import _
 from collections import defaultdict
-from hrms.payroll.doctype.salary_slip.salary_slip import SalarySlip
+from hrms.payroll.doctype.salary_slip.salary_slip import SalarySlip, _safe_eval
 from hrms.payroll.doctype.salary_slip.salary_slip import make_loan_repayment_entry
 from frappe.utils import cint, flt
 from typing import Optional
 from frappe.model.document import Document
+from nepal_compliance.custom_code.leave_type.leave_type import LEAVE_ENCASHMENT
 from nepal_compliance.minimum_wage import get_minimum_basic, money, inform_on_payroll_entry
 
 class CustomSalarySlip(SalarySlip):
@@ -20,6 +21,8 @@ class CustomSalarySlip(SalarySlip):
 
     def eval_condition_and_formula(self, struct_row, data):
         amount = super().eval_condition_and_formula(struct_row, data)
+        if struct_row.salary_component in ("Income Tax Married", "Income Tax Unmarried"):
+            return self.add_tax_on_leave_payout(struct_row, data, amount)
         # a formula that already counts payment days can rightly give less
         if (
             struct_row.salary_component != "Basic Salary"
@@ -33,6 +36,18 @@ class CustomSalarySlip(SalarySlip):
         minimum = get_minimum_basic(data, self.end_date, self.currency)
         if amount < minimum:
             amount = data[struct_row.abbr] = self.flags.basic_raised_to = minimum
+        return amount
+
+    def add_tax_on_leave_payout(self, struct_row, data, amount):
+        """The formula takes a month as 1/12 of the year, so tax this one-off payout for the year instead."""
+        payout = sum(flt(row.amount) for row in self.earnings if row.salary_component == LEAVE_ENCASHMENT)
+        if not payout or amount is None or not struct_row.formula or not self.is_taxed_by_formula():
+            return amount
+
+        with_payout = frappe._dict(data, taxable_salary=flt(data.taxable_salary) + payout / 12)
+        tax = _safe_eval(struct_row.formula, self.whitelisted_globals, data)
+        extra = 12 * (_safe_eval(struct_row.formula, self.whitelisted_globals, with_payout) - tax)
+        amount = data[struct_row.abbr] = flt(amount + extra, struct_row.precision("amount"))
         return amount
 
     def on_submit(self):

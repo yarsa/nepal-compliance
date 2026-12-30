@@ -1,5 +1,36 @@
 import frappe
 
+HOME_LEAVE = "Annual Home Leave"
+HOME_LEAVE_DAYS = 18
+LEAVE_ENCASHMENT = "Leave Encashment"
+HOME_LEAVE_SETTINGS = {
+    # HRMS counts carried-forward days in this maximum too; the leave policy sets the days a year
+    "max_leaves_allowed": 0,
+    "is_carry_forward": 1,
+    "maximum_carry_forwarded_leaves": 90,
+    "allow_encashment": 1,
+    "max_encashable_leaves": 0,
+    "earning_component": LEAVE_ENCASHMENT,
+}
+
+
+def set_up_leave_encashment():
+    """Make sure the payout has its own salary component and is paid in full, even in a month with unpaid days."""
+    if frappe.db.exists("Salary Component", LEAVE_ENCASHMENT):
+        frappe.db.set_value("Salary Component", LEAVE_ENCASHMENT, "depends_on_payment_days", 0)
+        return
+    frappe.get_doc(
+        {
+            "doctype": "Salary Component",
+            "salary_component": LEAVE_ENCASHMENT,
+            "salary_component_abbr": "LE",
+            "type": "Earning",
+            "is_tax_applicable": 1,
+            "depends_on_payment_days": 0,
+        }
+    ).insert(ignore_permissions=True)
+
+
 def check_if_leave_type_exists(leave_type_name):
     return frappe.db.exists("Leave Type", {"leave_type_name": leave_type_name})
 
@@ -32,6 +63,8 @@ def create_leave_type(leave_type_name, max_leaves_allowed, applicable_after,
         doc.max_encashable_leaves = max_encashable_leaves
     
     if earning_component:
+        if earning_component == LEAVE_ENCASHMENT:
+            set_up_leave_encashment()
         doc.earning_component = earning_component
     
     doc.save()
@@ -41,10 +74,10 @@ def setup_default_leave_types():
     leave_types = [
         {
             # Home Leave
-            "leave_type_name": "Annual Home Leave",
-            "max_leaves_allowed": "18",
+            "leave_type_name": HOME_LEAVE,
             "applicable_after": "20",
-            "allocate_on_day": "First Day"
+            "allocate_on_day": "First Day",
+            **HOME_LEAVE_SETTINGS
         },
         {
             # Sick Leave
@@ -56,7 +89,7 @@ def setup_default_leave_types():
             "maximum_carry_forwarded_leaves": "45",
             "allow_encashment": 1,
             "max_encashable_leaves": "45",
-            "earning_component": "Basic Salary",
+            "earning_component": LEAVE_ENCASHMENT,
             "allocate_on_day": "Last Day"
         }
     ]
