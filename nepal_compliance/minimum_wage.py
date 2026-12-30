@@ -3,6 +3,8 @@ import frappe
 from frappe import _
 from frappe.utils import flt, fmt_money, getdate
 
+from nepal_compliance.policy_documents import MINIMUM_WAGE
+
 SETTINGS = "Nepal Compliance Settings"
 # Nepal Gazette, Part 5, Volume 75, No. 20 (2082/04/05)
 DEFAULTS = {
@@ -78,7 +80,8 @@ def inform_on_payroll_entry(doc):
 
 
 def show_message(message, minimum, details=""):
-    frappe.msgprint(message.format(frappe.bold(money(minimum))) + details, title=_("Minimum Wage"), indicator="blue")
+    link = f'<p><a href="/policies" data-policy-notice="{MINIMUM_WAGE}">{_("View notice")}</a></p>'
+    frappe.msgprint(message.format(frappe.bold(money(minimum))) + details + link, title=_("Minimum Wage"), indicator="blue")
 
 
 def money(amount):

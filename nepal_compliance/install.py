@@ -11,6 +11,7 @@ from nepal_compliance.tds_withholding import setup_tds_on_taxable_amount_permiss
 from nepal_compliance.biometric_attendance import ensure_sync_role
 from nepal_compliance.home import ensure_home_block
 from nepal_compliance.minimum_wage import set_default_minimum_wage
+from nepal_compliance.policy_documents import add_government_notices
 from nepal_compliance.asset_chart import use_date_range
 
 def install():
@@ -23,6 +24,7 @@ def install():
     modify_email_salary_slip_default()
     setup_default_leave_types()
     set_default_minimum_wage()
+    add_government_notices()
     print_cancelled_invoice()
     ensure_sync_role()
     ensure_home_block()

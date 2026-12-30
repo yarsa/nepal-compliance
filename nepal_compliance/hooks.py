@@ -29,7 +29,8 @@ app_include_css = [
     "/assets/nepal_compliance/css/nepali_calendar.css?v=sheet-2",
     "/assets/nepal_compliance/css/date.css?v=bs-calendar-2",
     "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2",
-    "/assets/nepal_compliance/css/nc_workspace.css?v=2"]
+    "/assets/nepal_compliance/css/nc_workspace.css?v=2",
+    "/assets/nepal_compliance/css/policy_viewer.css?v=3"]
 
 app_include_js = [
     "/assets/nepal_compliance/js/nepali_date_lib.js",
@@ -44,10 +45,11 @@ app_include_js = [
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
     "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-5",
-    "/assets/nepal_compliance/js/navbar_nepali_date.js?v=2"]
+    "/assets/nepal_compliance/js/navbar_nepali_date.js?v=2",
+    "/assets/nepal_compliance/js/policy_viewer.js?v=3"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
-extend_bootinfo = "nepal_compliance.boot.set_app_logo"
+extend_bootinfo = ["nepal_compliance.boot.set_app_logo", "nepal_compliance.whats_new.set_whats_new"]
 update_website_context = "nepal_compliance.boot.set_login_logo"
 
 # include js, css files in header of web template
@@ -180,6 +182,14 @@ before_uninstall = "nepal_compliance.uninstall.cleanup_salary_structures"
 # 	"Event": "frappe.desk.doctype.event.event.has_permission",
 # }
 
+has_permission = {
+    "Policy Document": "nepal_compliance.policy_documents.has_permission",
+}
+permission_query_conditions = {
+    "Policy Document": "nepal_compliance.policy_documents.get_query_conditions",
+    "File": "nepal_compliance.policy_documents.get_file_query_conditions",
+}
+
 # DocType Class
 # ---------------
 # Override standard doctype classes
@@ -208,6 +218,7 @@ doc_events = {
         "before_validate": [
             "nepal_compliance.nepal_compliance.doctype.ird_certification.ird_certification.require_private_file",
             "nepal_compliance.medical_certificate.require_private_certificate",
+            "nepal_compliance.policy_documents.require_private_policy",
         ],
     },
     "Leave Application": {
@@ -305,6 +316,7 @@ scheduler_events = {
         "nepal_compliance.custom_code.leave_allocation.scheduled_tasks.run_daily_bs_tasks",
         "nepal_compliance.biometric_attendance.delete_old_logs",
         "nepal_compliance.cbms_api.notify_failed_invoices",
+        "nepal_compliance.policy_documents.notify_started_policies",
     ],
     "hourly": [
         "nepal_compliance.biometric_attendance.retry_mapped_logs",
