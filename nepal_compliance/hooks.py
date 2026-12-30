@@ -75,7 +75,8 @@ doctype_js = {
     "Customer": "public/js/validate.js",
     "Salary Slip": "public/js/salary_slip.js",
     "Payroll Entry": "public/js/payroll_entry.js",
-    "Payment Entry": "public/js/payment_entry.js"
+    "Payment Entry": "public/js/payment_entry.js",
+    "Leave Application": "public/js/leave_application.js"
 }
 
 doctype_list_js = {
@@ -202,7 +203,14 @@ doc_events = {
         "on_change": "nepal_compliance.onboarding.on_change",
     },
     "File": {
-        "before_validate": "nepal_compliance.nepal_compliance.doctype.ird_certification.ird_certification.require_private_file",
+        "before_validate": [
+            "nepal_compliance.nepal_compliance.doctype.ird_certification.ird_certification.require_private_file",
+            "nepal_compliance.medical_certificate.require_private_certificate",
+        ],
+    },
+    "Leave Application": {
+        "validate": "nepal_compliance.medical_certificate.check_medical_certificate",
+        "on_update": "nepal_compliance.medical_certificate.record_paper_certificate",
     },
     "Employee": {
         "validate": "nepal_compliance.minimum_wage.inform_on_employee",

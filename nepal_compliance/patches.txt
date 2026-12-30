@@ -41,3 +41,4 @@ nepal_compliance.patches.remember_cbms_site #2026-12-29
 nepal_compliance.patches.remove_ssf_one_percent_tax
 nepal_compliance.patches.allow_tax_exemption_on_slabs
 nepal_compliance.patches.set_default_minimum_wage
+nepal_compliance.patches.allow_long_sick_leave

@@ -129,12 +129,15 @@ def _create_custom_fields(quiet):
             {"fieldname": "to_nepali_date_leave_allocation", "label": "To Date BS", "fieldtype": "Data", "insert_after": "to_date", "allow_on_submit": 1}
         ],
         "Leave Type": [
+            {"fieldname": "medical_certificate_required_after", "label": "Medical Certificate Required After (Days)", "fieldtype": "Int", "non_negative": 1, "insert_after": "max_continuous_days_allowed", "description": "Longer leave can be approved only with a medical certificate. 0 turns it off."},
             {"fieldname": "allocate_leave_on_start_of_bs_month", "label": "Allocate Leave on Start of BS Month", "fieldtype": "Check", "insert_after": "max_continuous_days_allowed", "description": "Make sure Is Earned Leave is unchecked if you check it.", "allow_on_submit": 1},
             {"fieldname": "bs_monthly_allocation_amount", "label": "BS Monthly Allocation Amount", "fieldtype": "Float", "insert_after": "allocate_leave_on_start_of_bs_month", "depends_on": "eval:doc.allocate_leave_on_start_of_bs_month == 1", "mandatory_depends_on": "eval:doc.allocate_leave_on_start_of_bs_month == 1", "description": "Amount of leave to be allocated at the start of each BS month eg: 0.5 for half day, 1.0 for full day.", "allow_on_submit": 1}
         ],
         "Leave Application": [
             {"fieldname": "from_nepali_date_leave_application", "label": "From Date BS", "fieldtype": "Data", "insert_after": "from_date", "allow_on_submit": 1},
             {"fieldname": "to_nepali_date_leave_application", "label": "To Date BS", "fieldtype": "Data", "insert_after": "to_date", "allow_on_submit": 1},
+            {"fieldname": "medical_certificate_required", "label": "Medical Certificate Required", "fieldtype": "Check", "insert_after": "description", "hidden": 1, "read_only": 1, "no_copy": 1, "print_hide": 1},
+            {"fieldname": "medical_certificate_on_paper", "label": "Medical Certificate handed on paper", "fieldtype": "Check", "insert_after": "medical_certificate_required", "depends_on": "eval:doc.medical_certificate_required || doc.medical_certificate_on_paper", "no_copy": 1, "description": "Tick this if you gave medical proof to HR or approver on paper."},
         ],
         "Purchase Order":[
             {"fieldname": "nepali_date", "label": "Nepali Date", "fieldtype": "Data", "insert_after": "transaction_date", "allow_on_submit": 1},

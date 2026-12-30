@@ -71,8 +71,8 @@ class TestLeaveType(unittest.TestCase):
         mock_create.assert_any_call(
             leave_type_name="Annual Sick Leave",
             max_leaves_allowed="12",
-            applicable_after="20",
-            max_continuous_days_allowed="3",
+            applicable_after="0",
+            medical_certificate_required_after="3",
             is_carry_forward=1,
             maximum_carry_forwarded_leaves="45",
             allow_encashment=1,

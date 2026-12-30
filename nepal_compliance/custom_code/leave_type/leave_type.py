@@ -8,13 +8,15 @@ def create_leave_type(leave_type_name, max_leaves_allowed, applicable_after,
                      earned_leave_frequency="Monthly", allocate_on_day="First Day",
                      rounding="0.5", is_carry_forward=0, include_holiday=1,
                      allow_encashment=0, maximum_carry_forwarded_leaves=None,
-                     max_encashable_leaves=None, earning_component=None):
+                     max_encashable_leaves=None, earning_component=None,
+                     medical_certificate_required_after=0):
 
     doc = frappe.new_doc("Leave Type")
     doc.leave_type_name = leave_type_name
     doc.max_leaves_allowed = max_leaves_allowed
     doc.applicable_after = applicable_after
     doc.max_continuous_days_allowed = max_continuous_days_allowed
+    doc.medical_certificate_required_after = medical_certificate_required_after
     doc.is_earned_leave = is_earned_leave
     doc.earned_leave_frequency = earned_leave_frequency
     doc.allocate_on_day = allocate_on_day
@@ -48,8 +50,8 @@ def setup_default_leave_types():
             # Sick Leave
             "leave_type_name": "Annual Sick Leave",
             "max_leaves_allowed": "12",
-            "applicable_after": "20",
-            "max_continuous_days_allowed": "3",
+            "applicable_after": "0",
+            "medical_certificate_required_after": "3",
             "is_carry_forward": 1,
             "maximum_carry_forwarded_leaves": "45",
             "allow_encashment": 1,
