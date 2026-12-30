@@ -6,8 +6,35 @@ from hrms.payroll.doctype.salary_slip.salary_slip import make_loan_repayment_ent
 from frappe.utils import cint, flt
 from typing import Optional
 from frappe.model.document import Document
+from nepal_compliance.minimum_wage import get_minimum_basic, money, inform_on_payroll_entry
 
 class CustomSalarySlip(SalarySlip):
+    def validate(self):
+        super().validate()
+        if self.flags.basic_raised_to and not self.payroll_entry:
+            frappe.msgprint(
+                _("Basic Salary set to the minimum, {0}.").format(money(self.flags.basic_raised_to)),
+                alert=True,
+                indicator="blue",
+            )
+
+    def eval_condition_and_formula(self, struct_row, data):
+        amount = super().eval_condition_and_formula(struct_row, data)
+        # a formula that already counts payment days can rightly give less
+        if (
+            struct_row.salary_component != "Basic Salary"
+            or not amount
+            or not struct_row.amount_based_on_formula
+            or "payment_days" in (struct_row.formula or "")
+            or (self.payroll_frequency or "Monthly") != "Monthly"
+        ):
+            return amount
+
+        minimum = get_minimum_basic(data, self.end_date, self.currency)
+        if amount < minimum:
+            amount = data[struct_row.abbr] = self.flags.basic_raised_to = minimum
+        return amount
+
     def on_submit(self):
         if self.net_pay < 0:
             frappe.msgprint(_("Warning: Submitted salary slip with negative Net Pay."))
@@ -155,6 +182,10 @@ from hrms.payroll.doctype.payroll_entry.payroll_entry import (
 from hrms.payroll.doctype.salary_withholding.salary_withholding import link_bank_entry_in_salary_withholdings
 
 class CustomPayrollEntry(PayrollEntry):
+    def validate(self):
+        super().validate()
+        inform_on_payroll_entry(self)
+
     @frappe.whitelist()
     def submit_salary_slips(self):
         self.check_permission("write")

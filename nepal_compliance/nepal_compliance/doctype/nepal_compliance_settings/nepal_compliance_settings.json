@@ -53,6 +53,12 @@
   "enable_purchase_attachment_check",
   "consider_sidebar_purchase_attachments",
   "accepted_purchase_attachment_fields",
+  "payroll_tab",
+  "minimum_wage_section",
+  "minimum_basic_salary",
+  "minimum_dearness_allowance",
+  "minimum_wage_column",
+  "minimum_wage_from",
   "printing_tab",
   "default_print_format_section",
   "sales_invoice_print_format",
@@ -357,6 +363,46 @@
    "options": "Nepal Compliance Purchase Attachment Field"
   },
   {
+   "fieldname": "payroll_tab",
+   "fieldtype": "Tab Break",
+   "label": "Payroll"
+  },
+  {
+   "description": "Salary slips use at least this basic salary. Part-time employees are not checked. Set to 0 to turn off.",
+   "fieldname": "minimum_wage_section",
+   "fieldtype": "Section Break",
+   "label": "Minimum Wage"
+  },
+  {
+   "default": "12170",
+   "description": "Per month",
+   "fieldname": "minimum_basic_salary",
+   "fieldtype": "Currency",
+   "label": "Minimum Basic Salary",
+   "non_negative": 1,
+   "options": "NPR"
+  },
+  {
+   "default": "7380",
+   "description": "Per month",
+   "fieldname": "minimum_dearness_allowance",
+   "fieldtype": "Currency",
+   "label": "Minimum Dearness Allowance",
+   "non_negative": 1,
+   "options": "NPR"
+  },
+  {
+   "fieldname": "minimum_wage_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "2025-07-17",
+   "description": "Update with the amounts when the rate changes.",
+   "fieldname": "minimum_wage_from",
+   "fieldtype": "Date",
+   "label": "Applies From"
+  },
+  {
    "fieldname": "printing_tab",
    "fieldtype": "Tab Break",
    "label": "Printing"
@@ -438,7 +484,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-10 16:00:00.000000",
+ "modified": "2026-12-30 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance Settings",

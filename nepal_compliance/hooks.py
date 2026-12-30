@@ -205,6 +205,7 @@ doc_events = {
         "before_validate": "nepal_compliance.nepal_compliance.doctype.ird_certification.ird_certification.require_private_file",
     },
     "Employee": {
+        "validate": "nepal_compliance.minimum_wage.inform_on_employee",
         "on_update": "nepal_compliance.biometric_attendance.on_employee_update",
     },
     "Item": {
