@@ -1,10 +1,47 @@
+from contextlib import contextmanager
+
 import frappe
 from frappe import _
+from frappe.model import no_value_fields
 from frappe.utils import cint
 
 
 def create_custom_fields(quiet=False):
     """Create Nepal Compliance custom fields on standard doctypes (idempotent)."""
+    with stop_if_table_busy():
+        return _create_custom_fields(quiet)
+
+
+@contextmanager
+def stop_if_table_busy():
+    """Adding a column waits for every open transaction on its table; stop after 30 seconds instead of freezing the site."""
+    if frappe.db.db_type != "mariadb":
+        yield
+        return
+    previous = frappe.db.sql("SELECT @@SESSION.lock_wait_timeout")[0][0]
+    frappe.db.sql("SET SESSION lock_wait_timeout = 30")
+    try:
+        yield
+    except frappe.QueryTimeoutError as e:
+        raise Exception(
+            "Could not add the Nepal Compliance fields: another connection kept a table busy for 30 seconds. "
+            "Stop the web server, workers and scheduler, then run bench migrate again."
+        ) from e
+    finally:
+        frappe.db.sql("SET SESSION lock_wait_timeout = %s", (int(previous),))
+
+
+def add_missing_columns(doctype, fields):
+    # an interrupted migrate can leave a field saved without its column
+    meta = frappe.get_meta(doctype)
+    if meta.issingle or meta.get("is_virtual"):
+        return
+    columns = frappe.db.get_table_columns(doctype)
+    if any(f["fieldtype"] not in no_value_fields and f["fieldname"] not in columns for f in fields):
+        frappe.db.updatedb(doctype)
+
+
+def _create_custom_fields(quiet):
     custom_fields = {
         "Company": [
             {"fieldname": "logo_for_printing", "label": "Logo For Printing", "fieldtype": "Attach", "insert_after": "parent_company"},
@@ -460,5 +497,6 @@ def create_custom_fields(quiet=False):
                             field.get("label") or field["fieldname"], doctype_name
                         )
                     )
+        add_missing_columns(doctype_name, fields)
 
     return created_fields
