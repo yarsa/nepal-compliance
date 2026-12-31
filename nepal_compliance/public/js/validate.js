@@ -5,7 +5,7 @@ window.validate_field_value = function (frm, field_name) {
     const str = value.toString();
     if (str.length !== 9 || isNaN(str)) {
         frappe.throw(
-            __('The field {0} must be exactly 9 digits and should be a valid VAT/PAN Number.', [field_name])
+            __('{0} must be 9 digits', [field_name])
         );
     }
     return false;
@@ -17,7 +17,7 @@ window.validate_field = function (frm) {
     const supplier = (frm.doc.supplier_vat_number || "").toString().trim();
 
     if (vat && ((customer && vat === customer) || (supplier && vat === supplier))) {
-        frappe.throw(__('Supplier VAT/PAN Number and Customer VAT/PAN Number should not be the same.'));
+        frappe.throw(__('Supplier and customer PAN can\'t be the same'));
         return;
     }
 

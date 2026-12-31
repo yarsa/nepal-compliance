@@ -53,7 +53,7 @@ class CBMSSettings(Document):
 			tax_id = frappe.db.get_value("Company", row.company, "tax_id") if row.company else None
 			if tax_id and re.sub(r"\D", "", tax_id) != row.panvat_no:
 				frappe.throw(
-					_("Row {0}: PAN {1} does not match the Tax ID of {2}, which is {3}. Correct whichever is wrong.").format(
+					_("Row {0}: PAN {1} doesn't match {2}'s Tax ID {3}").format(
 						row.idx, row.panvat_no, frappe.bold(row.company), frappe.bold(frappe.utils.escape_html(tax_id))
 					),
 					title=_("PAN Does Not Match"),

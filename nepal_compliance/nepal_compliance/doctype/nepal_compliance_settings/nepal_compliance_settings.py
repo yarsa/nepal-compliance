@@ -42,7 +42,7 @@ class NepalComplianceSettings(Document):
             if row.company:
                 if row.company in seen_companies:
                     frappe.throw(
-                        _("Row {0}: VAT accounts are already configured for Company {1}. Each company can have only one row.").format(
+                        _("Row {0}: {1} already has a row").format(
                             row.idx, frappe.bold(row.company)
                         ),
                         title=_("Duplicate Company"),
@@ -247,7 +247,7 @@ class NepalComplianceSettings(Document):
         if skipped:
             frappe.msgprint(
                 _(
-                    "{0} tax template(s) were not updated because you do not have write access for their company."
+                    "{0} tax template(s) not updated: no write access"
                 ).format(len(skipped)),
                 indicator="orange",
                 alert=True,
@@ -357,7 +357,7 @@ def create_nepal_tax_templates(company: str, variants: str | list | None = None)
     folds_excise = not excise_account or not row.get("record_excise_separately")
     if folds_excise and "excise_inclusive" in variants:
         frappe.throw(
-            _("Company {0} adds excise to the item rates (no excise licence), which needs prices that exclude tax. Untick Excise + VAT 13%, price includes tax.").format(
+            _("{0} has no excise licence. Untick Excise + VAT 13%, price includes tax.").format(
                 frappe.bold(company)
             ),
             title=_("Inclusive Excise Not Supported"),

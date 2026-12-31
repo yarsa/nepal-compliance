@@ -80,8 +80,7 @@ class IRDCountryCorrection(Document):
         if current_country.casefold() != self.current_country.casefold():
             frappe.throw(
                 _(
-                    "The invoice country changed after this correction was saved. "
-                    "Reload and review it before submitting."
+                    "The invoice country has changed. Reload and check it."
                 )
             )
         if self.new_country.casefold() == current_country.casefold():

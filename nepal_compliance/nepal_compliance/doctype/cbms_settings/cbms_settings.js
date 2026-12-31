@@ -84,26 +84,26 @@ function widen_main_column(frm) {
 
 function hero_state(frm, data) {
 	if (is_fresh(frm)) {
-		return { tone: "gray", icon: "link-url", title: __("Not connected yet"), line: __("Add each company's IRD CBMS sign-in once, and its submitted invoices are sent to IRD.") };
+		return { tone: "gray", icon: "link-url", title: __("Not connected yet"), line: __("Add each company's IRD sign-in") };
 	}
 	if (!frm.doc.configure_cbms) {
 		return { tone: "gray", icon: "lock", title: __("Turned off"), line: __("Submitted invoices are not sent to IRD. Your sign-in details are kept.") };
 	}
 	if (!data) return { tone: "gray", icon: "refresh", title: __("CBMS"), line: __("Loading...") };
 	if (data.site_copy) {
-		return { tone: "red", icon: "solid-warning", title: __("This looks like a copy of your live site"), line: __("Nothing is sent to IRD from here, because IRD can't remove a bill. If you moved or renamed the live site, click Send From This Site.") };
+		return { tone: "red", icon: "solid-warning", title: __("This looks like a copy of your live site"), line: __("Nothing is sent. If this is the live site, click Send From This Site.") };
 	}
 	if (sign_ins(frm).some((row) => !row.company)) {
-		return { tone: "red", icon: "solid-warning", title: __("Choose a company"), line: __("No invoice is sent until you choose the company of the IRD sign-in below and save. Then retry the failed ones.") };
+		return { tone: "red", icon: "solid-warning", title: __("Choose a company"), line: __("Choose the company below and save") };
 	}
 	if (!sign_ins(frm).length || !sign_ins(frm).every(is_complete)) {
-		return { tone: "red", icon: "solid-warning", title: __("Sign-in details missing"), line: __("CBMS is on, but a company, username, password or PAN is empty. Fill them in below and save.") };
+		return { tone: "red", icon: "solid-warning", title: __("Sign-in details missing"), line: __("Fill in the empty fields below") };
 	}
 	if (data.rejected.length) {
 		return { tone: "red", icon: "solid-warning", title: __("IRD is rejecting invoices"), line: __("The latest answer for {0} was “{1}”. Check the sign-in below.", [data.rejected[0].company, data.rejected[0].cbms_response]) };
 	}
 	if (data.failed) {
-		return { tone: "red", icon: "solid-warning", title: __("{0} invoices failed", [data.failed]), line: __("Read the reason on each. Fix it and retry, unless it says the invoice is sent again automatically.") };
+		return { tone: "red", icon: "solid-warning", title: __("{0} invoices failed", [data.failed]), line: __("Fix the reason on each, then retry") };
 	}
 	const last = data.last_success[0];
 	if (!last) {
@@ -134,7 +134,7 @@ function render_hero(frm, data) {
 		${data && frm.doc.configure_cbms && !fresh ? stats_html(data) : ""}
 		<div class="nc-cbms-setup"></div>`);
 	wrapper.find(".nc-cbms-this-site").on("click", () =>
-		frappe.confirm(__("Is this your live site? Its invoices are sent to IRD from now on, and IRD can't remove them. On a test copy, choose No."), () =>
+		frappe.confirm(__("Is this the live site? Bills sent to IRD can't be removed."), () =>
 			frappe
 				.call({ method: "nepal_compliance.nepal_compliance.doctype.cbms_settings.cbms_settings.send_from_this_site", freeze: true })
 				.then(() => frm.reload_doc())
@@ -199,7 +199,7 @@ function render_setup(frm) {
 					${sign_ins(frm).map((row) => `<li><span>${esc(row.company)}</span><span>${__("PAN {0}, signed in as {1}", [esc(row.panvat_no), esc(row.user_name)])}</span></li>`).join("")}
 					<li><span>${__("Sends To")}</span><code>${esc(frm.doc.sales_api_url)}</code></li>
 				</ul>
-				<p class="text-muted small">${__("From now on, each Sales Invoice and Sales Return of these companies is sent to IRD when it is submitted. Invoices submitted before are not sent.")}</p>`
+				<p class="text-muted small">${__("Only new invoices are sent")}</p>`
 				: ""}
 			<div class="nc-cbms-flow-nav">
 				${step ? `<button class="btn btn-default btn-sm" data-go="back">${__("Back")}</button>` : ""}
@@ -217,7 +217,7 @@ function render_setup(frm) {
 	wrapper.find('[data-go="back"]').on("click", () => go(step - 1));
 	wrapper.find('[data-go="next"]').on("click", () => {
 		if (!sign_ins(frm).length || !sign_ins(frm).every(is_complete)) {
-			frappe.msgprint(__("For each company, enter the PAN and the username and password you use on the taxpayer portal."));
+			frappe.msgprint(__("Enter the PAN, username and password for each company"));
 			return;
 		}
 		if (!sign_ins(frm).every((row) => /^\d{9}$/.test(row.panvat_no.trim()))) {
@@ -249,7 +249,7 @@ function render_unsynced(frm, data) {
 		.join("");
 	const retryable = data.failed - data.unclear;
 	const left_out = data.unclear
-		? `<p class="nc-cbms-meta">${__("Left out of Retry: {0} credit note(s) IRD may already have. Open each one and use Confirm IRD Status.", [data.unclear])}</p>`
+		? `<p class="nc-cbms-meta">${__("{0} credit note(s) left out. Use Confirm IRD Status.", [data.unclear])}</p>`
 		: "";
 	const retry = retryable > 0 && data.can_write && !data.site_copy
 		? `<button class="btn btn-primary btn-xs nc-cbms-retry">${__("Retry {0} Failed", [retryable])}</button>`
@@ -276,7 +276,7 @@ function render_unsynced(frm, data) {
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("Didn't Reach IRD")}</h4>
 		${rows.length ? `<span class="nc-cbms-meta">${rows.length}</span>` : ""}<span class="nc-cbms-head-actions">${all}${retry}</span></div>${left_out}${body}`);
 	wrapper.find(".nc-cbms-retry").on("click", () =>
-		frappe.confirm(__("Send {0} failed invoices to IRD again? Fix the reason first, or they fail the same way.", [retryable]), () =>
+		frappe.confirm(__("Send {0} failed invoices again?", [retryable]), () =>
 			frappe
 				.call({
 					method: "nepal_compliance.cbms_api.sync_failed_cbms_invoices",
@@ -296,9 +296,8 @@ function render_credentials(frm, data) {
 	const rejected = (frm.doc.configure_cbms && data?.rejected) || [];
 	rescue_fields(frm, wrapper);
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("IRD Sign-in")}</h4></div>
-		<p class="nc-cbms-meta">${__("One row for each company that reports to IRD. Its invoices are sent with its own PAN.")}</p>
 		${rejected
-			.map((r) => `<div class="nc-cbms-alert">${__("{0}: IRD answered “{1}”. Sign in to the taxpayer portal to check the details, update them here, save, then retry.", [esc(r.company), esc(r.cbms_response)])}</div>`)
+			.map((r) => `<div class="nc-cbms-alert">${__("{0}: IRD answered “{1}”. Check the sign-in, then retry.", [esc(r.company), esc(r.cbms_response)])}</div>`)
 			.join("")}
 		<div class="nc-cbms-sign-ins"></div>
 		${frm.doc.configure_cbms && data?.not_reporting?.length
@@ -313,7 +312,6 @@ function render_endpoints(frm) {
 	rescue_fields(frm, wrapper);
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("IRD Endpoints")}</h4>
 			${unlocked ? "" : `<span class="nc-cbms-meta">${frappe.utils.icon("lock", "xs")}</span><span class="nc-cbms-head-actions"><button class="btn btn-default btn-xs nc-cbms-edit">${__("Edit")}</button></span>`}</div>
-		<p class="nc-cbms-meta">${__("IRD's published addresses. Locked, since a wrong one stops every invoice.")}</p>
 		<div class="nc-cbms-card">
 			<div class="nc-cbms-setting" data-field="sales_api_url"><div class="nc-cbms-setting-text"><div class="nc-cbms-setting-label">${__("Sales")}</div></div><div class="nc-cbms-setting-control nc-cbms-wide"></div></div>
 			<div class="nc-cbms-setting" data-field="credit_note_api_url"><div class="nc-cbms-setting-text"><div class="nc-cbms-setting-label">${__("Returns")}</div></div><div class="nc-cbms-setting-control nc-cbms-wide"></div></div>
@@ -324,7 +322,7 @@ function render_endpoints(frm) {
 	wrapper.find(".nc-cbms-edit").on("click", () =>
 		frappe.warn(
 			__("Edit IRD Endpoints?"),
-			__("These are the addresses IRD publishes for CBMS. A wrong address stops every invoice from reaching IRD. Change them only if IRD has published new ones."),
+			__("A wrong address stops all invoices"),
 			() => {
 				frm.nc_endpoints_unlocked = true;
 				set_endpoints_editable(frm, true);

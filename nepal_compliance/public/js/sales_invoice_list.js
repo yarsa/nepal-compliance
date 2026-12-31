@@ -60,7 +60,7 @@ function open_invoice_download(listview) {
 				frappe.msgprint(__("None of the selected invoices has that copy attached."));
 			} else {
 				frappe.confirm(
-					__("{0} of {1} invoices are missing an attached copy, which is left out: {2}. Download the rest?", [
+					__("{0} of {1} have no attached copy: {2}. Download the rest?", [
 						missing.length,
 						rows.length,
 						missing.map((name) => frappe.utils.escape_html(name)).join(", "),

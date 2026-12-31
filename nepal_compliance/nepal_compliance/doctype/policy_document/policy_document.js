@@ -12,7 +12,7 @@ frappe.ui.form.on("Policy Document", {
 		if (frm.doc.is_standard) {
 			frm.disable_form();
 			frm.set_intro(can_add
-				? __("This document was added by the app, so it can't be edited. To update it, click Add Newer Version.")
+				? __("Locked. Use Add Newer Version to update it.")
 				: __("This document was added by the app, so it can't be edited."), "blue");
 		}
 		frm.add_custom_button(__("View"), () => nepal_compliance.policies.open({ name: frm.doc.name }));

@@ -110,7 +110,7 @@ def require_private_policy(doc, method=None):
         and doc.has_value_changed("is_private")
         and frappe.db.exists("File", {"content_hash": doc.content_hash, "attached_to_doctype": DOCTYPE})
     ):
-        frappe.throw(_("Please keep policy files private, so only your company's staff can open them."))
+        frappe.throw(_("Keep policy files private"))
 
 
 def take_file_ownership(filters):

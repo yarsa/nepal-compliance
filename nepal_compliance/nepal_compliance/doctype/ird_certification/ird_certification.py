@@ -18,7 +18,7 @@ def require_private_file(doc, method=None):
     if cint(doc.is_private):
         return
     if doc.attached_to_doctype == "IRD Certification":
-        frappe.throw(_("IRD Certification files must be private. Upload the file itself, not a public file or a link."))
+        frappe.throw(_("Upload a private file, not a link"))
     # Frappe makes every File with the same content public along with this one
     if not doc.is_new() and doc.content_hash and doc.has_value_changed("is_private") and frappe.db.exists(
         "File", {"content_hash": doc.content_hash, "attached_to_doctype": "IRD Certification"}
@@ -27,7 +27,7 @@ def require_private_file(doc, method=None):
 
 def _throw_unreadable(files):
     names = "<br>".join(frappe.utils.escape_html(f.file_name) for f in files)
-    frappe.throw(_("These documents can't be read. They may be missing, damaged or password-protected. Upload them again:") + "<br>" + names)
+    frappe.throw(_("Unreadable documents. Upload them again:") + "<br>" + names)
 
 def _get_sorted_ird_files(docname):
     frappe.get_doc("IRD Certification", docname).check_permission("read")

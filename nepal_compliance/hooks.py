@@ -39,14 +39,14 @@ app_include_js = [
     "/assets/nepal_compliance/js/filter_patch.js",
     "/assets/nepal_compliance/js/formatter.js",
     "/assets/nepal_compliance/js/report_filter.js?v=popover-1",
-    "/assets/nepal_compliance/js/ird_bs_dates.js?v=bs-ad-switch-1",
+    "/assets/nepal_compliance/js/ird_bs_dates.js?v=bs-ad-switch-2",
     "/assets/nepal_compliance/js/ird_month_picker.js",
     "/assets/nepal_compliance/js/ird_register.js?v=ird-checks-1",
     "/assets/nepal_compliance/js/icon_patch.js",
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
     "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-5",
     "/assets/nepal_compliance/js/navbar_nepali_date.js?v=2",
-    "/assets/nepal_compliance/js/policy_viewer.js?v=4"]
+    "/assets/nepal_compliance/js/policy_viewer.js?v=5"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 extend_bootinfo = ["nepal_compliance.boot.set_app_logo", "nepal_compliance.whats_new.set_whats_new"]
