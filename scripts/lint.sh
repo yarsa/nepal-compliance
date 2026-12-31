@@ -51,7 +51,11 @@ else
 fi
 
 # a clean checkout with the rules inside, as in CI
-git clone -q --shared --no-checkout "$root" "$work/repo" || exit 2
+objects=$(cd "$(git rev-parse --git-path objects)" && pwd) || exit 2
+git init -q "$work/repo" || exit 2
+# borrow this repo's objects; git clone would leave them out when the repo is shallow
+echo "$objects" > "$work/repo/.git/objects/info/alternates"
+[ -f "$objects/../shallow" ] && cp "$objects/../shallow" "$work/repo/.git/shallow"
 cd "$work/repo" || exit 2
 git -c advice.detachedHead=false checkout -q "$commit" || exit 2
 

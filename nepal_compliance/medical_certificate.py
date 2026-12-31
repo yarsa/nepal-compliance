@@ -3,7 +3,7 @@ import os
 import frappe
 from frappe import _
 from frappe.core.doctype.file.file import URL_PREFIXES
-from frappe.utils import cint, get_files_path
+from frappe.utils import cint, get_files_path, get_link_to_form
 
 DOCTYPE = "Leave Application"
 
@@ -17,8 +17,11 @@ def check_medical_certificate(doc, method=None):
     doc.medical_certificate_required = cint(bool(leave) and leave.total_consecutive_leaves > days)
     if not doc.medical_certificate_required or doc.status not in ("Open", "Approved"):
         return
-    if any(is_public(file) for file in get_files([doc.name])):
-        message = _("A file on this leave is public. Please remove it and attach it again as private.")
+    public_file = next((file for file in get_files(names) if is_public(file)), None)
+    if public_file:
+        message = _("A file on {0} is public. Please remove it and attach it again as private.").format(
+            get_link_to_form(DOCTYPE, public_file.attached_to_name)
+        )
     elif not has_certificate(doc, names):
         message = _("Leave of more than {0} days needs a medical certificate. Please attach it, or tick {1}.").format(
             days, frappe.bold(_("Medical Certificate Handed In on Paper"))
@@ -37,7 +40,7 @@ def get_files(names):
     return frappe.get_all(
         "File",
         {"attached_to_doctype": DOCTYPE, "attached_to_name": ["in", names]},
-        ["name", "is_private", "file_url"],
+        ["name", "is_private", "file_url", "attached_to_name"],
     )
 
 

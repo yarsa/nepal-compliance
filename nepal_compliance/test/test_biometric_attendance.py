@@ -2,6 +2,7 @@ from datetime import timedelta
 
 import frappe
 from erpnext.setup.doctype.employee.test_employee import make_employee
+from frappe.auth import validate_api_key_secret
 from frappe.permissions import AUTOMATIC_ROLES
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, get_datetime, now_datetime
@@ -223,6 +224,13 @@ class TestBiometricAttendance(FrappeTestCase):
         settings.api_user = "bio-admin@example.com"
         self.assertRaisesRegex(frappe.ValidationError, "same email as Administrator", settings.save)
 
+    def sign_in_with(self, config):
+        keys = dict(line.split(" = ", 1) for line in config.splitlines() if " = " in line)
+        frappe.local.login_manager = frappe._dict(user="Guest")
+        frappe.set_user("Guest")
+        validate_api_key_secret(keys["api_key"], keys["api_secret"])
+        return frappe.session.user
+
     def test_sync_tool_config_always_has_the_secret(self):
         bot = make_user("bio-existing-bot@example.com", ["Biometric Sync Tool"])
         frappe.db.set_value("User", bot, "api_key", "existing-key")
@@ -239,7 +247,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertNotEqual(secret, "existing-secret")
         self.assertIn(f"api_key = existing-key\napi_secret = {secret}\n", rotated)
 
-        frappe.set_user(bot)
+        self.assertEqual(self.sign_in_with(rotated), bot)
         self.assertEqual(receive_punches(self.device, [])["received"], 0)
 
     def test_sync_tool_config_creates_keys_for_a_user_without_them(self):
@@ -249,7 +257,8 @@ class TestBiometricAttendance(FrappeTestCase):
         config = get_sync_tool_config()["config"]
         key = frappe.db.get_value("User", bot, "api_key")
         self.assertTrue(key)
-        self.assertRegex(config, rf"api_key = {key}\napi_secret = \w+\n")
+        self.assertIn(f"api_key = {key}\n", config)
+        self.assertEqual(self.sign_in_with(config), bot)
 
     def test_api_user_must_be_able_to_send_punches(self):
         settings = frappe.get_single("Biometric Settings")
