@@ -15,7 +15,8 @@ class PolicyDocument(Document):
         if self.document_type == GOVERNMENT_NOTICE:
             self.company = None
         if self.is_standard:
-            return self.block_standard_change()
+            self.block_standard_change()
+            return
         self.title = self.title.strip()
         if self.document_type != GOVERNMENT_NOTICE:
             self.source_url = None
@@ -32,6 +33,16 @@ class PolicyDocument(Document):
 
     def on_update(self):
         notify_staff(self)
+
+    def on_change(self):
+        # Frappe always lets a file's owner open it, even after they leave the company
+        frappe.db.set_value(
+            "File",
+            {"attached_to_doctype": self.doctype, "attached_to_name": self.name},
+            "owner",
+            "Administrator",
+            update_modified=False,
+        )
 
     def on_trash(self):
         if self.is_standard:

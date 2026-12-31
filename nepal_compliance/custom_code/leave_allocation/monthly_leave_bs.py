@@ -83,7 +83,8 @@ def update_allocation(doc, amount_to_add):
         return False
 
     current_allocated = doc.total_leaves_allocated or 0
-    if leave_type_doc.name == HOME_LEAVE:
+    # Maximum Leave Allocation counts carried-forward days too; the yearly limit doesn't
+    if not leave_type_doc.max_leaves_allowed:
         current_allocated -= doc.unused_leaves or 0
 
     if current_allocated >= max_allowed:

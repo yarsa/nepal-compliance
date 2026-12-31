@@ -31,8 +31,10 @@ def get_monthly_basic(employee, salary_structure, on_date):
     muted = frappe.flags.mute_messages
     frappe.flags.mute_messages = True
     try:
+        slip = frappe.new_doc("Salary Slip")
+        slip.flags.assignment_date = on_date
         slip = _make_salary_slip(
-            salary_structure, employee=employee, posting_date=on_date, for_preview=1, ignore_permissions=True
+            salary_structure, slip, employee=employee, posting_date=on_date, for_preview=1, ignore_permissions=True
         )
     finally:
         frappe.flags.mute_messages = muted

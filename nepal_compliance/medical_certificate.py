@@ -8,6 +8,8 @@ DOCTYPE = "Leave Application"
 def check_medical_certificate(doc, method=None):
     """Leave Application validate: ask for the certificate on saving, require it on approval."""
     days = get_certificate_days(doc.leave_type)
+    if days and not doc.is_new():
+        make_files_private(doc.name)
     leave = doc.get_consecutive_leave_details() if days else None
     doc.medical_certificate_required = cint(bool(leave) and leave.total_consecutive_leaves > days)
     if not doc.medical_certificate_required or doc.status not in ("Open", "Approved"):
@@ -23,6 +25,21 @@ def check_medical_certificate(doc, method=None):
     if doc.status == "Approved" and approving:
         frappe.throw(message, title=_("Medical Certificate"))
     frappe.msgprint(message, title=_("Medical Certificate"), indicator="blue")
+
+
+def make_files_private(name):
+    """Files attached before the leave type was changed to this one may still be public."""
+    for file_name in frappe.get_all(
+        "File", {"attached_to_doctype": DOCTYPE, "attached_to_name": name, "is_private": 0}, pluck="name"
+    ):
+        file = frappe.get_doc("File", file_name)
+        used_elsewhere = frappe.db.exists(
+            "File", {"file_url": file.file_url, "attached_to_doctype": ["not in", ["", DOCTYPE]]}
+        )
+        if file.is_private or file.is_remote_file or used_elsewhere or not file.exists_on_disk():
+            continue
+        file.is_private = 1
+        file.save(ignore_permissions=True)
 
 
 def get_certificate_days(leave_type):

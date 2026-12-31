@@ -19,6 +19,24 @@ class CustomSalarySlip(SalarySlip):
                 indicator="blue",
             )
 
+    def set_salary_structure_assignment(self):
+        if not self.flags.assignment_date:
+            super().set_salary_structure_assignment()
+            return
+        # a leave payout uses the salary on its own date, not at the start of the month
+        self._salary_structure_assignment = frappe.db.get_value(
+            "Salary Structure Assignment",
+            {
+                "employee": self.employee,
+                "salary_structure": self.salary_structure,
+                "from_date": ["<=", self.flags.assignment_date],
+                "docstatus": 1,
+            },
+            "*",
+            order_by="from_date desc",
+            as_dict=True,
+        )
+
     def eval_condition_and_formula(self, struct_row, data):
         amount = super().eval_condition_and_formula(struct_row, data)
         if struct_row.salary_component in ("Income Tax Married", "Income Tax Unmarried"):
@@ -47,6 +65,10 @@ class CustomSalarySlip(SalarySlip):
         with_payout = frappe._dict(data, taxable_salary=flt(data.taxable_salary) + payout / 12)
         tax = _safe_eval(struct_row.formula, self.whitelisted_globals, data)
         extra = 12 * (_safe_eval(struct_row.formula, self.whitelisted_globals, with_payout) - tax)
+        # HRMS then lowers such a row for unpaid days, but the payout is paid in full
+        prorated = frappe.get_cached_value("Salary Component", struct_row.salary_component, "depends_on_payment_days")
+        if prorated and self.payment_days and self.total_working_days:
+            extra *= flt(self.total_working_days) / flt(self.payment_days)
         amount = data[struct_row.abbr] = flt(amount + extra, struct_row.precision("amount"))
         return amount
 
@@ -68,7 +90,8 @@ class CustomSalarySlip(SalarySlip):
 
     def add_tax_components(self):
         if not self.is_taxed_by_formula():
-            return super().add_tax_components()
+            super().add_tax_components()
+            return
 
         # HRMS adds TDS when the structure has none, which would tax the employee twice
         self._component_based_variable_tax = {}

@@ -203,7 +203,8 @@ def download_notice(name):
     try:
         content = download_pdf(notice["pdf_url"])
         if hashlib.sha256(content).hexdigest() != notice["sha256"]:
-            return set_fetch_error(name, "changed")
+            set_fetch_error(name, "changed")
+            return
         file = frappe.get_doc({
             "doctype": "File", "file_name": notice["file_name"], "content": content, "is_private": 1,
             "attached_to_doctype": DOCTYPE, "attached_to_name": name, "attached_to_field": "file",
@@ -242,6 +243,8 @@ def set_fetch_error(name, reason):
 @frappe.whitelist()
 def get_documents() -> dict:
     """Return the documents the user may read, one entry per title with its other versions."""
+    if not frappe.has_permission(DOCTYPE):
+        return {"documents": [], "can_add": False}
     fields = ["name", "title", "document_type", "company", "file", "applies_from", "source_url", "note", "is_standard"]
     is_hr = bool(HR_ROLES.intersection(frappe.get_roles()))
     rows = frappe.get_list(

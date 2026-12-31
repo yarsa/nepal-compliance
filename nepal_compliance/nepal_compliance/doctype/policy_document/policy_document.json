@@ -104,7 +104,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-30 20:00:00.000000",
+ "modified": "2026-12-31 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Policy Document",
@@ -139,7 +139,15 @@
   },
   {
    "read": 1,
-   "role": "All"
+   "role": "Employee"
+  },
+  {
+   "read": 1,
+   "role": "Employee Self Service"
+  },
+  {
+   "read": 1,
+   "role": "Desk User"
   }
  ],
  "search_fields": "document_type,company",

@@ -368,7 +368,7 @@
    "label": "Payroll"
   },
   {
-   "description": "Salary slips use at least this basic salary. Part-time employees are not checked. Set to 0 to turn off.",
+   "description": "Salary slips use at least this basic salary. Not used for part-time employees, or when the whole salary is below the minimum. Set to 0 to turn off.",
    "fieldname": "minimum_wage_section",
    "fieldtype": "Section Break",
    "label": "Minimum Wage"
@@ -484,7 +484,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 14:00:00.000000",
+ "modified": "2026-12-31 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance Settings",
