@@ -60,7 +60,7 @@ def attach_invoice_pdf(doc, method=None):
         _not_attached(
             doc,
             _(
-                "{0} doesn't print both copies. Attach them by hand."
+                "{0} must print a TAX INVOICE page, then an INVOICE page. Attach the copies by hand."
             ).format(frappe.bold(print_format)),
             with_traceback=False,
         )

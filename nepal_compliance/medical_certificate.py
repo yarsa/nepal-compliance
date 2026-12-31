@@ -19,7 +19,7 @@ def check_medical_certificate(doc, method=None):
         return
     public_file = next((file for file in get_files(names) if is_public(file)), None)
     if public_file:
-        message = _("Attach the file on {0} again as private").format(
+        message = _("Remove the public file on {0}, then attach it again as private").format(
             get_link_to_form(DOCTYPE, public_file.attached_to_name)
         )
     elif not has_certificate(doc, names):

@@ -106,7 +106,7 @@ class TestAttachInvoicePdf(unittest.TestCase):
         run = self._attach(rendered=_pdf(["INVOICE", "COPY OF ORIGINAL 1"]))
 
         self.assertNotIn("Use VAT Invoice - Standard", run.msgprint.call_args.args[0])
-        self.assertIn("doesn't print both copies", run.msgprint.call_args.args[0])
+        self.assertIn("must print a TAX INVOICE page, then an INVOICE page", run.msgprint.call_args.args[0])
 
     def test_vat_credit_note_gets_the_whole_pdf_as_its_tax_invoice(self):
         pdf = _pdf(["CREDIT NOTE", "Against: SINV-1"])

@@ -323,7 +323,7 @@ function show_taxable_summary_help() {
 				"Duty and excise are part of the taxable amount when VAT is charged on them"
 			)}</p>
 			<p>${__(
-				"Differences below 1 are ignored"
+				"Summary differences below 1 are ignored"
 			)}</p>
 			<p>${__(
 				"Ledger entries are not changed"
