@@ -35,9 +35,9 @@ def get_minimum_wage(employee, on_date=None, currency=None):
 
 
 def get_minimum_basic(employee, on_date=None, currency=None):
-    """Return the lowest basic salary allowed, or 0 when the whole salary is under the minimum wage."""
-    basic, total = get_minimum_wage(employee, on_date, currency)
-    return basic if get_salary(employee) >= total else 0
+    """Return the lowest basic salary allowed, or 0 when the whole salary is too low to hold it."""
+    basic = get_minimum_wage(employee, on_date, currency)[0]
+    return basic if get_salary(employee) >= basic else 0
 
 
 def get_salary(employee):

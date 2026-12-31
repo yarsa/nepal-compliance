@@ -51,7 +51,7 @@ class CustomSalarySlip(SalarySlip):
         ):
             return amount
 
-        minimum = get_minimum_basic(data, self.end_date, self.currency)
+        minimum = get_minimum_basic(data, self.flags.assignment_date or self.end_date, self.currency)
         if amount < minimum:
             amount = data[struct_row.abbr] = self.flags.basic_raised_to = minimum
         return amount
@@ -59,7 +59,13 @@ class CustomSalarySlip(SalarySlip):
     def add_tax_on_leave_payout(self, struct_row, data, amount):
         """The formula takes a month as 1/12 of the year, so tax this one-off payout for the year instead."""
         payout = sum(flt(row.amount) for row in self.earnings if row.salary_component == LEAVE_ENCASHMENT)
-        if not payout or amount is None or not struct_row.formula or not self.is_taxed_by_formula():
+        if (
+            not payout
+            or amount is None
+            or not struct_row.amount_based_on_formula
+            or not struct_row.formula
+            or not self.is_taxed_by_formula()
+        ):
             return amount
 
         with_payout = frappe._dict(data, taxable_salary=flt(data.taxable_salary) + payout / 12)
