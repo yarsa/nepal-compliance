@@ -44,3 +44,4 @@ nepal_compliance.patches.set_default_minimum_wage
 nepal_compliance.patches.allow_long_sick_leave
 nepal_compliance.patches.carry_forward_home_leave
 nepal_compliance.patches.add_government_notices
+nepal_compliance.patches.sync_field_descriptions #2026-12-31
