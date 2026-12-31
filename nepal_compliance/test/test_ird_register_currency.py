@@ -2,10 +2,10 @@ import json
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import flt
 
-from nepal_compliance.ird_checks import check_amounts
+from nepal_compliance.ird_checks import check_amounts, decorate_rows
 from nepal_compliance.nepal_compliance.report.purchase_register_ird import purchase_register_ird
 from nepal_compliance.nepal_compliance.report.purchase_return_register_ird import purchase_return_register_ird
 from nepal_compliance.nepal_compliance.report.sales_register_ird import sales_register_ird
@@ -37,6 +37,8 @@ def make_invoice(doctype, net, vat_rate=0, is_return=0, country="Germany"):
             "grand_total": net + vat,
             "base_grand_total": (net + vat) * RATE,
             "summary_grand_total": net + vat,
+            "total_taxes_and_charges": vat,
+            "base_total_taxes_and_charges": vat * RATE,
             "taxable_amount": net if vat else 0,
             "non_taxable_amount": 0 if vat else net,
             "vat_amount": vat,
@@ -99,6 +101,28 @@ class TestIrdRegisterCurrency(FrappeTestCase):
         row = self.row(purchase_return_register_ird, make_invoice("Purchase Invoice", 2000, vat_rate=13, is_return=1))
         self.assertEqual(row["total"], 287000 + 37310)
         self.assertEqual(row["taxable_import_non_capital_amount"], 287000)
+
+    def test_legacy_calculation_keeps_the_invoice_currency(self):
+        registers = (
+            (sales_register_ird, "Sales Invoice", 0, 1130),
+            (sales_return_register_ird, "Sales Invoice", 1, 1000),  # one row per item, without VAT
+            (purchase_register_ird, "Purchase Invoice", 0, 1130),
+            (purchase_return_register_ird, "Purchase Invoice", 1, 1130),
+        )
+        # another test adds up every return in the period
+        frappe.db.savepoint("legacy")
+        self.addCleanup(frappe.db.rollback, save_point="legacy")
+        settings = {"use_legacy_ird_report_calculation": 1, "enable_total_amount_check": 1}
+        with change_settings("Nepal Compliance Settings", settings), patch.object(
+            purchase_register_ird, "resolve_ird_fiscal_year_start", return_value=None
+        ):
+            for report, doctype, is_return, total in registers:
+                with self.subTest(report=report.__name__.rsplit(".", 1)[-1]):
+                    name = make_invoice(doctype, 1000, vat_rate=13, is_return=is_return, country="Nepal")
+                    row = self.row(report, name)
+                    self.assertEqual((row["total"], row["taxable_amount"], row["tax_amount"]), (total, 1000, 130))
+                    if not is_return:
+                        self.assertNotIn("total_mismatch", decorate_rows([row], doctype)[0]["compliance_error_codes"])
 
     def test_total_check_compares_in_the_invoice_currency(self):
         context = frappe._dict(
