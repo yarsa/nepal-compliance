@@ -220,6 +220,7 @@ doc_events = {
             "nepal_compliance.medical_certificate.require_private_certificate",
             "nepal_compliance.policy_documents.require_private_policy",
         ],
+        "after_insert": "nepal_compliance.policy_documents.on_file_added",
     },
     "Leave Application": {
         "validate": "nepal_compliance.medical_certificate.check_medical_certificate",

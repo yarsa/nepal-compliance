@@ -113,6 +113,19 @@ def require_private_policy(doc, method=None):
         frappe.throw(_("Please keep policy files private, so only your company's staff can open them."))
 
 
+def take_file_ownership(filters):
+    """Frappe always lets a file's owner open it, even after they leave the company."""
+    names = frappe.get_all("File", {"owner": ["!=", "Administrator"], **filters}, pluck="name")
+    if names:
+        frappe.db.set_value("File", {"name": ["in", names]}, "owner", "Administrator", update_modified=False)
+
+
+def on_file_added(doc, method=None):
+    """File after_insert: a file added from the sidebar of a saved policy."""
+    if doc.attached_to_doctype == DOCTYPE and frappe.db.exists(DOCTYPE, doc.attached_to_name):
+        take_file_ownership({"name": doc.name})
+
+
 def notify_staff(doc):
     """Tell the company's active staff once, when a version of their policy comes into force."""
     today = getdate(nowdate())

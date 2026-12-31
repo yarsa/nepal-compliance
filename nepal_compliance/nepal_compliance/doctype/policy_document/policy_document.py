@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import getdate, nowdate, validate_url
 
-from nepal_compliance.policy_documents import GOVERNMENT_NOTICE, notify_staff
+from nepal_compliance.policy_documents import GOVERNMENT_NOTICE, notify_staff, take_file_ownership
 from nepal_compliance.print_seal import _check_file_access, _make_private
 
 
@@ -35,14 +35,12 @@ class PolicyDocument(Document):
         notify_staff(self)
 
     def on_change(self):
-        # Frappe always lets a file's owner open it, even after they leave the company
-        frappe.db.set_value(
-            "File",
-            {"attached_to_doctype": self.doctype, "attached_to_name": self.name},
-            "owner",
-            "Administrator",
-            update_modified=False,
-        )
+        take_file_ownership({"attached_to_doctype": self.doctype, "attached_to_name": self.name})
+        if self.file:
+            # the same PDF uploaded twice leaves a second File with this URL
+            take_file_ownership(
+                {"file_url": self.file, "owner": frappe.session.user, "attached_to_doctype": ["in", ["", self.doctype]]}
+            )
 
     def on_trash(self):
         if self.is_standard:
