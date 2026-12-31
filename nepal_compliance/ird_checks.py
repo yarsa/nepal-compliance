@@ -237,6 +237,8 @@ def check_amounts(context, settings):
         matches_total = abs(total - expected_total) < MONEY_TOLERANCE + drift
         if not matches_total and not context.get("disable_rounded_total"):
             rounded_total = flt(total, 0)
+            # half a paisa of VAT rounding can decide which whole number the bill rounds to
+            drift = max(drift, 0.005)
             matches_total = (
                 abs(total - rounded_total) < MONEY_TOLERANCE
                 and flt(bill - drift, 0) <= rounded_total <= flt(bill + drift, 0)
@@ -688,6 +690,10 @@ def decorate_rows(rows, doctype, filters=None):
     settings = frappe.get_cached_doc("Nepal Compliance Settings")
     contexts = _invoice_contexts(doctype, names, settings)
     _report_check_amounts(rows, contexts)
+    if settings.get("use_legacy_ird_report_calculation"):
+        # its rows are in the invoice currency already
+        for context in contexts.values():
+            context.conversion_rate = 1
     hover_items = _invoice_hover_items(doctype, contexts)
     for name, items in hover_items.items():
         contexts[name].item_count = len(items)
