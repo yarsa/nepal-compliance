@@ -5,7 +5,7 @@ from erpnext.setup.doctype.employee.test_employee import make_employee
 from frappe.permissions import AUTOMATIC_ROLES
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, get_datetime, now_datetime
-from frappe.utils.password import get_decrypted_password, set_encrypted_password
+from frappe.utils.password import set_encrypted_password
 
 from nepal_compliance.biometric_attendance import check_device_sync, delete_old_logs, receive_punches, retry_logs, create_api_user, get_sync_tool_config, get_sync_tool_devices
 
@@ -235,7 +235,7 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertIn("api_key = existing-key\napi_secret = existing-secret\n", config)
 
         rotated = get_sync_tool_config(new_keys=1)["config"]
-        secret = get_decrypted_password("User", bot, "api_secret")
+        secret = rotated.split("api_secret = ")[1].splitlines()[0]
         self.assertNotEqual(secret, "existing-secret")
         self.assertIn(f"api_key = existing-key\napi_secret = {secret}\n", rotated)
 
@@ -249,7 +249,7 @@ class TestBiometricAttendance(FrappeTestCase):
         config = get_sync_tool_config()["config"]
         key = frappe.db.get_value("User", bot, "api_key")
         self.assertTrue(key)
-        self.assertIn(f"api_key = {key}\napi_secret = {get_decrypted_password('User', bot, 'api_secret')}\n", config)
+        self.assertRegex(config, rf"api_key = {key}\napi_secret = \w+\n")
 
     def test_api_user_must_be_able_to_send_punches(self):
         settings = frappe.get_single("Biometric Settings")
