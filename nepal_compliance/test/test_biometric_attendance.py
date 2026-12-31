@@ -6,7 +6,7 @@ from frappe.auth import validate_api_key_secret
 from frappe.permissions import AUTOMATIC_ROLES
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, get_datetime, now_datetime
-from frappe.utils.password import set_encrypted_password
+from frappe.utils.password import Auth, set_encrypted_password
 
 from nepal_compliance.biometric_attendance import check_device_sync, delete_old_logs, receive_punches, retry_logs, create_api_user, get_sync_tool_config, get_sync_tool_devices
 
@@ -249,6 +249,25 @@ class TestBiometricAttendance(FrappeTestCase):
 
         self.assertEqual(self.sign_in_with(rotated), bot)
         self.assertEqual(receive_punches(self.device, [])["received"], 0)
+
+    def test_sync_tool_config_keeps_a_secret_that_cannot_be_shown(self):
+        bot = make_user("bio-hashed-bot@example.com", ["Biometric Sync Tool"])
+        frappe.db.set_value("User", bot, "api_key", "hashed-key")
+        # Frappe 15.133 and later store only a hash
+        frappe.qb.into(Auth).columns(Auth.doctype, Auth.name, Auth.fieldname, Auth.password, Auth.encrypted).insert(
+            "User", bot, "api_secret", "stored-hash", 0
+        ).run()
+        frappe.db.set_single_value("Biometric Settings", "api_user", bot)
+
+        result = get_sync_tool_config()
+        self.assertEqual(result["secret_hidden"], 1)
+        self.assertIn("api_key = hashed-key\n", result["config"])
+        self.assertNotIn("stored-hash", result["config"])
+        self.assertEqual(frappe.db.get_value("User", bot, "api_key"), "hashed-key")
+        stored = frappe.qb.from_(Auth).select(Auth.password, Auth.encrypted).where(
+            (Auth.doctype == "User") & (Auth.name == bot) & (Auth.fieldname == "api_secret")
+        ).run()
+        self.assertEqual(stored, (("stored-hash", 0),))
 
     def test_sync_tool_config_creates_keys_for_a_user_without_them(self):
         bot = make_user("bio-keyless-bot@example.com", ["Biometric Sync Tool"])
