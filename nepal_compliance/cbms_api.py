@@ -52,7 +52,7 @@ def is_site_copy(settings=None):
 
 
 def site_copy_message():
-    return _("This looks like a copy of your live site, so nothing is sent to IRD. If it is the live site, confirm that in CBMS Settings.")
+    return _("Not sent: this looks like a copy of the live site. See CBMS Settings.")
 
 
 def note_connection(reached):
@@ -207,16 +207,16 @@ def check_buyer_pan(doc, submitted=False):
     pans = buyer_pans(doc)
     if pans and not any(clean_pan(pan) for pan in pans):
         if submitted:
-            message = _("{1} is not a valid Nepali PAN. Correct the Tax ID of {0}, or if the buyer is outside Nepal, set their country with IRD Country Correction. Then try again.")
+            message = _("{1} is not a valid PAN. Correct {0}'s Tax ID, or use IRD Country Correction for a foreign buyer.")
         else:
-            message = _("{1} is not a valid Nepali PAN. Correct the Tax ID of {0}, or if the buyer is outside Nepal, select their address on the invoice. Then try again.")
+            message = _("{1} is not a valid PAN. Correct {0}'s Tax ID, or select a foreign buyer's address.")
         frappe.throw(message.format(doc.customer, frappe.utils.escape_html(pans[0])), title=_("Invalid Customer PAN"))
 
 
 def check_original_invoice(doc):
     if doc.is_return and not doc.return_against:
         frappe.throw(
-            _("IRD accepts a credit note only against its original invoice. Open that invoice and use Create > Return / Credit Note instead of this one."),
+            _("Create the credit note from the original invoice"),
             title=_("Original Invoice Missing"),
         )
 
@@ -283,7 +283,7 @@ class CBMSIntegration:
             ]):
                 return {
                     "status": "configuration_error",
-                    "message": _("CBMS is enabled but configuration is incomplete. Please fill all required fields in CBMS Settings.")
+                    "message": _("Complete the CBMS Settings first")
                 }
 
             return {
@@ -561,7 +561,7 @@ def check_can_send(invoice_name: str) -> None:
     if invoice and (invoice.docstatus != 1 or invoice.cbms_status not in (None, "", "Failed")):
         frappe.throw(_("Only a submitted invoice that is not already sent or queued can be sent to IRD CBMS."))
     if invoice and invoice.is_return and retry and retry.may_be_saved:
-        frappe.throw(_("IRD may already have credit note {0}. Check the taxpayer portal, then use Confirm IRD Status on it.").format(frappe.bold(invoice_name)))
+        frappe.throw(_("IRD may already have {0}. Use Confirm IRD Status.").format(frappe.bold(invoice_name)))
 
 
 def unclear_credit_notes():
@@ -685,9 +685,9 @@ def sync_failed_cbms_invoices():
             queue="long", job_id=RETRY_JOB_ID, deduplicate=True, enqueue_after_commit=True,
         )
 
-    message = _("{0} invoice(s) will be sent to IRD one at a time in the background. Refresh the page to see the result.").format(len(failed_invoices))
+    message = _("{0} invoice(s) are being sent. Refresh to see the result.").format(len(failed_invoices))
     if unclear:
-        message += "<br>" + _("{0} credit note(s) left out, because IRD may already have them. Open each one and use Confirm IRD Status.").format(len(unclear))
+        message += "<br>" + _("{0} credit note(s) left out. Use Confirm IRD Status.").format(len(unclear))
     frappe.msgprint(message)
 
 
@@ -800,7 +800,7 @@ def notify_failed_invoices():
             continue
         # a long list of names doesn't fit in a link
         filters = {"name": json.dumps(["in", readable])} if len(readable) <= 50 else {"docstatus": 1, "cbms_status": "Failed"}
-        subject = _("IRD has not accepted {0} invoice(s), and they are not sent again automatically. Read the CBMS Response on each to see why.")
+        subject = _("{0} invoice(s) not accepted by IRD. See the CBMS Response.")
         enqueue_create_notification(user, {**notice, "subject": subject.format(len(readable)), "link": f"/app/sales-invoice?{urlencode(filters)}"})
 
 
@@ -874,11 +874,11 @@ def block_cancel_after_cbms(doc, method=None):
     if doc.cbms_status == "Failed":
         if not get_retry(doc.name).may_be_saved:
             return
-        message = _("IRD CBMS gave no clear answer for {0} and may already have it, so it cannot be cancelled. Check the taxpayer portal, then an Accounts Manager can use Confirm IRD Status on it.")
+        message = _("IRD may already have {0}. Use Confirm IRD Status before cancelling.")
     elif doc.cbms_status == "Pending":
-        message = _("{0} is being sent to IRD CBMS, so it cannot be cancelled. Once it is sent, make a Sales Return for it instead.")
+        message = _("{0} is being sent to IRD. Make a Sales Return after that.")
     elif doc.is_return:
-        message = _("IRD CBMS already has credit note {0}, so it cannot be cancelled. Make a new Sales Invoice to reverse it.")
+        message = _("IRD already has {0}. Make a new Sales Invoice instead.")
     else:
-        message = _("IRD CBMS already has invoice {0}, so it cannot be cancelled. Make a Sales Return (credit note) for it instead.")
+        message = _("IRD already has {0}. Make a Sales Return instead.")
     frappe.throw(message.format(frappe.bold(doc.name)), title=_("May Be Reported to IRD") if doc.cbms_status == "Failed" else _("Reported to IRD"))

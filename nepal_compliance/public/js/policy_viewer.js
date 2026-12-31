@@ -9,7 +9,7 @@ frappe.provide("nepal_compliance.policies");
 	const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 	const FETCH_ERRORS = {
 		unreachable: __("Couldn't reach the government site. Please try again later."),
-		changed: __("The government's PDF has changed. Please check it on their site, then add it as a newer version."),
+		changed: __("The government's PDF has changed. Add it as a newer version."),
 		not_saved: __("Couldn't save the PDF. Please try again later."),
 	};
 	const starts = (doc) => __("Applies from {0}", [doc.applies_from_label]);
@@ -51,7 +51,7 @@ frappe.provide("nepal_compliance.policies");
 
 			this.body.html(`<div class="nc-policies-layout">
 				<nav class="nc-policies-list">
-					${can_add && !policies.length ? `<p class="nc-policies-hint">${__("Add your HR policy so everyone can find it.")}</p>` : ""}
+					${can_add && !policies.length ? `<p class="nc-policies-hint">${__("Add your HR policy")}</p>` : ""}
 					${sections.map(([title, docs]) => `<div class="nc-policies-heading">${esc(title)}</div>${docs.map((doc) => this.item(doc)).join("")}`).join("")}
 					${can_add ? `<div class="nc-policies-actions">
 						<button type="button" class="btn btn-default btn-xs" data-action="add">${__("Add Document")}</button>
@@ -105,11 +105,11 @@ frappe.provide("nepal_compliance.policies");
 		not_fetched(doc) {
 			const error = FETCH_ERRORS[doc.fetch_state];
 			const button = (label) => `<button type="button" class="btn btn-primary btn-sm" data-action="fetch">${label}</button>`;
-			let html = `<p>${__("This PDF isn't on your site yet. Please ask HR to fetch it.")}</p>`;
+			let html = `<p>${__("Not on this site yet. Ask HR.")}</p>`;
 			if (doc.fetch_state === "slow") html = `<p>${__("Still fetching. Please check back in a moment.")}</p>`;
 			else if (doc.fetch_state === "fetching") html = `<p>${__("Fetching the PDF…")}</p>`;
 			else if (this.can_add && error) html = `<p>${error}</p>${doc.fetch_state === "changed" ? "" : button(__("Try Again"))}`;
-			else if (this.can_add) html = `<p>${__("This PDF isn't on your site yet. Fetch it once, and all staff can read it here.")}</p>${button(__("Fetch PDF"))}`;
+			else if (this.can_add) html = `<p>${__("Not on this site yet")}</p>${button(__("Fetch PDF"))}`;
 			return `<div class="nc-policies-empty nc-policies-fetch" role="status">${html}</div>`;
 		}
 

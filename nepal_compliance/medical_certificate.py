@@ -19,11 +19,11 @@ def check_medical_certificate(doc, method=None):
         return
     public_file = next((file for file in get_files(names) if is_public(file)), None)
     if public_file:
-        message = _("A file on {0} is public. Please remove it and attach it again as private.").format(
+        message = _("Remove the public file on {0}, then attach it again as private").format(
             get_link_to_form(DOCTYPE, public_file.attached_to_name)
         )
     elif not has_certificate(doc, names):
-        message = _("Leave of more than {0} days needs a medical certificate. Please attach it, or tick {1}.").format(
+        message = _("More than {0} days needs a medical certificate. Attach it or tick {1}.").format(
             days, frappe.bold(_("Medical Certificate Handed In on Paper"))
         )
     else:
@@ -105,4 +105,4 @@ def require_private_certificate(doc, method=None):
         return
     leave_types = frappe.get_all(DOCTYPE, {"name": ["in", names]}, pluck="leave_type", distinct=True)
     if any(get_certificate_days(leave_type) for leave_type in leave_types):
-        frappe.throw(_("Please keep files for this leave private, as they may hold health information."))
+        frappe.throw(_("Keep files on this leave private"))

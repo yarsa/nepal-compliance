@@ -47,7 +47,7 @@ def download_attached_invoices(names: str | list, copies: str = "both"):
     if unreadable:
         frappe.clear_messages()
         frappe.throw(
-            _("The attached copy of these invoices is missing, damaged or password-protected: {0}. Attach it again, or leave them out.").format(
+            _("Missing or unreadable copies: {0}. Attach them again or leave them out.").format(
                 ", ".join(frappe.utils.escape_html(name) for name in dict.fromkeys(unreadable))
             )
         )

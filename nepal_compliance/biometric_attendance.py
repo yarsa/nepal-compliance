@@ -162,8 +162,7 @@ def check_serial_number(device, serial_number):
         if device.serial_number:
             frappe.throw(
                 _(
-                    "The sync tool couldn't read the serial number of Attendance Device {0}, so its punches weren't saved. "
-                    "It tries again on the next sync."
+                    "Serial number of {0} not read. It tries again on the next sync."
                 ).format(device.name),
                 title=_("Serial Number Not Read"),
             )
@@ -173,8 +172,7 @@ def check_serial_number(device, serial_number):
     elif device.serial_number != serial_number:
         frappe.throw(
             _(
-                "Attendance Device {0} belongs to the device with serial number {1}, but these punches came from {2}. "
-                "Check the IP of Attendance Device {0}. If the device was replaced, clear its Serial Number."
+                "{0} has serial number {1}, but these punches came from {2}. Check its IP."
             ).format(device.name, device.serial_number, serial_number),
             title=_("Wrong Device"),
         )

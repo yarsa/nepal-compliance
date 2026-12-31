@@ -104,11 +104,11 @@ function ird_render_overview(frm) {
 	const { documents, done, total, next } = ird_counts(frm);
 	const ready = done === total;
 	const line = ready
-		? __("All 25 documents are in. Download the package and take it to your IRD office with the pen drive.")
+		? __("All documents are ready. Download the package.")
 		: !masters_created
-			? __("Start with the test data. IRD watches you make invoices with it, and most software outputs are printed from it.")
+			? __("Create the test data first")
 			: !done
-				? __("Test data is ready. Now collect the 25 documents IRD asks for, one file each.")
+				? __("Now add the documents, one file each")
 				: __("Next: {0}.", [documents[next].en]);
 	const r = 26;
 	const c = 2 * Math.PI * r;
@@ -321,7 +321,7 @@ function ird_confirm_company(frm, proceed) {
 	frappe.warn(
 		__("Use {0} for test data?", [frm.doc.company]),
 		__(
-			"Test invoices take numbers from {0}'s invoice series. Clearing them later leaves gaps in that numbering, which IRD registers report. Leave Company empty to use Test Pvt Ltd instead.",
+			"Leaves gaps in {0}'s invoice numbers. Leave Company blank to avoid this.",
 			[ird_esc(frm.doc.company)]
 		),
 		proceed,

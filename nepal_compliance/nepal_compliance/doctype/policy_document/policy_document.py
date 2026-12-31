@@ -48,7 +48,7 @@ class PolicyDocument(Document):
 
     def block_standard_change(self):
         if not self.flags.from_app:
-            frappe.throw(_("This document was added by the app and can't be changed. Please add a newer one with the same title instead."))
+            frappe.throw(_("Locked. Add a newer version instead."))
 
     def check_file(self):
         _check_file_access(self.file)

@@ -24,7 +24,7 @@
    "reqd": 1,
    "in_list_view": 1,
    "default": "HR Policy",
-   "description": "Use the same title again to publish a newer version."
+   "description": "Same title adds a newer version"
   },
   {
    "fieldname": "document_type",
@@ -61,7 +61,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "search_index": 1,
-   "description": "Only this company's staff can see it."
+   "description": "Visible only to its staff"
   },
   {
    "fieldname": "file",
@@ -81,8 +81,7 @@
    "fieldname": "note",
    "fieldtype": "Data",
    "label": "Note",
-   "length": 200,
-   "description": "Shown with the document."
+   "length": 200
   },
   {
    "fieldname": "is_standard",
@@ -104,7 +103,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-31 11:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Policy Document",

@@ -141,10 +141,14 @@ def get_data(filters):
         "Sales Invoice", "si"
     )
 
+    # every amount is in the company currency, as IRD wants the registers in rupees;
+    # item_vat_detail and item_wise_tax_detail already are. The legacy calculation keeps the invoice currency
+    base = "" if legacy else "base_"
     query = """
         SELECT
-            si.name as invoice, si.rounded_total, si.posting_date, si.customer_name, si.tax_id as invoice_pan, si.customer, si.company,
-            si.total, si.net_total, si.grand_total, si.summary_grand_total, si.total_taxes_and_charges as total_tax,
+            si.name as invoice, si.{base}rounded_total as rounded_total, si.posting_date, si.customer_name, si.tax_id as invoice_pan, si.customer, si.company,
+            si.{base}total as total, si.{base}net_total as net_total, si.{base}grand_total as grand_total,
+            ROUND(si.summary_grand_total * si.conversion_rate, 2) as summary_grand_total, si.{base}total_taxes_and_charges as total_tax,
             si.customs_declaration_number, si.customs_declaration_date_bs,
             si.taxable_amount as stored_taxable_amount, si.item_vat_detail as stored_item_vat_detail,
             si.ird_party_country as stored_party_country,
@@ -157,7 +161,7 @@ def get_data(filters):
         ORDER BY si.posting_date
     """
 
-    query = query.replace("{conditions}", conditions_sql)
+    query = query.replace("{base}", base).replace("{conditions}", conditions_sql)
 
     invoices = only_readable("Sales Invoice", frappe.db.sql(query, values, as_dict=True), "invoice")
     data = []
@@ -183,7 +187,7 @@ def get_data(filters):
                 fields=[
                     "parent",
                     "is_nontaxable_item",
-                    "net_amount",
+                    f"{base}net_amount as net_amount",
                     "amount",
                     "item_code",
                     "item_name",

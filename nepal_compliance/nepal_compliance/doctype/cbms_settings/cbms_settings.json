@@ -26,7 +26,6 @@
   },
   {
    "default": "0",
-   "description": "When on, every submitted Sales Invoice and Sales Return is posted to IRD's Central Billing Monitoring System.",
    "fieldname": "configure_cbms",
    "fieldtype": "Check",
    "label": "Send Invoices to IRD CBMS"
@@ -73,7 +72,6 @@
   },
   {
    "default": "https://cbapi.ird.gov.np/api/bill",
-   "description": "Where new invoices are sent.",
    "fieldname": "sales_api_url",
    "fieldtype": "Data",
    "label": "Sales API URL",
@@ -82,7 +80,6 @@
   },
   {
    "default": "https://cbapi.ird.gov.np/api/billreturn",
-   "description": "Where sales returns are sent.",
    "fieldname": "credit_note_api_url",
    "fieldtype": "Data",
    "label": "Credit Note API URL",
@@ -102,7 +99,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-29 15:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "CBMS Settings",

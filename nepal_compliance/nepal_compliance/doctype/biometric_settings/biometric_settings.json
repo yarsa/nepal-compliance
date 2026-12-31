@@ -27,8 +27,7 @@
    "default": "0",
    "fieldname": "enabled",
    "fieldtype": "Check",
-   "label": "Enable Biometric Attendance",
-   "description": "Accept punches from the sync tool and alert HR Managers when a device stops syncing."
+   "label": "Enable Biometric Attendance"
   },
   {
    "fieldname": "overview_html",
@@ -62,10 +61,9 @@
    "fieldtype": "Link",
    "label": "API User",
    "options": "User",
-   "description": "Pick an existing user with an API Key and API Secret, or click Create API User to make one that can only send punches."
+   "description": "Needs the Biometric Sync Tool role"
   },
   {
-   "description": "Updated every time the sync tool sends punches or reports a device error.",
    "fieldname": "sync_tool_last_seen",
    "fieldtype": "Datetime",
    "label": "Sync Tool Last Seen",
@@ -78,7 +76,7 @@
    "fieldtype": "Int",
    "label": "Keep Processed Punch Logs For (Days)",
    "non_negative": 1,
-   "description": "Processed and Duplicate punch logs older than this are deleted every night; their check-ins stay. Unmapped and Failed logs are kept until resolved. 0 keeps every log."
+   "description": "0 keeps all logs"
   },
   {
    "fieldname": "setup_column",
@@ -91,7 +89,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-21 15:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Biometric Settings",

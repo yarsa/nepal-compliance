@@ -130,7 +130,7 @@ function open_tax_template_prompt(frm) {
 			{
 				fieldtype: "HTML",
 				options: `<p class="text-muted small">${__(
-					"Templates are made for each side (sales, purchase) with a VAT account. Set the excise rate on the excise templates afterwards. Existing templates are kept."
+					"Existing templates are kept. Set the excise rate afterwards."
 				)}</p>`,
 			},
 		],
@@ -169,7 +169,7 @@ function show_company_state(dialog, rows) {
 	const company = dialog.get_value("company");
 	const ready = !company || rows.some((r) => r.company === company);
 	const missing = __(
-		"No VAT account is set for {0}. Add it in the VAT Accounts table and save the settings first.",
+		"Add a VAT account for {0} and save first",
 		[frappe.utils.escape_html(company)]
 	);
 	dialog.set_df_property("company", "description", ready ? "" : missing);
@@ -204,18 +204,15 @@ function show_tax_template_company_help() {
 		title: __("Which companies can have templates?"),
 		message: `
 			<p>${__(
-				"Every company is listed, but templates can be made only for a company with a VAT account set in the VAT Accounts table of these settings, because every template posts VAT to that account."
+				"The company needs a VAT account"
 			)}</p>
 			<p><b>${__("To set up a company")}</b></p>
 			<ol>
 				<li>${__("Close this window and go to the VAT Accounts table.")}</li>
-				<li>${__("Add a row for the company, or open its row, and set the Sales VAT Account, the Purchase VAT Account, or both.")}</li>
-				<li>${__("For excise, set the Excise Duty Account only if the company holds an excise licence. Leave it blank otherwise: excise on a bill is then added to each item's rate.")}</li>
+				<li>${__("Set the Sales or Purchase VAT Account")}</li>
+				<li>${__("Set the Excise Duty Account only with an excise licence")}</li>
 				<li>${__("Save the settings, then click Create Tax Templates again.")}</li>
 			</ol>
-			<p>${__(
-				"Sales templates are made only when a Sales VAT Account is set, and purchase templates only when a Purchase VAT Account is set."
-			)}</p>
 		`,
 		indicator: "blue",
 	});
@@ -276,7 +273,7 @@ function open_date_prompt() {
 				label: __("Consider Is Non-Taxable Item"),
 				default: 1,
 				description: __(
-					"Classify flagged item rows as non-taxable. A Purchase Invoice is fully non-taxable when it is a PAN/Abbreviated Bill, has no tax rows, or has zero recorded VAT."
+					"Flagged items count as non-taxable"
 				),
 			},
 			{
@@ -284,7 +281,7 @@ function open_date_prompt() {
 				fieldtype: "HTML",
 				options: `<p class="text-muted">
 					${__(
-						"Only submitted Sales Invoices, Purchase Invoices and Sales Orders in this range will be scanned (Sales Orders by their order date). Each change is tagged with its cause. VAT calculation mismatches are warnings; VAT recorded in tax rows is retained."
+						"Submitted documents only"
 					)}
 				</p>`,
 			},
@@ -310,7 +307,7 @@ function show_taxable_summary_help() {
 		title: __("About Recompute Taxable Summary"),
 		message: `
 			<p>${__(
-				"Use this tool to preview and correct the Taxable Amount, Non-Taxable Amount, VAT Amount, Bill Total, and item VAT summary stored on submitted Sales and Purchase Invoices. You can select which suggestions to apply."
+				"Preview and correct stored tax summaries"
 			)}</p>
 			<p><b>${__("Example")}</b></p>
 			<ul>
@@ -320,16 +317,16 @@ function show_taxable_summary_help() {
 				<li>${__("Bill Total")}: ${fmt(32218.33)} + ${fmt(544.61)} = ${fmt(32762.94)}</li>
 			</ul>
 			<p>${__(
-				"If Is PAN/Abbreviated Bill is checked, a Purchase Invoice has no Taxes and Charges rows, or its recorded VAT is zero, all its items are treated as non-taxable and expected VAT is zero."
+				"PAN bills and purchases without VAT are fully non-taxable"
 			)}</p>
 			<p>${__(
-				"If VAT is charged on a previous tax row (import duty, excise, or similar), taxable value is the VAT base (item net plus those added taxes), then expected VAT is that base × 13%."
+				"Duty and excise are part of the taxable amount when VAT is charged on them"
 			)}</p>
 			<p>${__(
-				"Paisa-level Taxable or Bill Total differences smaller than 1 are ignored. If Disable Rounded Total is checked, the values already on the invoice are kept; if it is unchecked, rounded total is in use and that rounding error is skipped."
+				"Summary differences below 1 are ignored"
 			)}</p>
 			<p>${__(
-				"If accounting VAT (tax table / GL) disagrees with Taxable × 13%, the invoice is tagged VAT Accounting Error and a comment is added. Applying the summary does not correct GL entries."
+				"Ledger entries are not changed"
 			)}</p>
 		`,
 		indicator: "blue",
@@ -413,7 +410,7 @@ function run_preview(values) {
 					1,
 					100,
 					__(
-						"More than 500 invoices are in this range. Preview is running in the background."
+						"Preview is running in the background"
 					)
 				);
 				return;
@@ -440,7 +437,7 @@ function show_preview_dialog(preview, values) {
 		? `<li>${__("Fiscal Year")}: <b>${frappe.utils.escape_html(values.fiscal_year)}</b></li>`
 		: "";
 	const batch_line = preview.batched
-		? `<p><b>${__("More than 500 invoices were scanned. Large selections will be applied in the background.")}</b></p>`
+		? `<p><b>${__("Large updates run in the background")}</b></p>`
 		: "";
 	const suggestions = preview.changes || [];
 	const has_vat_error = (row) =>
@@ -456,8 +453,7 @@ function show_preview_dialog(preview, values) {
 	let page = 0;
 
 	const html = `
-		<p>${__("When the item flag option is enabled, flagged item totals are Non-Taxable and the remaining item totals are Taxable. A Purchase Invoice is fully non-taxable when it is a PAN/Abbreviated Bill, has no tax rows, or has zero recorded VAT. Expected VAT is Taxable × 13%, including duty or excise when VAT is charged on a previous tax row. If accounting VAT disagrees, the invoice is tagged VAT Accounting Error; recorded VAT is retained because GL is not rewritten.")}</p>
-		<p>${__("Applying updates the selected taxable-summary suggestions. Invoices with a VAT accounting error are tagged and commented even when summary fields do not change.")}</p>
+		<p>${__("Ledger entries are not changed")}</p>
 		<ul>
 			${fy_line}
 			<li>${__("Posting date range")}: <b>${frappe.utils.escape_html(preview.from_date)}</b> – <b>${frappe.utils.escape_html(preview.to_date)}</b></li>
@@ -695,11 +691,11 @@ function show_preview_dialog(preview, values) {
 	render_page();
 	if (!selectable_count) {
 		dialog.$wrapper.find(".modal-body").prepend(
-			`<div class="alert alert-info">${__("No invoices in this range would change. Review any calculation warnings below.")}</div>`
+			`<div class="alert alert-info">${__("Nothing to change. Check the warnings below.")}</div>`
 		);
 	} else if (!preview.changed) {
 		dialog.$wrapper.find(".modal-body").prepend(
-			`<div class="alert alert-danger">${__("Accounting VAT disagrees with Taxable × 13% on some invoices. Apply to tag them VAT Accounting Error. GL is not rewritten.")}</div>`
+			`<div class="alert alert-danger">${__("Some invoices have wrong VAT in the ledger. Apply to tag them.")}</div>`
 		);
 	}
 }
@@ -791,7 +787,7 @@ function run_apply(values, selected_invoices) {
 				}
 				frappe.msgprint(
 					__(
-						"More than 500 invoices were selected. The update is running in the background in batches of 500. You will be notified when it finishes."
+						"Updating in the background. You will be notified."
 					)
 				);
 				return;
@@ -862,7 +858,7 @@ function open_tds_base_prompt() {
 				fieldname: "help",
 				fieldtype: "HTML",
 				options: `<p class="text-muted">${__(
-					"Preview compares submitted Purchase Invoice TDS bases only. Applying changes the two cumulative-threshold base fields and adds an audit comment; it does not change historical TDS, VAT, or GL entries."
+					"Ledger entries are not changed"
 				)}</p>`,
 			},
 		],
@@ -883,15 +879,15 @@ function show_tds_base_help() {
 		title: __("About Audit TDS Bases"),
 		message: `
 			<p>${__(
-				"Use this tool to check the transaction-currency and company-currency TDS base fields on submitted Purchase Invoices where TDS is enabled and the withholding category calculates TDS on the taxable amount."
+				"Check the TDS base on submitted Purchase Invoices"
 			)}</p>
 			<p><b>${__("Example")}</b></p>
 			<p>${__(
-				"An invoice has a taxable value of {0} and VAT of {1}. If its stored TDS base is incorrectly {2}, the audit suggests changing the TDS base to {0}.",
+				"Taxable {0}, VAT {1}: a TDS base of {2} is corrected to {0}",
 				[fmt(1000), fmt(130), fmt(1130)]
 			)}</p>
 			<p>${__(
-				"Applying updates only the two TDS base fields and adds an audit comment. It does not recalculate historical TDS, change VAT rows, or alter General Ledger entries."
+				"Past TDS and ledger entries are not changed"
 			)}</p>
 		`,
 		indicator: "blue",
@@ -949,7 +945,7 @@ function show_tds_base_preview(result, values) {
 				fieldname: "summary",
 				fieldtype: "HTML",
 				options: `
-					<p>${__("Only TDS base fields will be updated. Historical tax and accounting entries remain unchanged.")}</p>
+					<p>${__("Ledger entries are not changed")}</p>
 					<ul>
 						<li>${__("Scanned")}: <b>${result.scanned}</b></li>
 						<li>${__("Would change")}: <b>${result.changed}</b></li>
@@ -1017,7 +1013,7 @@ async function open_required_fields_prompt(frm) {
 	const { message } = await frappe.call({ method: "nepal_compliance.form_layout.get_required_fields" });
 	const fields = message || [];
 	if (!fields.length) {
-		frappe.msgprint(__("Every field your organization made required is already in Nepal Essentials."));
+		frappe.msgprint(__("All required fields are already added"));
 		return;
 	}
 	const doctypes = [...new Set(fields.map((field) => field.doctype))];

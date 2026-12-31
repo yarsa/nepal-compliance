@@ -48,7 +48,6 @@
   },
   {
    "default": "0",
-   "description": "Generate sample data with a button click — including test Company, Customer, Supplier, Addresses and Invoices.",
    "fieldname": "test_data_created",
    "fieldtype": "Check",
    "hidden": 1,
@@ -67,7 +66,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-21 19:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "IRD Certification",

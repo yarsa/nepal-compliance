@@ -366,7 +366,7 @@ class TestBiometricAttendance(FrappeTestCase):
 
         self.assertRaisesRegex(frappe.ValidationError, "SN-B", receive_punches, self.device, [], serial_number="SN-B")
         receive_punches(self.device, [], serial_number="SN-A")
-        self.assertRaisesRegex(frappe.ValidationError, "couldn't read the serial number", receive_punches, self.device, [])
+        self.assertRaisesRegex(frappe.ValidationError, "Serial number of .* not read", receive_punches, self.device, [])
 
     def test_rename_moves_the_device_id_and_its_logs(self):
         receive_punches(self.device, [punch("_BIO-NOBODY", self.time)])
