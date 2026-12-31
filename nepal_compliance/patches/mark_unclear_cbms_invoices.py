@@ -1,6 +1,5 @@
 import frappe
-
-from nepal_compliance.cbms_api import save_retry
+from frappe.utils import now
 
 NO_CLEAR_ANSWER = (
     "%Read timed out%",
@@ -28,5 +27,14 @@ def execute():
         or_filters=[["cbms_response", "like", text] for text in NO_CLEAR_ANSWER],
         pluck="name",
     )
-    for name in names:
-        save_retry(name, may_be_saved=1)
+    if not names:
+        return
+    marked = frappe.get_all("CBMS Retry", pluck="name")
+    frappe.db.set_value("CBMS Retry", {"name": ["in", names]}, "may_be_saved", 1)
+    # in one go, as saving thousands one by one held up migrate
+    time, user = now(), frappe.session.user
+    frappe.db.bulk_insert(
+        "CBMS Retry",
+        ["name", "sales_invoice", "may_be_saved", "creation", "modified", "owner", "modified_by"],
+        [(name, name, 1, time, time, user, user) for name in set(names) - set(marked)],
+    )

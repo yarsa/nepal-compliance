@@ -32,6 +32,7 @@ frappe.ui.form.on("Nepal Compliance Settings", {
 		}));
 	},
 	refresh(frm) {
+		frm.set_df_property("minimum_wage_from", "description", `<a href="/policies" data-policy-notice="Minimum Wage">${__("View notice")}</a>`);
 		if (!frm.has_perm("write")) {
 			return;
 		}

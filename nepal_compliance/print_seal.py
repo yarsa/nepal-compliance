@@ -71,7 +71,7 @@ def _check_file_access(file_url):
     if (files or file_url.startswith("/private/")) and not any(
         frappe.get_doc("File", name).is_downloadable() for name in files
     ):
-        frappe.throw(_("You do not have access to this image. Upload your own."), frappe.PermissionError)
+        frappe.throw(_("You do not have access to this file. Upload your own."), frappe.PermissionError)
 
 
 def _make_private(file_url, doc, fieldname, attach_to=None):

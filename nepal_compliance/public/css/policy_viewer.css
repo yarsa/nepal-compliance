@@ -1,0 +1,137 @@
+.nc-policies .modal-body {
+	padding: 0;
+}
+
+.nc-policies-layout {
+	display: grid;
+	grid-template-columns: 240px minmax(0, 1fr);
+	height: calc(100vh - 140px);
+}
+
+.nc-policies-list {
+	padding: var(--padding-md);
+	border-right: 1px solid var(--border-color);
+	overflow-y: auto;
+}
+
+.nc-policies-heading {
+	margin: var(--margin-sm) 0 var(--margin-xs);
+	font-size: var(--text-sm);
+	color: var(--text-muted);
+}
+
+.nc-policies-item {
+	display: block;
+	padding: 6px 8px;
+	border-radius: var(--border-radius);
+	color: var(--text-color);
+	overflow-wrap: anywhere;
+}
+
+.nc-policies-item:hover,
+.nc-policies-item.active {
+	background: var(--control-bg);
+	color: var(--text-color);
+	text-decoration: none;
+}
+
+.nc-policies-item.active {
+	font-weight: 500;
+}
+
+.nc-policies-item small {
+	display: block;
+	font-weight: 400;
+	color: var(--text-muted);
+}
+
+.nc-policies-item .nc-policies-note {
+	display: none;
+}
+
+.nc-policies-versions {
+	padding-left: 8px;
+	font-size: var(--text-sm);
+}
+
+.nc-policies-versions summary {
+	padding: 4px 0;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.nc-policies-actions {
+	display: flex;
+	gap: 8px;
+	margin-top: var(--margin-lg);
+}
+
+.nc-policies-hint {
+	color: var(--text-muted);
+}
+
+.nc-policies-view {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.nc-policies-view iframe {
+	flex: 1;
+	width: 100%;
+	border: 0;
+}
+
+.nc-policies-footer {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px 16px;
+	padding: 8px var(--padding-md);
+	border-top: 1px solid var(--border-color);
+	font-size: var(--text-sm);
+	color: var(--text-muted);
+}
+
+.nc-policies-links {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+.nc-policies-empty {
+	padding: var(--padding-2xl);
+	text-align: center;
+	color: var(--text-muted);
+}
+
+.nc-policies-fetch {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+@media (max-width: 767px) {
+	.nc-policies-layout {
+		display: block;
+		height: auto;
+	}
+
+	.nc-policies-list {
+		border-right: 0;
+	}
+
+	.nc-policies-item {
+		padding: 12px 8px;
+	}
+
+	.nc-policies-item .nc-policies-note {
+		display: block;
+	}
+
+	.nc-policies-view:not(.nc-policies-view-small) {
+		display: none;
+	}
+}

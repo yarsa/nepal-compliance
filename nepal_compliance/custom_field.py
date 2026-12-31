@@ -1,10 +1,47 @@
+from contextlib import contextmanager
+
 import frappe
 from frappe import _
+from frappe.model import no_value_fields
 from frappe.utils import cint
 
 
 def create_custom_fields(quiet=False):
     """Create Nepal Compliance custom fields on standard doctypes (idempotent)."""
+    with stop_if_table_busy():
+        return _create_custom_fields(quiet)
+
+
+@contextmanager
+def stop_if_table_busy():
+    """Adding a column waits for every open transaction on its table; stop after 30 seconds instead of freezing the site."""
+    if frappe.db.db_type != "mariadb":
+        yield
+        return
+    previous = frappe.db.sql("SELECT @@SESSION.lock_wait_timeout")[0][0]
+    frappe.db.sql("SET SESSION lock_wait_timeout = 30")
+    try:
+        yield
+    except frappe.QueryTimeoutError as e:
+        raise Exception(
+            "Could not add the Nepal Compliance fields: another connection kept a table busy for 30 seconds. "
+            "Stop the web server, workers and scheduler, then run bench migrate again."
+        ) from e
+    finally:
+        frappe.db.sql("SET SESSION lock_wait_timeout = %s", (int(previous),))
+
+
+def add_missing_columns(doctype, fields):
+    # an interrupted migrate can leave a field saved without its column
+    meta = frappe.get_meta(doctype)
+    if meta.issingle or meta.get("is_virtual"):
+        return
+    columns = frappe.db.get_table_columns(doctype)
+    if any(f["fieldtype"] not in no_value_fields and f["fieldname"] not in columns for f in fields):
+        frappe.db.updatedb(doctype)
+
+
+def _create_custom_fields(quiet):
     custom_fields = {
         "Company": [
             {"fieldname": "logo_for_printing", "label": "Logo For Printing", "fieldtype": "Attach", "insert_after": "parent_company"},
@@ -92,12 +129,15 @@ def create_custom_fields(quiet=False):
             {"fieldname": "to_nepali_date_leave_allocation", "label": "To Date BS", "fieldtype": "Data", "insert_after": "to_date", "allow_on_submit": 1}
         ],
         "Leave Type": [
+            {"fieldname": "medical_certificate_required_after", "label": "Medical Certificate Required After (Days)", "fieldtype": "Int", "non_negative": 1, "insert_after": "max_continuous_days_allowed", "description": "Longer leave can be approved only with a medical certificate. 0 turns it off."},
             {"fieldname": "allocate_leave_on_start_of_bs_month", "label": "Allocate Leave on Start of BS Month", "fieldtype": "Check", "insert_after": "max_continuous_days_allowed", "description": "Make sure Is Earned Leave is unchecked if you check it.", "allow_on_submit": 1},
             {"fieldname": "bs_monthly_allocation_amount", "label": "BS Monthly Allocation Amount", "fieldtype": "Float", "insert_after": "allocate_leave_on_start_of_bs_month", "depends_on": "eval:doc.allocate_leave_on_start_of_bs_month == 1", "mandatory_depends_on": "eval:doc.allocate_leave_on_start_of_bs_month == 1", "description": "Amount of leave to be allocated at the start of each BS month eg: 0.5 for half day, 1.0 for full day.", "allow_on_submit": 1}
         ],
         "Leave Application": [
             {"fieldname": "from_nepali_date_leave_application", "label": "From Date BS", "fieldtype": "Data", "insert_after": "from_date", "allow_on_submit": 1},
             {"fieldname": "to_nepali_date_leave_application", "label": "To Date BS", "fieldtype": "Data", "insert_after": "to_date", "allow_on_submit": 1},
+            {"fieldname": "medical_certificate_required", "label": "Medical Certificate Required", "fieldtype": "Check", "insert_after": "description", "hidden": 1, "read_only": 1, "no_copy": 1, "print_hide": 1},
+            {"fieldname": "medical_certificate_on_paper", "label": "Medical Certificate handed on paper", "fieldtype": "Check", "insert_after": "medical_certificate_required", "depends_on": "eval:doc.medical_certificate_required || doc.medical_certificate_on_paper", "no_copy": 1, "description": "Tick this if you gave medical proof to HR or approver on paper."},
         ],
         "Purchase Order":[
             {"fieldname": "nepali_date", "label": "Nepali Date", "fieldtype": "Data", "insert_after": "transaction_date", "allow_on_submit": 1},
@@ -460,5 +500,6 @@ def create_custom_fields(quiet=False):
                             field.get("label") or field["fieldname"], doctype_name
                         )
                     )
+        add_missing_columns(doctype_name, fields)
 
     return created_fields

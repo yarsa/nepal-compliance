@@ -1,5 +1,7 @@
 import frappe
 
+from nepal_compliance.custom_code.payroll.salary_component import SSF_INCOME_TAX_FORMULA, is_default_tax_formula
+
 def get_earnings(ssf_compliance=False):
     earnings = []
     earnings_components = [
@@ -84,6 +86,8 @@ def get_deductions(ssf_compliance=False, deduction_type="unmarried"):
 
     for salary_component in deduction_components:
         formula = frappe.get_value("Salary Component", salary_component, "formula")
+        if ssf_compliance and is_default_tax_formula(formula):
+            formula = SSF_INCOME_TAX_FORMULA
         amount_based_on_formula = frappe.get_value("Salary Component", salary_component, "amount_based_on_formula")
         abbr = frappe.get_value("Salary Component", salary_component, "salary_component_abbr")
         deductions.append(frappe.get_doc({

@@ -675,7 +675,10 @@ function new_keys() {
     );
 }
 
-function show_config({ config }) {
+function show_config({ config, secret_hidden }) {
+    const hidden_note = secret_hidden
+        ? `<p>${__("The API Secret can't be shown again. Keep the one in your current file, or click Generate New Keys if you have lost it.")}</p>`
+        : "";
     const note = __(
         "Save this as local_config.ini next to biometric_sync.py. Keep it private: it holds the API Secret. The sync tool gets the devices and their IPs from this site."
     );
@@ -683,7 +686,7 @@ function show_config({ config }) {
         title: __("Sync Tool Config"),
         size: "large",
         fields: [
-            { fieldtype: "HTML", options: `<p>${note}</p>` },
+            { fieldtype: "HTML", options: `<p>${note}</p>${hidden_note}` },
             { fieldname: "config", fieldtype: "Code", read_only: 1, default: config },
         ],
         primary_action_label: __("Copy"),

@@ -1,13 +1,83 @@
 import frappe, traceback
 from frappe import _
 from collections import defaultdict
-from hrms.payroll.doctype.salary_slip.salary_slip import SalarySlip
+from hrms.payroll.doctype.salary_slip.salary_slip import SalarySlip, _safe_eval
 from hrms.payroll.doctype.salary_slip.salary_slip import make_loan_repayment_entry
 from frappe.utils import cint, flt
 from typing import Optional
 from frappe.model.document import Document
+from nepal_compliance.custom_code.leave_type.leave_type import LEAVE_ENCASHMENT
+from nepal_compliance.minimum_wage import get_minimum_basic, money, inform_on_payroll_entry
 
 class CustomSalarySlip(SalarySlip):
+    def validate(self):
+        super().validate()
+        if self.flags.basic_raised_to and not self.payroll_entry:
+            frappe.msgprint(
+                _("Basic Salary set to the minimum, {0}.").format(money(self.flags.basic_raised_to)),
+                alert=True,
+                indicator="blue",
+            )
+
+    def set_salary_structure_assignment(self):
+        if not self.flags.assignment_date:
+            super().set_salary_structure_assignment()
+            return
+        # a leave payout uses the salary on its own date, not at the start of the month
+        self._salary_structure_assignment = frappe.db.get_value(
+            "Salary Structure Assignment",
+            {
+                "employee": self.employee,
+                "salary_structure": self.salary_structure,
+                "from_date": ["<=", self.flags.assignment_date],
+                "docstatus": 1,
+            },
+            "*",
+            order_by="from_date desc",
+            as_dict=True,
+        )
+
+    def eval_condition_and_formula(self, struct_row, data):
+        amount = super().eval_condition_and_formula(struct_row, data)
+        if struct_row.salary_component in ("Income Tax Married", "Income Tax Unmarried"):
+            return self.add_tax_on_leave_payout(struct_row, data, amount)
+        # a formula that already counts payment days can rightly give less
+        if (
+            struct_row.salary_component != "Basic Salary"
+            or not amount
+            or not struct_row.amount_based_on_formula
+            or "payment_days" in (struct_row.formula or "")
+            or (self.payroll_frequency or "Monthly") != "Monthly"
+        ):
+            return amount
+
+        minimum = get_minimum_basic(data, self.flags.assignment_date or self.end_date, self.currency)
+        if amount < minimum:
+            amount = data[struct_row.abbr] = self.flags.basic_raised_to = minimum
+        return amount
+
+    def add_tax_on_leave_payout(self, struct_row, data, amount):
+        """The formula takes a month as 1/12 of the year, so tax this one-off payout for the year instead."""
+        payout = sum(flt(row.amount) for row in self.earnings if row.salary_component == LEAVE_ENCASHMENT)
+        if (
+            not payout
+            or amount is None
+            or not struct_row.amount_based_on_formula
+            or not struct_row.formula
+            or not self.is_taxed_by_formula()
+        ):
+            return amount
+
+        with_payout = frappe._dict(data, taxable_salary=flt(data.taxable_salary) + payout / 12)
+        tax = _safe_eval(struct_row.formula, self.whitelisted_globals, data)
+        extra = 12 * (_safe_eval(struct_row.formula, self.whitelisted_globals, with_payout) - tax)
+        # HRMS then lowers such a row for unpaid days, but the payout is paid in full
+        prorated = frappe.get_cached_value("Salary Component", struct_row.salary_component, "depends_on_payment_days")
+        if prorated and self.payment_days and self.total_working_days:
+            extra *= flt(self.total_working_days) / flt(self.payment_days)
+        amount = data[struct_row.abbr] = flt(amount + extra, struct_row.precision("amount"))
+        return amount
+
     def on_submit(self):
         if self.net_pay < 0:
             frappe.msgprint(_("Warning: Submitted salary slip with negative Net Pay."))
@@ -23,6 +93,27 @@ class CustomSalarySlip(SalarySlip):
                 self.email_salary_slip()
 
         self.update_payment_status_for_gratuity_and_leave_encashment()
+
+    def add_tax_components(self):
+        if not self.is_taxed_by_formula():
+            super().add_tax_components()
+            return
+
+        # HRMS adds TDS when the structure has none, which would tax the employee twice
+        self._component_based_variable_tax = {}
+        self.set(
+            "deductions",
+            [d for d in self.deductions if not d.variable_based_on_taxable_salary or d.additional_salary],
+        )
+
+    def is_taxed_by_formula(self):
+        if not (self.payroll_entry or flt(self.taxable_salary)):
+            return False
+
+        rows = self._salary_structure_doc.deductions
+        return any(
+            d.salary_component in ("Income Tax Married", "Income Tax Unmarried") and d.formula for d in rows
+        ) and not any(d.variable_based_on_taxable_salary for d in rows)
 
     def compute_taxable_earnings_for_year(self):
         """Wire up include_in_taxable_salary into the tax base.
@@ -135,6 +226,10 @@ from hrms.payroll.doctype.payroll_entry.payroll_entry import (
 from hrms.payroll.doctype.salary_withholding.salary_withholding import link_bank_entry_in_salary_withholdings
 
 class CustomPayrollEntry(PayrollEntry):
+    def validate(self):
+        super().validate()
+        inform_on_payroll_entry(self)
+
     @frappe.whitelist()
     def submit_salary_slips(self):
         self.check_permission("write")

@@ -1,0 +1,160 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-30 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "document_type",
+  "applies_from",
+  "column_break_file",
+  "company",
+  "file",
+  "source_url",
+  "note",
+  "is_standard",
+  "staff_notified"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "in_list_view": 1,
+   "default": "HR Policy",
+   "description": "Use the same title again to publish a newer version."
+  },
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Select",
+   "label": "Type",
+   "options": "Company Policy\nGovernment Notice",
+   "default": "Company Policy",
+   "reqd": 1,
+   "set_only_once": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "applies_from",
+   "fieldtype": "Date",
+   "label": "Applies From",
+   "default": "Today",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_file",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "depends_on": "eval:doc.document_type == \"Company Policy\"",
+   "mandatory_depends_on": "eval:doc.document_type == \"Company Policy\"",
+   "set_only_once": 1,
+   "ignore_user_permissions": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "description": "Only this company's staff can see it."
+  },
+  {
+   "fieldname": "file",
+   "fieldtype": "Attach",
+   "label": "PDF",
+   "mandatory_depends_on": "eval:!doc.is_standard"
+  },
+  {
+   "fieldname": "source_url",
+   "fieldtype": "Data",
+   "label": "Government Web Page",
+   "options": "URL",
+   "length": 500,
+   "depends_on": "eval:doc.document_type == \"Government Notice\""
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Data",
+   "label": "Note",
+   "length": 200,
+   "description": "Shown with the document."
+  },
+  {
+   "fieldname": "is_standard",
+   "fieldtype": "Check",
+   "label": "Added by the App",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "is_standard"
+  },
+  {
+   "fieldname": "staff_notified",
+   "fieldtype": "Check",
+   "label": "Staff Notified",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-31 11:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Nepal Compliance",
+ "name": "Policy Document",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "write": 1
+  },
+  {
+   "role": "HR Manager",
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR User"
+  },
+  {
+   "read": 1,
+   "role": "Employee"
+  },
+  {
+   "read": 1,
+   "role": "Employee Self Service"
+  },
+  {
+   "read": 1,
+   "role": "Desk User"
+  }
+ ],
+ "search_fields": "document_type,company",
+ "show_title_field_in_link": 1,
+ "sort_field": "applies_from",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}
