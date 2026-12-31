@@ -231,9 +231,10 @@ bench --site tests.localhost run-tests --app nepal_compliance
 
 ## 4. Linter
 
-Runs the same checks as the **Frappe Linter** workflow on GitHub: Frappe's Semgrep rules and the spell check. The first run downloads the tools to `~/.cache/nepal-compliance-lint`.
+Runs the same checks as the **Frappe Linter** workflow on GitHub: Frappe's Semgrep rules and the spell check. The first run downloads the tools to `~/.cache/nepal-compliance-lint`. Run these commands inside the app folder.
 
 ```bash
+cd ~/frappe-bench/apps/nepal_compliance
 scripts/lint.sh
 ```
 
