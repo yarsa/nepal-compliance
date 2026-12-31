@@ -22,10 +22,12 @@ frappe.provide("nepal_compliance.policies");
 			this.dialog.onhide = () => this.dialog.$wrapper.remove();
 			this.body = $(this.dialog.body).html(`<div class="nc-policies-empty">${__("Loading...")}</div>`);
 			this.body.on("click", "a[data-name]", (e) => {
+				const { name } = e.currentTarget.dataset;
+				const to_fetch = this.can_add && !this.all.find((doc) => doc.name === name).file;
 				// a phone opens the PDF itself, and so does Ctrl or Cmd + click
-				if (is_small() || e.ctrlKey || e.metaKey) return;
+				if ((is_small() && !to_fetch) || e.ctrlKey || e.metaKey) return;
 				e.preventDefault();
-				this.show(e.currentTarget.dataset.name);
+				this.show(name);
 			});
 			this.body.on("click", "[data-action]", (e) => this[e.currentTarget.dataset.action]());
 			this.dialog.show();
@@ -82,8 +84,12 @@ frappe.provide("nepal_compliance.policies");
 			const links = this.body.find("a[data-name]").removeClass("active").removeAttr("aria-current");
 			const active = links.filter((i, el) => el.dataset.name === name).addClass("active").attr("aria-current", "true");
 			active.closest("details").prop("open", true);
-			if (is_small()) return;
-			this.body.find(".nc-policies-view").html(`
+			const view = this.body.find(".nc-policies-view");
+			// a phone shows only the fetch controls here
+			const hidden = is_small() && (doc.file || !this.can_add);
+			view.toggleClass("nc-policies-view-small", !hidden);
+			if (hidden) return;
+			view.html(`
 				${doc.file ? `<iframe src="${esc(file_url(doc))}#navpanes=0&view=FitH" title="${esc(doc.title)}"></iframe>` : this.not_fetched(doc)}
 				<div class="nc-policies-footer">
 					<span>${esc(starts(doc))}${doc.is_standard && doc.file ? ` · ${__("Published copy")}` : ""}${doc.note ? `<br>${esc(doc.note)}` : ""}${doc.history ? `<br>${esc(doc.history)}` : ""}</span>
@@ -138,6 +144,10 @@ frappe.provide("nepal_compliance.policies");
 			const data = await frappe.xcall(METHOD);
 			this.wanted = { name: this.current.name };
 			this.render(data);
+			if (is_small() && this.current.file) {
+				this.body.find(".nc-policies-view").addClass("nc-policies-view-small").html(`<div class="nc-policies-empty">
+					<a class="btn btn-primary btn-sm" href="${esc(file_url(this.current))}" target="_blank" rel="noopener">${__("Open PDF")}</a></div>`);
+			}
 		}
 
 		add() {

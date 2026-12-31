@@ -131,7 +131,7 @@
 		display: block;
 	}
 
-	.nc-policies-view {
+	.nc-policies-view:not(.nc-policies-view-small) {
 		display: none;
 	}
 }

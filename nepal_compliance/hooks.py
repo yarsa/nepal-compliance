@@ -30,7 +30,7 @@ app_include_css = [
     "/assets/nepal_compliance/css/date.css?v=bs-calendar-2",
     "/assets/nepal_compliance/css/navbar_nepali_date.css?v=2",
     "/assets/nepal_compliance/css/nc_workspace.css?v=2",
-    "/assets/nepal_compliance/css/policy_viewer.css?v=3"]
+    "/assets/nepal_compliance/css/policy_viewer.css?v=4"]
 
 app_include_js = [
     "/assets/nepal_compliance/js/nepali_date_lib.js",
@@ -46,7 +46,7 @@ app_include_js = [
     "/assets/nepal_compliance/js/employee_benefit_claim.js",
     "/assets/nepal_compliance/js/onboarding_widget.js?v=onboarding-5",
     "/assets/nepal_compliance/js/navbar_nepali_date.js?v=2",
-    "/assets/nepal_compliance/js/policy_viewer.js?v=3"]
+    "/assets/nepal_compliance/js/policy_viewer.js?v=4"]
 
 boot_session = "nepal_compliance.boot.get_boot_info"
 extend_bootinfo = ["nepal_compliance.boot.set_app_logo", "nepal_compliance.whats_new.set_whats_new"]
