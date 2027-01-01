@@ -11,6 +11,7 @@ frappe.provide("nepal_compliance.policies");
 		unreachable: __("Couldn't reach the government site. Please try again later."),
 		changed: __("The government's PDF has changed. Add it as a newer version."),
 		not_saved: __("Couldn't save the PDF. Please try again later."),
+		not_loaded: __("Couldn't load the PDF. Please try again."),
 	};
 	const starts = (doc) => __("Applies from {0}", [doc.applies_from_label]);
 
@@ -141,7 +142,8 @@ frappe.provide("nepal_compliance.policies");
 			doc.watching = false;
 			if (!this.dialog.display || !this.all.includes(doc) || doc.fetch_state !== "fetching") return;
 			if (state !== "ready") return this.set_state(doc, state);
-			const data = await frappe.xcall(METHOD);
+			const data = await frappe.xcall(METHOD).catch(() => null);
+			if (!data) return this.set_state(doc, "not_loaded");
 			this.wanted = { name: this.current.name };
 			this.render(data);
 			if (is_small() && this.current.file) {

@@ -41,23 +41,38 @@ class CustomSalarySlip(SalarySlip):
         amount = super().eval_condition_and_formula(struct_row, data)
         if struct_row.salary_component in ("Income Tax Married", "Income Tax Unmarried"):
             return self.add_tax_on_leave_payout(struct_row, data, amount)
-        # a formula that already counts payment days can rightly give less
         if (
             struct_row.salary_component != "Basic Salary"
             or not amount
             or not struct_row.amount_based_on_formula
-            or "payment_days" in (struct_row.formula or "")
+            or not struct_row.formula
             or (self.payroll_frequency or "Monthly") != "Monthly"
         ):
             return amount
 
         minimum = get_minimum_basic(data, self.flags.assignment_date or self.end_date, self.currency)
-        if amount < minimum:
-            amount = data[struct_row.abbr] = self.flags.basic_raised_to = minimum
+        if amount >= minimum:
+            return amount
+
+        # a formula can lower the pay for unpaid days itself, so compare the full month and lower the minimum the same way
+        full_month = frappe._dict(
+            self.default_data,
+            payment_days=self.total_working_days,
+            leave_without_pay=0,
+            absent_days=0,
+            unmarked_days=0,
+        )
+        full_amount = flt(_safe_eval(struct_row.formula, self.whitelisted_globals, full_month))
+        if 0 < full_amount < minimum:
+            self.flags.basic_raised_to = minimum
+            amount = data[struct_row.abbr] = flt(
+                minimum * min(amount / full_amount, 1), struct_row.precision("amount")
+            )
         return amount
 
     def add_tax_on_leave_payout(self, struct_row, data, amount):
         """The formula takes a month as 1/12 of the year, so tax this one-off payout for the year instead."""
+        self.flags.payout_tax = 0
         payout = sum(flt(row.amount) for row in self.earnings if row.salary_component == LEAVE_ENCASHMENT)
         if (
             not payout
@@ -73,10 +88,23 @@ class CustomSalarySlip(SalarySlip):
         extra = 12 * (_safe_eval(struct_row.formula, self.whitelisted_globals, with_payout) - tax)
         # HRMS then lowers such a row for unpaid days, but the payout is paid in full
         prorated = frappe.get_cached_value("Salary Component", struct_row.salary_component, "depends_on_payment_days")
-        if prorated and self.payment_days and self.total_working_days:
+        if prorated and not self.payment_days:
+            self.flags.payout_tax = flt(extra, struct_row.precision("amount"))
+        elif prorated and self.total_working_days:
             extra *= flt(self.total_working_days) / flt(self.payment_days)
         amount = data[struct_row.abbr] = flt(amount + extra, struct_row.precision("amount"))
         return amount
+
+    def get_amount_based_on_payment_days(self, row):
+        # with no paid days HRMS drops the whole tax, so keep the part for the payout
+        if (
+            self.flags.payout_tax
+            and row.salary_component in ("Income Tax Married", "Income Tax Unmarried")
+            and row.depends_on_payment_days
+            and not row.additional_salary
+        ):
+            row = frappe._dict(salary_component=row.salary_component, amount=self.flags.payout_tax, additional_amount=0)
+        return super().get_amount_based_on_payment_days(row)
 
     def on_submit(self):
         if self.net_pay < 0:
@@ -106,13 +134,27 @@ class CustomSalarySlip(SalarySlip):
             [d for d in self.deductions if not d.variable_based_on_taxable_salary or d.additional_salary],
         )
 
+    def get_tax_paid_in_period(self, start_date, end_date, tax_component):
+        """Count income tax taken by formula too, for a structure that moves to TDS during the year."""
+        paid = super().get_tax_paid_in_period(start_date, end_date, tax_component)
+        components = ("Income Tax Married", "Income Tax Unmarried")
+        for component in components:
+            paid += self.get_salary_slip_details(start_date, end_date, "deductions", component)
+        if tax_component in components:
+            # HRMS has already counted these rows
+            paid -= self.get_salary_slip_details(
+                start_date, end_date, "deductions", tax_component, variable_based_on_taxable_salary=1
+            )
+        return paid
+
     def is_taxed_by_formula(self):
         if not (self.payroll_entry or flt(self.taxable_salary)):
             return False
 
         rows = self._salary_structure_doc.deductions
         return any(
-            d.salary_component in ("Income Tax Married", "Income Tax Unmarried") and d.formula for d in rows
+            d.salary_component in ("Income Tax Married", "Income Tax Unmarried") and d.amount_based_on_formula and d.formula
+            for d in rows
         ) and not any(d.variable_based_on_taxable_salary for d in rows)
 
     def compute_taxable_earnings_for_year(self):

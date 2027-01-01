@@ -38,7 +38,7 @@ def update_tax_and_submit(doc):
             tax_components = [d for d in structure_doc.deductions
                               if d.salary_component in ["Income Tax Unmarried", "Income Tax Married"]]
             for comp in tax_components:
-                if comp.formula:
+                if comp.amount_based_on_formula and comp.formula:
                     tax_amount = evaluate_tax_formula(comp.formula, taxable_salary)
                     doc.append("deductions", {
                         "salary_component": comp.salary_component,

@@ -1,3 +1,5 @@
+import ast
+
 import frappe
 
 from nepal_compliance.custom_code.payroll.income_tax_slab import not_in_ssf
@@ -47,11 +49,21 @@ def update_slabs():
         filters={"parenttype": "Income Tax Slab", "from_amount": 0, "percent_deduction": 1, "docstatus": ["<", 2]},
         fields=["name", "parent", "condition"],
     ):
-        if condition in (row.condition or ""):
+        if row.condition and is_required(condition, row.condition):
             continue
         combined = f"({row.condition}) and {condition}" if row.condition else condition
         frappe.db.set_value("Taxable Salary Slab", row.name, "condition", combined)
         add_note("Income Tax Slab", row.parent)
+
+
+def is_required(term, condition):
+    """Whether the condition can only be true when the term is."""
+    try:
+        node = ast.parse(f"({condition})", mode="eval").body
+    except SyntaxError:
+        return False
+    terms = node.values if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And) else [node]
+    return any(ast.unparse(part) == term for part in terms)
 
 
 def add_note(doctype, name):

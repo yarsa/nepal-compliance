@@ -12,9 +12,10 @@ from nepal_compliance.print_seal import _check_file_access, _make_private
 
 class PolicyDocument(Document):
     def validate(self):
+        old = self.get_doc_before_save()
         if self.document_type == GOVERNMENT_NOTICE:
             self.company = None
-        if self.is_standard:
+        if self.is_standard or (old and old.is_standard):
             self.block_standard_change()
             return
         self.title = self.title.strip()
@@ -30,6 +31,9 @@ class PolicyDocument(Document):
             self.check_file()
         if getdate(self.applies_from) > getdate(nowdate()):
             self.staff_notified = 0
+        elif old:
+            # the daily job sets this without changing modified, so an open form can hold an old value
+            self.staff_notified = old.staff_notified
 
     def on_update(self):
         notify_staff(self)

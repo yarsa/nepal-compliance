@@ -96,7 +96,7 @@ function add_send_to_ird(frm) {
     frm.add_custom_button(__("Send to IRD"), () => {
         const question = frm.doc.cbms_status
             ? __("Send {0} to IRD again? Fix the reason first.", [frm.doc.name])
-            : __("Send {0} to IRD? It can't be removed later.", [frm.doc.name]);
+            : __("Send {0} to IRD? Make sure no other system has sent it, because IRD can't remove a bill.", [frm.doc.name]);
         frappe.confirm(question, async () => {
             const { message } = await frappe.call({
                 method: "nepal_compliance.cbms_api.post_sales_invoice_or_return_to_cbms",

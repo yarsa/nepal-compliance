@@ -230,15 +230,13 @@ def check_amounts(context, settings):
             )
 
     if settings.get("enable_total_amount_check"):
-        bill = (taxable + non_taxable + vat) / rate
+        bill = flt((taxable + non_taxable + vat) / rate, 6)
         expected_total = flt(bill, 2)
         # each item and tax amount rounds to a paisa in base currency, so the drift grows with item count
         drift = 0.005 * ((context.get("item_count") or 1) + 1) / abs(rate) if rate != 1 else 0
         if vat:
             # half a paisa of VAT rounding can change the last digit, or the whole number the bill rounds to
             drift = max(drift, 0.005)
-        elif not drift:
-            bill = expected_total
         matches_total = abs(total - expected_total) < MONEY_TOLERANCE + drift
         if not matches_total and not context.get("disable_rounded_total"):
             rounded_total = flt(total, 0)

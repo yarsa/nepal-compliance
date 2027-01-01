@@ -27,7 +27,7 @@ def require_private_file(doc, method=None):
 
 def _throw_unreadable(files):
     names = "<br>".join(frappe.utils.escape_html(f.file_name) for f in files)
-    frappe.throw(_("Unreadable documents. Upload them again:") + "<br>" + names)
+    frappe.throw(_("Missing, damaged or password-protected. Upload a copy without a password:") + "<br>" + names)
 
 def _get_sorted_ird_files(docname):
     frappe.get_doc("IRD Certification", docname).check_permission("read")

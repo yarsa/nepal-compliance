@@ -106,7 +106,7 @@ def fold_excise_into_item_rate(doc, method):
     if any(tax.get("included_in_print_rate") for tax in excise_rows):
         # The folding maths assumes the item price excludes excise.
         frappe.throw(
-            _("Turn on Record Excise Separately for {0}, or use a template that excludes tax").format(
+            _("Turn on Record Excise Separately for {0}, or use a template whose price excludes tax").format(
                 frappe.bold(doc.company)
             ),
             title=_("Inclusive Excise Not Supported"),
