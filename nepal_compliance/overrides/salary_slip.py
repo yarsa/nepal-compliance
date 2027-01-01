@@ -41,19 +41,27 @@ class CustomSalarySlip(SalarySlip):
         amount = super().eval_condition_and_formula(struct_row, data)
         if struct_row.salary_component in ("Income Tax Married", "Income Tax Unmarried"):
             return self.add_tax_on_leave_payout(struct_row, data, amount)
-        # a formula that already counts payment days can rightly give less
         if (
             struct_row.salary_component != "Basic Salary"
             or not amount
             or not struct_row.amount_based_on_formula
-            or "payment_days" in (struct_row.formula or "")
+            or not struct_row.formula
             or (self.payroll_frequency or "Monthly") != "Monthly"
         ):
             return amount
 
         minimum = get_minimum_basic(data, self.flags.assignment_date or self.end_date, self.currency)
-        if amount < minimum:
-            amount = data[struct_row.abbr] = self.flags.basic_raised_to = minimum
+        if amount >= minimum:
+            return amount
+
+        # a formula can lower the pay for unpaid days itself, so compare the full month and lower the minimum the same way
+        full_month = frappe._dict(self.default_data, unmarked_days=0)
+        full_amount = flt(_safe_eval(struct_row.formula, self.whitelisted_globals, full_month))
+        if 0 < full_amount < minimum:
+            self.flags.basic_raised_to = minimum
+            amount = data[struct_row.abbr] = flt(
+                minimum * min(amount / full_amount, 1), struct_row.precision("amount")
+            )
         return amount
 
     def add_tax_on_leave_payout(self, struct_row, data, amount):
