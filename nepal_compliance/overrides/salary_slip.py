@@ -66,6 +66,7 @@ class CustomSalarySlip(SalarySlip):
 
     def add_tax_on_leave_payout(self, struct_row, data, amount):
         """The formula takes a month as 1/12 of the year, so tax this one-off payout for the year instead."""
+        self.flags.payout_tax = 0
         payout = sum(flt(row.amount) for row in self.earnings if row.salary_component == LEAVE_ENCASHMENT)
         if (
             not payout
@@ -81,10 +82,23 @@ class CustomSalarySlip(SalarySlip):
         extra = 12 * (_safe_eval(struct_row.formula, self.whitelisted_globals, with_payout) - tax)
         # HRMS then lowers such a row for unpaid days, but the payout is paid in full
         prorated = frappe.get_cached_value("Salary Component", struct_row.salary_component, "depends_on_payment_days")
-        if prorated and self.payment_days and self.total_working_days:
+        if prorated and not self.payment_days:
+            self.flags.payout_tax = flt(extra, struct_row.precision("amount"))
+        elif prorated and self.total_working_days:
             extra *= flt(self.total_working_days) / flt(self.payment_days)
         amount = data[struct_row.abbr] = flt(amount + extra, struct_row.precision("amount"))
         return amount
+
+    def get_amount_based_on_payment_days(self, row):
+        # with no paid days HRMS drops the whole tax, so keep the part for the payout
+        if (
+            self.flags.payout_tax
+            and row.salary_component in ("Income Tax Married", "Income Tax Unmarried")
+            and row.depends_on_payment_days
+            and not row.additional_salary
+        ):
+            row = frappe._dict(salary_component=row.salary_component, amount=self.flags.payout_tax, additional_amount=0)
+        return super().get_amount_based_on_payment_days(row)
 
     def on_submit(self):
         if self.net_pay < 0:
