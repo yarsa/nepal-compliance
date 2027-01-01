@@ -55,7 +55,13 @@ class CustomSalarySlip(SalarySlip):
             return amount
 
         # a formula can lower the pay for unpaid days itself, so compare the full month and lower the minimum the same way
-        full_month = frappe._dict(self.default_data, unmarked_days=0)
+        full_month = frappe._dict(
+            self.default_data,
+            payment_days=self.total_working_days,
+            leave_without_pay=0,
+            absent_days=0,
+            unmarked_days=0,
+        )
         full_amount = flt(_safe_eval(struct_row.formula, self.whitelisted_globals, full_month))
         if 0 < full_amount < minimum:
             self.flags.basic_raised_to = minimum
@@ -127,6 +133,19 @@ class CustomSalarySlip(SalarySlip):
             "deductions",
             [d for d in self.deductions if not d.variable_based_on_taxable_salary or d.additional_salary],
         )
+
+    def get_tax_paid_in_period(self, start_date, end_date, tax_component):
+        """Count income tax taken by formula too, for a structure that moves to TDS during the year."""
+        paid = super().get_tax_paid_in_period(start_date, end_date, tax_component)
+        components = ("Income Tax Married", "Income Tax Unmarried")
+        for component in components:
+            paid += self.get_salary_slip_details(start_date, end_date, "deductions", component)
+        if tax_component in components:
+            # HRMS has already counted these rows
+            paid -= self.get_salary_slip_details(
+                start_date, end_date, "deductions", tax_component, variable_based_on_taxable_salary=1
+            )
+        return paid
 
     def is_taxed_by_formula(self):
         if not (self.payroll_entry or flt(self.taxable_salary)):
