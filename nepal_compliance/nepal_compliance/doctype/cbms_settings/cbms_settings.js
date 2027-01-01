@@ -199,7 +199,7 @@ function render_setup(frm) {
 					${sign_ins(frm).map((row) => `<li><span>${esc(row.company)}</span><span>${__("PAN {0}, signed in as {1}", [esc(row.panvat_no), esc(row.user_name)])}</span></li>`).join("")}
 					<li><span>${__("Sends To")}</span><code>${esc(frm.doc.sales_api_url)}</code></li>
 				</ul>
-				<p class="text-muted small">${__("Only new invoices are sent")}</p>`
+				<p class="text-muted small">${__("Invoices submitted from now on are sent")}</p>`
 				: ""}
 			<div class="nc-cbms-flow-nav">
 				${step ? `<button class="btn btn-default btn-sm" data-go="back">${__("Back")}</button>` : ""}
@@ -297,7 +297,7 @@ function render_credentials(frm, data) {
 	rescue_fields(frm, wrapper);
 	wrapper.html(`<div class="nc-cbms-head"><h4>${__("IRD Sign-in")}</h4></div>
 		${rejected
-			.map((r) => `<div class="nc-cbms-alert">${__("{0}: IRD answered “{1}”. Check the sign-in, then retry.", [esc(r.company), esc(r.cbms_response)])}</div>`)
+			.map((r) => `<div class="nc-cbms-alert">${__("{0}: IRD answered “{1}”. Correct the sign-in, save, then retry.", [esc(r.company), esc(r.cbms_response)])}</div>`)
 			.join("")}
 		<div class="nc-cbms-sign-ins"></div>
 		${frm.doc.configure_cbms && data?.not_reporting?.length
