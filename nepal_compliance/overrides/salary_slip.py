@@ -134,7 +134,8 @@ class CustomSalarySlip(SalarySlip):
 
         rows = self._salary_structure_doc.deductions
         return any(
-            d.salary_component in ("Income Tax Married", "Income Tax Unmarried") and d.formula for d in rows
+            d.salary_component in ("Income Tax Married", "Income Tax Unmarried") and d.amount_based_on_formula and d.formula
+            for d in rows
         ) and not any(d.variable_based_on_taxable_salary for d in rows)
 
     def compute_taxable_earnings_for_year(self):
