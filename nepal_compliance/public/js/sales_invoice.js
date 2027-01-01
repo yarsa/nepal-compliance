@@ -14,6 +14,7 @@ frappe.ui.form.on("Sales Invoice", {
         }
         handle_send_email(frm, "Sales Invoice");
         sync_nepali_date(frm, "posting_date");
+        lock_nepali_date(frm);
         attach_bs_picker(frm, "posting_date");
         use_company_print_format(frm);
         add_send_to_ird(frm);
@@ -143,7 +144,7 @@ function add_confirm_ird_status(frm) {
 
 // Keep the BS "Nepali Date" field in sync with the AD date field both ways.
 function sync_nepali_date(frm, ad_field) {
-    if (typeof NepaliFunctions === "undefined") return;
+    if (frm.doc.docstatus !== 0 || typeof NepaliFunctions === "undefined") return;
     const ad_value = frm.doc[ad_field];
     if (!ad_value) return;
 
@@ -160,6 +161,12 @@ function sync_ad_date(frm, ad_field) {
     const ad = NepaliFunctions.BS2AD(frm.doc.nepali_date);
     if (ad && frm.doc[ad_field] !== ad) {
         frm.set_value(ad_field, ad);
+    }
+}
+
+function lock_nepali_date(frm) {
+    if (frm.doc.docstatus !== 0 && frm.doc.nepali_date) {
+        frm.set_df_property("nepali_date", "read_only", 1);
     }
 }
 
