@@ -2,6 +2,22 @@ import frappe
 from frappe import _
 from frappe.exceptions import DoesNotExistError
 
+INCOME_TAX_FORMULA = "((((taxable_salary) * 12) * 0.01)/12) if ((taxable_salary) * 12) <= 1000000 else (((1000000 * 0.01) + (((taxable_salary) * 12) - 1000000) * 0.1)/12) if ((taxable_salary) * 12) <= 1500000 else (((1000000*0.01) + (500000*0.1) + (((taxable_salary)*12) - 1500000) * 0.2)/12) if ((taxable_salary)*12) <= 2500000 else (((1000000*0.01) + (500000*0.1) + (1000000*0.2) + ((taxable_salary)*12 - 2500000) *0.27)/12) if ((taxable_salary)*12)<=4000000 else (((1000000*0.01) + (500000*0.1) + (1000000*0.2) + (1500000*0.27) + ((taxable_salary)*12 - 4000000)*0.29)/12) if ((taxable_salary)*12)>4000000 else 0"
+
+# the 1% in the first slab is the Social Security Tax, which SSF contributors don't pay
+SSF_INCOME_TAX_FORMULA = (
+    "(0 if taxable_salary * 12 <= 1000000"
+    " else (taxable_salary * 12 - 1000000) * 0.1 if taxable_salary * 12 <= 1500000"
+    " else 50000 + (taxable_salary * 12 - 1500000) * 0.2 if taxable_salary * 12 <= 2500000"
+    " else 250000 + (taxable_salary * 12 - 2500000) * 0.27 if taxable_salary * 12 <= 4000000"
+    " else 655000 + (taxable_salary * 12 - 4000000) * 0.29) / 12"
+)
+
+
+def is_default_tax_formula(formula):
+    return "".join((formula or "").split()) == "".join(INCOME_TAX_FORMULA.split())
+
+
 def create_salary_component(component_data: dict) -> bool:
     if not isinstance(component_data, dict) or not component_data.get("name"):
         frappe.logger().error("Invalid component_data: must be a dict with 'name' field")
@@ -78,7 +94,7 @@ def create_multiple_salary_components():
         salary_components = [
             {
                 "amount_based_on_formula": 1,
-                "formula": "((((taxable_salary) * 12) * 0.01)/12) if ((taxable_salary) * 12) <= 1000000 else (((1000000 * 0.01) + (((taxable_salary) * 12) - 1000000) * 0.1)/12) if ((taxable_salary) * 12) <= 1500000 else (((1000000*0.01) + (500000*0.1) + (((taxable_salary)*12) - 1500000) * 0.2)/12) if ((taxable_salary)*12) <= 2500000 else (((1000000*0.01) + (500000*0.1) + (1000000*0.2) + ((taxable_salary)*12 - 2500000) *0.27)/12) if ((taxable_salary)*12)<=4000000 else (((1000000*0.01) + (500000*0.1) + (1000000*0.2) + (1500000*0.27) + ((taxable_salary)*12 - 4000000)*0.29)/12) if ((taxable_salary)*12)>4000000 else 0",
+                "formula": INCOME_TAX_FORMULA,
                 "exempted_from_income_tax": 0,
                 "name": "Income Tax Married",
                 "salary_component": "Income Tax Married",
@@ -87,7 +103,7 @@ def create_multiple_salary_components():
             },
             {
                 "amount_based_on_formula": 1,
-                "formula": "((((taxable_salary) * 12) * 0.01)/12) if ((taxable_salary) * 12) <= 1000000 else (((1000000 * 0.01) + (((taxable_salary) * 12) - 1000000) * 0.1)/12) if ((taxable_salary) * 12) <= 1500000 else (((1000000*0.01) + (500000*0.1) + (((taxable_salary)*12) - 1500000) * 0.2)/12) if ((taxable_salary)*12) <= 2500000 else (((1000000*0.01) + (500000*0.1) + (1000000*0.2) + ((taxable_salary)*12 - 2500000) *0.27)/12) if ((taxable_salary)*12)<=4000000 else (((1000000*0.01) + (500000*0.1) + (1000000*0.2) + (1500000*0.27) + ((taxable_salary)*12 - 4000000)*0.29)/12) if ((taxable_salary)*12)>4000000 else 0",
+                "formula": INCOME_TAX_FORMULA,
                 "exempted_from_income_tax": 0,
                 "name": "Income Tax Unmarried",
                 "salary_component": "Income Tax Unmarried",

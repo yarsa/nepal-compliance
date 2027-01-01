@@ -319,7 +319,7 @@ class NepalCompliancePermissions {
 
 	render_extended() {
 		return (
-			this.note(__("Doctypes from other apps that Nepal Compliance adds fields to. The fields follow each doctype's access.")) +
+			this.note(__("Other apps' doctypes with Nepal Compliance fields")) +
 			this.data.extended
 				.filter((dt) => this.matches(dt.name, dt.perms.map((p) => p.role)))
 				.map((dt) =>
@@ -378,7 +378,7 @@ class NepalCompliancePermissions {
 		const methods = this.data.methods.filter((m) => test(m) && this.matches(m.path, m.checks));
 		return (
 			this.note(
-				__("Methods callable from the browser or API. Without a check found, they rely on the checks of what they read or change.")
+				__("Methods callable from the browser or API")
 			) +
 			this.table(
 				[__("Method"), __("Who"), __("HTTP"), __("Checks found")],

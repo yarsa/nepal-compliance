@@ -60,9 +60,7 @@ def attach_invoice_pdf(doc, method=None):
         _not_attached(
             doc,
             _(
-                "Its PDF in print format {0} has no TAX INVOICE page followed by an INVOICE page. This happens when "
-                "the invoice was printed before it was submitted, so only a copy was printed, or when the format "
-                "prints a single copy. Attach the copies by hand."
+                "{0} must print a TAX INVOICE page, then an INVOICE page. Attach the copies by hand."
             ).format(frappe.bold(print_format)),
             with_traceback=False,
         )

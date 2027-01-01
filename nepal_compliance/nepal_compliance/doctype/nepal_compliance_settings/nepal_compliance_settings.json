@@ -53,6 +53,12 @@
   "enable_purchase_attachment_check",
   "consider_sidebar_purchase_attachments",
   "accepted_purchase_attachment_fields",
+  "payroll_tab",
+  "minimum_wage_section",
+  "minimum_basic_salary",
+  "minimum_dearness_allowance",
+  "minimum_wage_column",
+  "minimum_wage_from",
   "printing_tab",
   "default_print_format_section",
   "sales_invoice_print_format",
@@ -79,7 +85,6 @@
   },
   {
    "default": "1",
-   "description": "Enable or disable Nepali date functionality for exporting reports",
    "fieldname": "enable_nepali_date",
    "fieldtype": "Check",
    "label": "Enable Nepali Date"
@@ -96,13 +101,13 @@
    "options": "YYYY-MM-DD\nYYYY-M-D\nYYYY.MM.DD\nYYYY.M.D\nYYYY/MM/DD\nYYYY/M/D"
   },
   {
-   "description": "Applies only to the DocTypes listed in Restricted DocTypes. Users with an Allowed Role are not restricted.",
+   "description": "Allowed Roles are not restricted",
    "fieldname": "settings_section",
    "fieldtype": "Section Break",
    "label": "Backdated Entries"
   },
   {
-   "description": "Block submitting a document whose posting date is more than this many days before today. Leave at 0 for no limit.",
+   "description": "0 for no limit",
    "fieldname": "max_backdate_days_allowed",
    "fieldtype": "Int",
    "label": "Max Backdate Days Allowed"
@@ -113,7 +118,6 @@
   },
   {
    "default": "0",
-   "description": "Block submitting a document dated earlier than one already submitted for the same company.",
    "fieldname": "prevent_out_of_sequence_doctype_submission",
    "fieldtype": "Check",
    "label": "Prevent Out of Sequence Doctype Submission"
@@ -170,7 +174,7 @@
    "label": "IRD VAT Accounts"
   },
   {
-   "description": "VAT amounts in IRD reports are picked only from the accounts configured here. Companies without a configured account will show VAT as 0 in IRD reports.",
+   "description": "IRD reports read VAT from these accounts",
    "fieldname": "vat_accounts",
    "fieldtype": "Table",
    "label": "VAT Accounts",
@@ -178,7 +182,7 @@
   },
   {
    "default": "0",
-   "description": "Calculate IRD report amounts from invoice items and total taxes using the legacy method from August 2026. When disabled, reports use frozen Taxable Summary values with the configured VAT accounts.",
+   "description": "Only to reproduce older reports",
    "fieldname": "use_legacy_ird_report_calculation",
    "fieldtype": "Check",
    "label": "Use Legacy Calculation for IRD Reports"
@@ -190,7 +194,7 @@
   },
   {
    "default": "1.5",
-   "description": "TDS that customers withhold when they pay a Sales Invoice, as a percentage of the invoice's Taxable Amount. Applied on Payment Entry for customers with 'Deduct TDS on Receipt' enabled. Set the TDS Receivable Account per company in the VAT Accounts table.",
+   "description": "% of Taxable Amount",
    "fieldname": "customer_tds_rate",
    "fieldtype": "Percent",
    "label": "Customer TDS Rate"
@@ -200,7 +204,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Largest amount one Payment Entry may book to the Write Off Account with 'Write Off Short Payment' ticked, in company currency. Leave at 0 for no limit.",
+   "description": "Per Payment Entry. 0 for no limit",
    "fieldname": "max_short_payment_write_off",
    "fieldtype": "Currency",
    "label": "Maximum Short Payment Write Off"
@@ -212,28 +216,26 @@
   },
   {
    "default": "0",
-   "description": "If enabled, a Purchase Invoice cannot be submitted without the supplier's invoice date.",
    "fieldname": "require_supplier_bill_date",
    "fieldtype": "Check",
    "label": "Make Supplier Invoice Date Mandatory"
   },
   {
    "default": "0",
-   "description": "If enabled, a Purchase Invoice cannot be submitted unless the supplier's invoice document is attached in the 'Attach Purchase Invoice' field.",
    "fieldname": "require_purchase_invoice_attachment",
    "fieldtype": "Check",
    "label": "Make Purchase Invoice Attachment Mandatory"
   },
   {
    "default": "0",
-   "description": "If enabled, saving a Purchase Invoice is blocked when another active invoice exists for the same supplier with the same bill number (leading zeros and letter case ignored) within the same fiscal year.",
+   "description": "Per supplier and fiscal year",
    "fieldname": "enable_duplicate_bill_no_check",
    "fieldtype": "Check",
    "label": "Restrict Duplicate Supplier Bill No"
   },
   {
    "default": "0",
-   "description": "Automatically mark eligible Nepal supplier transactions as PAN/abbreviated bills.",
+   "description": "Marks eligible purchases as PAN bills",
    "fieldname": "enable_supplier_pan_automation",
    "fieldtype": "Check",
    "label": "Enable Non-VAT Supplier PAN Automation"
@@ -244,21 +246,21 @@
    "label": "IRD Checks"
   },
   {
-   "description": "IRD checks flag invoices in the IRD sales and purchase registers. They do not block saving or submitting.",
+   "description": "Only flags invoices in IRD registers",
    "fieldname": "ird_checks_section",
    "fieldtype": "Section Break",
    "label": "Amounts and Numbering"
   },
   {
    "default": "0",
-   "description": "Flag invoices whose VAT is not 13% of the taxable amount. PAN and abbreviated bills must have no VAT.",
+   "description": "PAN bills must have no VAT",
    "fieldname": "enable_vat_amount_check",
    "fieldtype": "Check",
    "label": "Check VAT Is 13% of Taxable Amount"
   },
   {
    "default": "0",
-   "description": "Flag invoices whose total is not taxable + non-taxable + VAT.",
+   "description": "Taxable + non-taxable + VAT",
    "fieldname": "enable_total_amount_check",
    "fieldtype": "Check",
    "label": "Check Invoice Total"
@@ -269,14 +271,14 @@
   },
   {
    "default": "0",
-   "description": "Add the numbers missing from the Sales Invoice series to the sales registers.",
+   "description": "Lists missing numbers in sales registers",
    "fieldname": "enable_sales_invoice_number_check",
    "fieldtype": "Check",
    "label": "Check Sales Invoice Number Sequence"
   },
   {
    "default": "0",
-   "description": "Flag credit and debit notes that have no original invoice in Return Against.",
+   "description": "Return Against is required",
    "fieldname": "enable_return_match_check",
    "fieldtype": "Check",
    "label": "Check Credit and Debit Notes"
@@ -288,7 +290,7 @@
   },
   {
    "default": "0",
-   "description": "Flag invoices whose customer or supplier matches a type or group below and has no valid Tax ID. A Nepal Tax ID has exactly 9 digits.",
+   "description": "For the types and groups below",
    "fieldname": "enable_party_tax_id_check",
    "fieldtype": "Check",
    "label": "Check Party Tax ID"
@@ -299,7 +301,6 @@
   },
   {
    "default": "0",
-   "description": "Require a Supplier Tax ID whenever a Purchase Invoice has a VAT amount.",
    "fieldname": "enable_purchase_vat_tax_id_check",
    "fieldtype": "Check",
    "label": "Require Supplier Tax ID for VAT Purchases"
@@ -335,7 +336,6 @@
   },
   {
    "default": "0",
-   "description": "Flag Purchase Invoices that have no supplier invoice attached.",
    "fieldname": "enable_purchase_attachment_check",
    "fieldtype": "Check",
    "label": "Check Purchase Invoice Attachment"
@@ -343,18 +343,56 @@
   {
    "default": "0",
    "depends_on": "eval:doc.enable_purchase_attachment_check === 1",
-   "description": "Count files added through the Purchase Invoice sidebar as valid supplier invoice attachments.",
    "fieldname": "consider_sidebar_purchase_attachments",
    "fieldtype": "Check",
    "label": "Consider Sidebar Attachments as Purchase Invoice Attachments"
   },
   {
    "depends_on": "eval:doc.enable_purchase_attachment_check === 1",
-   "description": "Selected Purchase Invoice attachment fields also satisfy the check. Attach Purchase Invoice is always accepted.",
+   "description": "Attach Purchase Invoice always counts",
    "fieldname": "accepted_purchase_attachment_fields",
    "fieldtype": "Table MultiSelect",
    "label": "Additional Accepted Attachment Fields",
    "options": "Nepal Compliance Purchase Attachment Field"
+  },
+  {
+   "fieldname": "payroll_tab",
+   "fieldtype": "Tab Break",
+   "label": "Payroll"
+  },
+  {
+   "description": "Not for part-time. 0 turns it off",
+   "fieldname": "minimum_wage_section",
+   "fieldtype": "Section Break",
+   "label": "Minimum Wage"
+  },
+  {
+   "default": "12170",
+   "description": "Per month",
+   "fieldname": "minimum_basic_salary",
+   "fieldtype": "Currency",
+   "label": "Minimum Basic Salary",
+   "non_negative": 1,
+   "options": "NPR"
+  },
+  {
+   "default": "7380",
+   "description": "Per month",
+   "fieldname": "minimum_dearness_allowance",
+   "fieldtype": "Currency",
+   "label": "Minimum Dearness Allowance",
+   "non_negative": 1,
+   "options": "NPR"
+  },
+  {
+   "fieldname": "minimum_wage_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "2025-07-17",
+   "fieldname": "minimum_wage_from",
+   "fieldtype": "Date",
+   "label": "Applies From"
   },
   {
    "fieldname": "printing_tab",
@@ -367,14 +405,14 @@
    "label": "Default Print Format"
   },
   {
-   "description": "The print format that opens first when printing a Sales Invoice, and the one attached to emailed invoices, for companies not listed below. It is the same setting as Customize Form > Sales Invoice > Default Print Format, so a change in either place shows in both. Leave empty to print with Frappe's Standard format; emailed invoices then attach Sales Invoice Nepal Compliance.",
+   "description": "For companies not listed below",
    "fieldname": "sales_invoice_print_format",
    "fieldtype": "Link",
    "label": "Sales Invoice Print Format",
    "options": "Print Format"
   },
   {
-   "description": "A Sales Invoice of a listed company opens and is emailed in that company's format instead. Users see a change after reloading the page. Tick Attach Invoice PDF on Submit to save each submitted invoice's PDF in that format.",
+   "description": "Overrides the format above",
    "fieldname": "company_print_formats",
    "fieldtype": "Table",
    "label": "Print Format by Company",
@@ -387,14 +425,14 @@
   },
   {
    "default": "English",
-   "description": "Words for NPR amounts on invoices, orders, payments and salary slips. Nepali gives रुपैयाँ पाँच करोड बिस लाख तीन हजार मात्र.",
+   "description": "For NPR amounts",
    "fieldname": "amount_in_words_language",
    "fieldtype": "Select",
    "label": "Amount in Words Language",
    "options": "English\nNepali"
   },
   {
-   "description": "Choose, per print format, whether submitted invoices print the company stamp and the signature of the user who submitted them. The stamp comes from Company > Company Stamp and the signature from the submitting user's profile (User > Signature). A print format without a row prints neither. A row with a Company applies only to that company's invoices, ahead of a row for the same format without one. Sizes and offsets are in mm; positive offsets move right and down from the signature line.",
+   "description": "Sizes and offsets in mm",
    "fieldname": "print_seal_section",
    "fieldtype": "Section Break",
    "label": "Invoice Stamp & Signature"
@@ -412,14 +450,13 @@
   },
   {
    "default": "0",
-   "description": "Opens Sales and Purchase Invoices, Sales and Purchase Orders and Payment Entries on a Nepal Essentials tab holding only the fields needed to fill them in. Every other field moves to a More Details tab. Untick to restore ERPNext's layout.",
+   "description": "Moves other fields to More Details",
    "fieldname": "use_nepal_essentials_tab",
    "fieldtype": "Check",
    "label": "Use Nepal Essentials Tab"
   },
   {
    "depends_on": "eval:doc.use_nepal_essentials_tab",
-   "description": "Fields this organization also fills in on every document. Each one is placed in its usual ERPNext position within Nepal Essentials.",
    "fieldname": "essentials_extra_fields",
    "fieldtype": "Table",
    "label": "Extra Fields in Nepal Essentials",
@@ -427,7 +464,6 @@
   },
   {
    "default": "0",
-   "description": "Version of the built-in Nepal Essentials layout this site was last built from.",
    "fieldname": "essentials_layout_version",
    "fieldtype": "Int",
    "hidden": 1,
@@ -438,7 +474,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-10 16:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Nepal Compliance Settings",

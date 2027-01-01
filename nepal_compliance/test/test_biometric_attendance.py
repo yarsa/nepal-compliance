@@ -2,10 +2,11 @@ from datetime import timedelta
 
 import frappe
 from erpnext.setup.doctype.employee.test_employee import make_employee
+from frappe.auth import validate_api_key_secret
 from frappe.permissions import AUTOMATIC_ROLES
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, get_datetime, now_datetime
-from frappe.utils.password import get_decrypted_password, set_encrypted_password
+from frappe.utils.password import Auth, set_encrypted_password
 
 from nepal_compliance.biometric_attendance import check_device_sync, delete_old_logs, receive_punches, retry_logs, create_api_user, get_sync_tool_config, get_sync_tool_devices
 
@@ -223,6 +224,13 @@ class TestBiometricAttendance(FrappeTestCase):
         settings.api_user = "bio-admin@example.com"
         self.assertRaisesRegex(frappe.ValidationError, "same email as Administrator", settings.save)
 
+    def sign_in_with(self, config):
+        keys = dict(line.split(" = ", 1) for line in config.splitlines() if " = " in line)
+        frappe.local.login_manager = frappe._dict(user="Guest")
+        frappe.set_user("Guest")
+        validate_api_key_secret(keys["api_key"], keys["api_secret"])
+        return frappe.session.user
+
     def test_sync_tool_config_always_has_the_secret(self):
         bot = make_user("bio-existing-bot@example.com", ["Biometric Sync Tool"])
         frappe.db.set_value("User", bot, "api_key", "existing-key")
@@ -235,12 +243,31 @@ class TestBiometricAttendance(FrappeTestCase):
         self.assertIn("api_key = existing-key\napi_secret = existing-secret\n", config)
 
         rotated = get_sync_tool_config(new_keys=1)["config"]
-        secret = get_decrypted_password("User", bot, "api_secret")
+        secret = rotated.split("api_secret = ")[1].splitlines()[0]
         self.assertNotEqual(secret, "existing-secret")
         self.assertIn(f"api_key = existing-key\napi_secret = {secret}\n", rotated)
 
-        frappe.set_user(bot)
+        self.assertEqual(self.sign_in_with(rotated), bot)
         self.assertEqual(receive_punches(self.device, [])["received"], 0)
+
+    def test_sync_tool_config_keeps_a_secret_that_cannot_be_shown(self):
+        bot = make_user("bio-hashed-bot@example.com", ["Biometric Sync Tool"])
+        frappe.db.set_value("User", bot, "api_key", "hashed-key")
+        # Frappe 15.133 and later store only a hash
+        frappe.qb.into(Auth).columns(Auth.doctype, Auth.name, Auth.fieldname, Auth.password, Auth.encrypted).insert(
+            "User", bot, "api_secret", "stored-hash", 0
+        ).run()
+        frappe.db.set_single_value("Biometric Settings", "api_user", bot)
+
+        result = get_sync_tool_config()
+        self.assertEqual(result["secret_hidden"], 1)
+        self.assertIn("api_key = hashed-key\n", result["config"])
+        self.assertNotIn("stored-hash", result["config"])
+        self.assertEqual(frappe.db.get_value("User", bot, "api_key"), "hashed-key")
+        stored = frappe.qb.from_(Auth).select(Auth.password, Auth.encrypted).where(
+            (Auth.doctype == "User") & (Auth.name == bot) & (Auth.fieldname == "api_secret")
+        ).run()
+        self.assertEqual(stored, (("stored-hash", 0),))
 
     def test_sync_tool_config_creates_keys_for_a_user_without_them(self):
         bot = make_user("bio-keyless-bot@example.com", ["Biometric Sync Tool"])
@@ -249,7 +276,8 @@ class TestBiometricAttendance(FrappeTestCase):
         config = get_sync_tool_config()["config"]
         key = frappe.db.get_value("User", bot, "api_key")
         self.assertTrue(key)
-        self.assertIn(f"api_key = {key}\napi_secret = {get_decrypted_password('User', bot, 'api_secret')}\n", config)
+        self.assertIn(f"api_key = {key}\n", config)
+        self.assertEqual(self.sign_in_with(config), bot)
 
     def test_api_user_must_be_able_to_send_punches(self):
         settings = frappe.get_single("Biometric Settings")
@@ -338,7 +366,7 @@ class TestBiometricAttendance(FrappeTestCase):
 
         self.assertRaisesRegex(frappe.ValidationError, "SN-B", receive_punches, self.device, [], serial_number="SN-B")
         receive_punches(self.device, [], serial_number="SN-A")
-        self.assertRaisesRegex(frappe.ValidationError, "couldn't read the serial number", receive_punches, self.device, [])
+        self.assertRaisesRegex(frappe.ValidationError, "Serial number of .* not read", receive_punches, self.device, [])
 
     def test_rename_moves_the_device_id_and_its_logs(self):
         receive_punches(self.device, [punch("_BIO-NOBODY", self.time)])

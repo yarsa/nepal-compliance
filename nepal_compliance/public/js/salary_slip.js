@@ -71,7 +71,7 @@ frappe.ui.form.on('Salary Slip', {
                                             const exists = frm.doc.deductions?.some(d =>
                                                 d.salary_component === component.salary_component
                                             );
-                                            if (!exists && component.formula) {
+                                            if (!exists && component.amount_based_on_formula && component.formula) {
                                                 await addTaxComponent(component, currentTaxableSalary);
                                             }
                                         }

@@ -59,7 +59,7 @@
    "read_only": 1
   },
   {
-   "description": "This value controls domestic/import/export classification in IRD registers.",
+   "description": "Decides domestic, import or export",
    "fieldname": "new_country",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -68,7 +68,7 @@
    "reqd": 1
   },
   {
-   "description": "Explain why the submitted invoice country requires correction. This is included in the invoice audit comment.",
+   "description": "Added to the invoice comments",
    "fieldname": "reason",
    "fieldtype": "Small Text",
    "label": "Reason",
@@ -96,7 +96,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-08-30 08:40:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "IRD Country Correction",

@@ -3,11 +3,14 @@ import unittest
 from unittest.mock import patch
 
 import frappe
+from frappe.tests.utils import FrappeTestCase
 
 from nepal_compliance import pan_supplier, utils
 from nepal_compliance.nepal_compliance.report.purchase_register_ird import (
     purchase_register_ird,
 )
+
+test_dependencies = ["Account"]
 
 
 class TestPanBill(unittest.TestCase):
@@ -213,6 +216,16 @@ class TestPanBill(unittest.TestCase):
             get_all.call_args.kwargs["filters"]["title"],
             "VAT Exempt (Sales)",
         )
+
+
+class TestVatExemptTemplate(FrappeTestCase):
+    def test_existing_template_follows_a_new_vat_account(self):
+        old, new = "_Test Account Excise Duty - _TC", "_Test Account VAT - _TC"
+        name = utils.get_or_create_vat_exempt_template("_Test Company", old, "sales")
+
+        self.assertEqual(utils.get_or_create_vat_exempt_template("_Test Company", new, "sales"), name)
+        rows = frappe.get_all("Item Tax Template Detail", {"parent": name}, ["tax_type", "tax_rate"])
+        self.assertEqual(rows, [{"tax_type": new, "tax_rate": 0}])
 
 
 if __name__ == "__main__":

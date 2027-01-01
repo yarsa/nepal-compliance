@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Git hook: lint what is about to be pushed. Skip it once with: git push --no-verify
+zero=0000000000000000000000000000000000000000
+lint="$(git rev-parse --show-toplevel)/scripts/lint.sh"
+[ -x "$lint" ] || exit 0
+checked=""
+while read -r _ commit remote_ref _; do
+  case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
+  if [ "$commit" = "$zero" ] || [[ "$checked" == *"$commit"* ]]; then continue; fi
+  checked="$checked $commit"
+  "$lint" "$commit" < /dev/null
+  # 2 means the tools could not be set up, for example without internet
+  [ $? -eq 1 ] && exit 1
+done
+exit 0

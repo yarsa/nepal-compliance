@@ -163,7 +163,7 @@ def apply_customer_tds(doc, method=None):
     limit = flt(frappe.get_cached_doc("Nepal Compliance Settings").get("max_short_payment_write_off"))
     if limit and amount > limit:
         frappe.throw(
-            _("Short payment of {0} is more than the Maximum Short Payment Write Off of {1} in Nepal Compliance Settings").format(
+            _("Short payment {0} is above the limit of {1}").format(
                 fmt_money(amount, currency=company.default_currency), fmt_money(limit, currency=company.default_currency)
             )
         )

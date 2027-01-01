@@ -112,7 +112,7 @@ def get_manual_sales_invoice_name(doc):
     allowed, _required = _manual_sales_invoice_settings(doc.company)
     if not allowed:
         frappe.throw(
-            _("Manual Sales Invoice numbering is not enabled for Company {0}. Enable <b>Allow Manual Sales Invoice Number</b> on that company's row in Nepal Compliance Settings, or clear the <b>Manual Invoice No</b> field.").format(
+            _("Manual invoice numbers are off for {0}. Turn them on in Nepal Compliance Settings.").format(
                 frappe.bold(doc.company)
             ),
             title=_("Manual Numbering Disabled"),
@@ -167,7 +167,7 @@ def validate_manual_sales_invoice_name(doc, method):
         # the invoice keeps its manual name.
         if manual_no != stored:
             frappe.throw(
-                _("<b>Manual Invoice No</b> is the invoice number and cannot be changed or cleared after the invoice is created. It must stay {0}.").format(
+                _("<b>Manual Invoice No</b> can't be changed from {0}").format(
                     frappe.bold(stored)
                 ),
                 title=_("Manual Invoice No Locked"),
@@ -176,7 +176,7 @@ def validate_manual_sales_invoice_name(doc, method):
 
     if manual_no and manual_no != doc.name:
         frappe.throw(
-            _("<b>Manual Invoice No</b> cannot be added to an existing invoice, because it is the invoice number. Create a new invoice with the hand bill number instead."),
+            _("Create a new invoice to use a <b>Manual Invoice No</b>"),
             title=_("Manual Invoice No Locked"),
         )
 
@@ -191,7 +191,7 @@ def require_manual_sales_invoice_attachment(doc, method):
         return
 
     if not doc.get("attach_sales_invoice"):
-        frappe.throw(_("<b>Attach Sales Invoice</b> is mandatory before submitting a Sales Invoice with a manual invoice number. Please attach the hand bill document."))
+        frappe.throw(_("Attach the hand bill in <b>Attach Sales Invoice</b>"))
 
 
 def set_signed_by(doc, method=None):
@@ -285,7 +285,7 @@ def bill_no_required(doc, method):
         return
     
     if not doc.get("bill_no") or not str(doc.bill_no).strip():
-        frappe.throw(_("<b>Supplier Invoice No</b> is mandatory before submitting a Purchase Invoice. This is required for auditing."))
+        frappe.throw(_("Enter the <b>Supplier Invoice No</b>"))
 
 def check_app_permission():
     if frappe.session.user == "Administrator":
@@ -308,8 +308,7 @@ def apply_pan_bill_vat_override(doc):
     if not vat_account:
         frappe.throw(
             _(
-                "Purchase VAT Account is required in Nepal Compliance Settings "
-                "before a PAN/Abbreviated Bill can suppress VAT."
+                "Set the Purchase VAT Account in Nepal Compliance Settings"
             ),
             title=_("Purchase VAT Account Not Configured"),
         )
@@ -488,7 +487,7 @@ def get_or_create_vat_exempt_template(company, vat_account, side):
             or template.taxes[0].tax_type != vat_account
             or flt(template.taxes[0].tax_rate) != 0
         ):
-            template.taxes = [{"tax_type": vat_account, "tax_rate": 0}]
+            template.set("taxes", [{"tax_type": vat_account, "tax_rate": 0}])
             template.save(ignore_permissions=True)
         return template.name or existing[0]
 
@@ -509,7 +508,7 @@ def apply_vat_exemption_for_nontaxable_items(doc, method):
     vat_account = get_configured_vat_accounts().get(doc.company, {}).get(side)
     if not vat_account:
         frappe.msgprint(
-            _("Some items are marked as non-taxable, but no {0} VAT account is configured for company {1}. VAT will still be charged on them. Please set the account under {2}.").format(
+            _("VAT is still charged on non-taxable items. Set the {0} VAT account for {1} in {2}.").format(
                 _("Sales") if side == "sales" else _("Purchase"),
                 frappe.bold(doc.company),
                 get_link_to_form("Nepal Compliance Settings", "Nepal Compliance Settings", _("Nepal Compliance Settings > IRD VAT Accounts")),
@@ -541,7 +540,7 @@ def require_purchase_invoice_attachment(doc, method):
         return
 
     if not doc.get("attach_purchase_invoice"):
-        frappe.throw(_("<b>Attach Purchase Invoice</b> is mandatory before submitting a Purchase Invoice. Please attach the supplier's invoice document."))
+        frappe.throw(_("Attach the supplier's bill in <b>Attach Purchase Invoice</b>"))
 
 def validate_duplicate_bill_no(doc, method):
     if doc.doctype != "Purchase Invoice":
@@ -598,7 +597,7 @@ def validate_duplicate_bill_no(doc, method):
                 title=_("Duplicate Bill Number")
             )
             frappe.throw(
-                _("Duplicate Bill Number '{0}' not allowed for supplier '{1}' in fiscal year '{2}'. Please check invoice {3}.").format(
+                _("Bill {0} from {1} already exists in {2}: {3}").format(
                     doc.bill_no, supplier_name, fiscal_year.name, inv.name
                 )
             )
@@ -790,7 +789,7 @@ def get_vat_breakup(invoice_doctype, invoice_company_map):
     missing = sorted({c for c in invoice_company_map.values() if c and not configured.get(c, {}).get(side)})
     if missing:
         frappe.msgprint(
-            _("VAT account is not configured for the following companies: {0}. VAT amounts will be shown as 0 in this report. Please set the {1} VAT Account under {2}.").format(
+            _("VAT shows as 0 for {0}. Set the {1} VAT Account in {2}.").format(
                 ", ".join(frappe.bold(c) for c in missing),
                 _("Sales") if is_sales else _("Purchase"),
                 get_link_to_form("Nepal Compliance Settings", "Nepal Compliance Settings", _("Nepal Compliance Settings > IRD VAT Accounts")),

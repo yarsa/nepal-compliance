@@ -127,11 +127,11 @@ const is_fresh = (frm) => !frm.doc.sync_tool_last_seen;
 // one word for the whole set-up, then the sentence behind it
 function hero_state(frm, data) {
     if (!frm.doc.enabled) {
-        return { tone: "gray", icon: "lock", title: __("Turned off"), line: __("Punches from the sync tool are refused. Devices and punch logs are kept.") };
+        return { tone: "gray", icon: "lock", title: __("Turned off"), line: __("Punches are refused") };
     }
     if (!data) return { tone: "gray", icon: "scan", title: __("Biometric Attendance"), line: __("Loading...") };
     if (is_fresh(frm)) {
-        return { tone: "gray", icon: "scan", title: __("Not set up yet"), line: __("Three steps below, and punches start turning into check-ins.") };
+        return { tone: "gray", icon: "scan", title: __("Not set up yet"), line: __("Complete the steps below") };
     }
     const parts = [];
     if (data.not_syncing) parts.push(__("{0} of {1} devices stopped syncing", [data.not_syncing, data.active]));
@@ -275,13 +275,13 @@ function setup_steps(frm, data) {
             key: "user",
             done: !!frm.doc.api_user,
             title: __("Pick the API user"),
-            meta: __("The sync tool signs in as this user. It needs the Biometric Sync Tool role."),
+            meta: __("Needs the Biometric Sync Tool role"),
         },
         {
             key: "config",
             done: false,
             title: __("Copy the config to the sync tool computer"),
-            meta: __("Save it as local_config.ini next to biometric_sync.py, then start biometric_sync.py on the office network."),
+            meta: __("Save as local_config.ini, then start the sync tool"),
         },
         {
             key: "device",
@@ -289,7 +289,7 @@ function setup_steps(frm, data) {
             title: __("Add your first device"),
             meta: data.devices.length
                 ? __("{0} added. The sync tool reads them from here.", [data.devices.length])
-                : __("One for each device on the office network. The sync tool reads them from here."),
+                : __("One per device"),
         },
     ];
 }
@@ -303,7 +303,7 @@ function issue_list(frm, data) {
             area: "Sync Tool",
             color: "red",
             title: __("Sync tool silent since {0}", [frappe.datetime.str_to_user(frm.doc.sync_tool_last_seen, false, true)]),
-            meta: __("Check that the computer running biometric_sync.py is on and on the office network."),
+            meta: __("Check the sync tool computer"),
         });
     }
     for (const d of data.troubled) {
@@ -405,7 +405,7 @@ function render_issues(frm, data) {
                   <div class="nc-bio-issue-action"></div>
               </li>`)
               .join("")}</ul>`
-        : `<div class="nc-bio-clear">${dot("green")}${__("Nothing needs a look. Every device is syncing and every punch found its employee.")}</div>`;
+        : `<div class="nc-bio-clear">${dot("green")}${__("All devices are syncing")}</div>`;
     wrapper.html(`<div class="nc-bio-head"><h4>${__("Needs a Look")}</h4>${filter}</div>${body}`);
 
     wrapper.find(".nc-bio-filter button").on("click", (e) => {
@@ -550,7 +550,7 @@ function render_setup(frm, data) {
             <li><span class="nc-bio-sheet-label">${__("Last Report")}</span>
                 <div class="nc-bio-sheet-value ${data.stale ? "nc-bio-sheet-value--bad" : ""}">${last_seen ? esc(frappe.datetime.str_to_user(last_seen.replace("T", " ").slice(0, 19))) : esc(__("Never"))}</div></li>
             <li><span class="nc-bio-sheet-label">${__("Keep Logs For")}</span>
-                <div class="nc-bio-sheet-value nc-bio-retention" data-row="retention" title="${esc(__("Processed and Duplicate punch logs older than this are deleted every night; their check-ins stay. 0 keeps every log."))}"><span class="text-muted small">${__("days")}</span></div></li>
+                <div class="nc-bio-sheet-value nc-bio-retention" data-row="retention" title="${esc(__("0 keeps all logs"))}"><span class="text-muted small">${__("days")}</span></div></li>
         </ul>`);
     wrapper.find('[data-row="user"]').append(api_user);
     wrapper.find('[data-row="retention"]').prepend(retention);
@@ -609,7 +609,7 @@ function map_employee(frm, unmapped, employee) {
         const current = message.attendance_device_id;
         if (current && current !== unmapped.device_user_id) {
             frappe.confirm(
-                __("{0} already has Attendance Device ID {1}. Replace it with {2}? Punches from {1} then stop matching them.", [
+                __("Replace device ID {1} with {2} for {0}?", [
                     message.employee_name,
                     current,
                     unmapped.device_user_id,
@@ -637,7 +637,7 @@ function create_api_user(frm) {
                 label: __("Email"),
                 reqd: 1,
                 description: __(
-                    "A new user only for the sync tool. It gets only the Biometric Sync Tool role and a new API Key and API Secret. To use a user you already have, select it in API User instead."
+                    "Creates a user with only the sync role"
                 ),
             },
         ],
@@ -666,7 +666,7 @@ function show_sync_tool_config(frm) {
 function new_keys() {
     frappe.confirm(
         __(
-            "Generate a new API Key and API Secret for this user? The old secret stops working, so the sync tool or anything else using it stops syncing until you update its config."
+            "Generate new keys? The sync stops until its config is updated."
         ),
         () =>
             frappe
@@ -675,15 +675,18 @@ function new_keys() {
     );
 }
 
-function show_config({ config }) {
+function show_config({ config, secret_hidden }) {
+    const hidden_note = secret_hidden
+        ? `<p>${__("Keep your current API Secret, or generate new keys")}</p>`
+        : "";
     const note = __(
-        "Save this as local_config.ini next to biometric_sync.py. Keep it private: it holds the API Secret. The sync tool gets the devices and their IPs from this site."
+        "Save as local_config.ini. Keep it private."
     );
     const dialog = new frappe.ui.Dialog({
         title: __("Sync Tool Config"),
         size: "large",
         fields: [
-            { fieldtype: "HTML", options: `<p>${note}</p>` },
+            { fieldtype: "HTML", options: `<p>${note}</p>${hidden_note}` },
             { fieldname: "config", fieldtype: "Code", read_only: 1, default: config },
         ],
         primary_action_label: __("Copy"),

@@ -229,6 +229,27 @@ bench --site tests.localhost run-tests --app nepal_compliance
 
 ---
 
+## 4. Linter
+
+Runs the same checks as the **Frappe Linter** workflow on GitHub: Frappe's Semgrep rules and the spell check. The first run downloads the tools to `~/.cache/nepal-compliance-lint`. Run these commands inside the app folder.
+
+```bash
+cd ~/frappe-bench/apps/nepal_compliance
+scripts/lint.sh
+```
+
+It checks all your files, including uncommitted ones. To check one commit, add it: `scripts/lint.sh HEAD`.
+
+### 4.1 Check automatically before every push
+
+```bash
+ln -s ../../scripts/pre-push .git/hooks/pre-push
+```
+
+A push with problems is stopped. To push anyway, use `git push --no-verify`.
+
+---
+
 # Next
 * [Manual Install - Nepal Compliance](/docs/manual-install.md)
 * [Docker Install - Nepal Compliance](/docs/docker-install.md)

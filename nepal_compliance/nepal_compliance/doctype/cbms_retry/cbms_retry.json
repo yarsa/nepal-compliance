@@ -29,7 +29,7 @@
    "read_only": 1
   },
   {
-   "description": "Blank when it is not sent again on a schedule.",
+   "description": "Blank if not scheduled",
    "fieldname": "retry_at",
    "fieldtype": "Datetime",
    "in_list_view": 1,
@@ -39,7 +39,7 @@
   },
   {
    "default": "0",
-   "description": "IRD got the bill but gave no clear answer.",
+   "description": "No clear answer from IRD",
    "fieldname": "may_be_saved",
    "fieldtype": "Check",
    "in_list_view": 1,
@@ -50,7 +50,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 16:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "CBMS Retry",

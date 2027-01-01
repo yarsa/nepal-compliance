@@ -45,7 +45,7 @@ def _excise_total(rows, items, base):
         charge_type = tax.get("charge_type")
         if charge_type not in SUPPORTED_CHARGE_TYPES:
             frappe.throw(
-                _("Excise row {0} uses charge type {1}, which cannot be added to the item rates. Use Actual, On Net Total or On Item Quantity.").format(
+                _("Excise row {0}: use Actual, On Net Total or On Item Quantity").format(
                     tax.idx, frappe.bold(charge_type)
                 ),
                 title=_("Unsupported Excise Charge Type"),
@@ -106,7 +106,7 @@ def fold_excise_into_item_rate(doc, method):
     if any(tax.get("included_in_print_rate") for tax in excise_rows):
         # The folding maths assumes the item price excludes excise.
         frappe.throw(
-            _("Excise that is included in the item price cannot be added to the item rates. Turn on Record Excise Separately for Company {0}, or use a tax template whose price excludes tax.").format(
+            _("Turn on Record Excise Separately for {0}, or use a template whose price excludes tax").format(
                 frappe.bold(doc.company)
             ),
             title=_("Inclusive Excise Not Supported"),

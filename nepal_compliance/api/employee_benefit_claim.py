@@ -4,6 +4,8 @@ from frappe.utils import getdate, flt
 from datetime import date
 from typing import Union, Optional
 
+from nepal_compliance.minimum_wage import get_minimum_basic
+
 @frappe.whitelist()
 def get_max_amount_eligible(employee: str, claim_date: Optional[Union[str, date]]) -> float:
     if not employee:
@@ -59,8 +61,9 @@ def max_amount_eligible(employee, claim_date):
     if months_worked < 0:
         months_worked = 0
 
+    basic_salary = flt(max(base_salary * 0.6, base_salary_sal_str, get_minimum_basic(emp, claim_date)))
     if months_worked >= 12:
-        return flt(max(base_salary * 0.6, base_salary_sal_str))
+        return basic_salary
     else:
-        per_month = flt(max((base_salary * 0.6), base_salary_sal_str) / 12.0)
+        per_month = basic_salary / 12.0
         return flt(per_month * months_worked)

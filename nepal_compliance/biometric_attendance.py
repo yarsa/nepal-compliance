@@ -5,7 +5,7 @@ from frappe import _
 from frappe.core.doctype.user.user import generate_keys
 from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
 from frappe.utils import add_days, cint, flt, format_datetime, get_datetime, get_url, now, now_datetime, nowdate, strip_html
-from frappe.utils.password import get_decrypted_password
+from frappe.utils.password import Auth, get_decrypted_password
 from frappe.utils.user import get_users_with_role
 
 MAX_PUNCHES = 1000
@@ -162,8 +162,7 @@ def check_serial_number(device, serial_number):
         if device.serial_number:
             frappe.throw(
                 _(
-                    "The sync tool couldn't read the serial number of Attendance Device {0}, so its punches weren't saved. "
-                    "It tries again on the next sync."
+                    "Serial number of {0} not read. It tries again on the next sync."
                 ).format(device.name),
                 title=_("Serial Number Not Read"),
             )
@@ -173,8 +172,7 @@ def check_serial_number(device, serial_number):
     elif device.serial_number != serial_number:
         frappe.throw(
             _(
-                "Attendance Device {0} belongs to the device with serial number {1}, but these punches came from {2}. "
-                "Check the IP of Attendance Device {0}. If the device was replaced, clear its Serial Number."
+                "{0} has serial number {1}, but these punches came from {2}. Check its IP."
             ).format(device.name, device.serial_number, serial_number),
             title=_("Wrong Device"),
         )
@@ -443,10 +441,22 @@ def get_sync_tool_config(new_keys: bool | int = 0) -> dict:
     api_secret = None
     if not cint(new_keys) and frappe.db.get_value("User", user, "api_key"):
         api_secret = get_decrypted_password("User", user, "api_secret", raise_exception=False)
+        if not api_secret and has_hashed_secret(user):
+            return {"config": sync_tool_config(user, _("the one in your current file")), "secret_hidden": 1}
     if not api_secret:
         # new keys replace the secret, so anything else signed in as this user stops working
         api_secret = generate_keys(user)["api_secret"]
     return {"config": sync_tool_config(user, api_secret)}
+
+
+def has_hashed_secret(user):
+    """Frappe 15.133 and later keep only a hash, so an existing secret can't be shown again."""
+    return bool(
+        frappe.qb.from_(Auth)
+        .select(Auth.name)
+        .where((Auth.doctype == "User") & (Auth.name == user) & (Auth.fieldname == "api_secret") & (Auth.encrypted == 0))
+        .run()
+    )
 
 
 def sync_tool_config(user, api_secret):

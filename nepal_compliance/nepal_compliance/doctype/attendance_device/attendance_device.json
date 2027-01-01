@@ -37,7 +37,7 @@
    "reqd": 1,
    "unique": 1,
    "set_only_once": 1,
-   "description": "The number set on the device under Comm. or PC Connection settings, e.g. 1. Every device needs its own number.",
+   "description": "Number set on the device, e.g. 1",
    "no_copy": 1
   },
   {
@@ -55,8 +55,7 @@
    "label": "Company",
    "options": "Company",
    "reqd": 1,
-   "remember_last_selected_value": 1,
-   "description": "HR users limited to a company see only that company's devices, punches and alerts."
+   "remember_last_selected_value": 1
   },
   {
    "default": "1",
@@ -97,7 +96,6 @@
   },
   {
    "depends_on": "last_error",
-   "description": "What the sync tool saw the last time it couldn't read this device. Cleared by the next good sync.",
    "fieldname": "last_error",
    "fieldtype": "Small Text",
    "label": "Last Error",
@@ -108,14 +106,13 @@
    "fieldname": "serial_number",
    "fieldtype": "Data",
    "label": "Serial Number",
-   "description": "Filled in from the device on its first sync. Syncs from a device with a different serial number are refused. Clear it after replacing the device.",
+   "description": "Clear after replacing the device",
    "no_copy": 1
   },
   {
    "fieldname": "connection_section",
    "fieldtype": "Section Break",
-   "label": "Connection",
-   "description": "The sync tool reads these each time it runs, so changes here need no change on the sync tool's computer."
+   "label": "Connection"
   },
   {
    "fieldname": "ip",
@@ -123,7 +120,7 @@
    "label": "IP",
    "reqd": 1,
    "in_list_view": 1,
-   "description": "The device's IP on the office network, e.g. 192.168.1.201. Give the device a static IP."
+   "description": "Static IP, e.g. 192.168.1.201"
   },
   {
    "default": "4370",
@@ -140,14 +137,14 @@
    "fieldname": "comm_key",
    "fieldtype": "Password",
    "label": "Comm Key",
-   "description": "The device's Comm Key, set under PC Connection. Leave empty if it is 0."
+   "description": "Blank if 0"
   },
   {
    "fieldname": "punch_direction",
    "fieldtype": "Select",
    "label": "Punch Direction",
    "options": "\nAuto\nIN\nOUT",
-   "description": "Auto uses the IN or OUT key staff press. IN or OUT marks every punch on this device that way, e.g. for an entry or exit device. Leave empty to pair check-ins by time."
+   "description": "Blank pairs punches by time"
   },
   {
    "fieldname": "rules_section",
@@ -160,7 +157,7 @@
    "fieldtype": "Int",
    "label": "Ignore Repeat Punches Within (Seconds)",
    "non_negative": 1,
-   "description": "A punch by the same employee this close to an existing check-in is kept as Duplicate instead of creating another check-in."
+   "description": "Repeats are saved as Duplicate"
   },
   {
    "default": "60",
@@ -168,7 +165,7 @@
    "fieldtype": "Int",
    "label": "Alert After (Minutes)",
    "non_negative": 1,
-   "description": "Notify HR Managers when this device has not synced for this long. 0 turns the alert off, and the device shows Not Syncing after 60 minutes."
+   "description": "0 turns the alert off"
   },
   {
    "fieldname": "column_break_rules",
@@ -179,7 +176,7 @@
    "fieldtype": "Float",
    "label": "Latitude",
    "precision": "6",
-   "description": "Needed when Allow Geolocation Tracking is on in HR Settings."
+   "description": "Needed for geolocation tracking"
   },
   {
    "fieldname": "longitude",
@@ -197,11 +194,11 @@
    "fieldtype": "Table",
    "label": "Shift Types",
    "options": "Attendance Device Shift Type",
-   "description": "Auto attendance for these shifts waits until every linked device has synced past the shift's end."
+   "description": "Auto attendance waits for this device"
   }
  ],
  "links": [],
- "modified": "2026-12-16 12:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Nepal Compliance",
  "name": "Attendance Device",

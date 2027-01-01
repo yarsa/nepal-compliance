@@ -84,7 +84,7 @@ frappe.provide("nepal_compliance.home");
 			this.charts.forEach((chart) => chart.destroy());
 			this.charts = [];
 			this.targets = [];
-			if (data.empty) return this.body.html(`<div class="nc-home-empty">${__("Set a default company and add a fiscal year that covers today to see figures here.")}</div>`);
+			if (data.empty) return this.body.html(`<div class="nc-home-empty">${__("Set a default company and a current fiscal year")}</div>`);
 			const cards = [...data.cards];
 			const sync = data.attention.sync;
 			if (data.vat_return && sync) {

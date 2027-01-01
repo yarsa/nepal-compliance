@@ -98,7 +98,7 @@ nepal_compliance._warn_ird_date_unavailable = function () {
 	frappe.msgprint({
 		title: __("Nepali Date Unavailable"),
 		indicator: "orange",
-		message: __("The report is available, but Nepali date defaults could not be loaded. Select a fiscal year or reload after the date assets are available."),
+		message: __("Select a fiscal year, or reload the page"),
 	});
 };
 

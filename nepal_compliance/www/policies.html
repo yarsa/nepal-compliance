@@ -1,0 +1,44 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ _("Policies & Notices") }}{% endblock %}
+
+{% macro link(doc, label, meta="", note="") %}
+<a class="nc-policy" href="{{ doc.file | urlencode if doc.file else doc.source_url | e }}" target="_blank" rel="noopener">
+	<span>{{ label | e }}</span>
+	{% if meta %}<small class="text-muted">{{ meta | e }}</small>{% endif %}
+	{% if not doc.file %}<small class="text-muted">{{ _("Not on this site yet") }}</small>{% endif %}
+	{% if note %}<small class="text-muted">{{ note | e }}</small>{% endif %}
+</a>
+{% endmacro %}
+
+{% block page_content %}
+<style>
+	.nc-policies-page { max-width: 640px; margin: 0 auto; }
+	.nc-policy { display: block; padding: 14px 16px; margin-bottom: 8px; border: 1px solid var(--border-color); border-radius: 8px; color: inherit; overflow-wrap: anywhere; }
+	.nc-policy small { display: block; }
+	.nc-policies-page details { margin: 0 0 12px 16px; }
+	.nc-policies-page summary { padding: 8px 0; }
+</style>
+<div class="nc-policies-page">
+	<h3>{{ _("Policies & Notices") }}</h3>
+	{% for heading, documents in sections.items() %}
+	<h5 class="mt-5 mb-3">{{ heading | e }}</h5>
+	{% for doc in documents %}
+	{{ link(doc, doc.title, _("Applies from {0}").format(doc.applies_from_label), doc.note) }}
+	{% if doc.versions %}
+	<details>
+		<summary>{{ _("Other versions ({0})").format(doc.versions | length) }}</summary>
+		{% for version in doc.versions %}
+		{{ link(version, _("Applies from {0}").format(version.applies_from_label)) }}
+		{% endfor %}
+	</details>
+	{% endif %}
+	{% if doc.source_url %}
+	<p class="small"><a href="{{ doc.source_url | e }}" target="_blank" rel="noopener noreferrer">{{ _("View on Government Site") }}</a></p>
+	{% endif %}
+	{% endfor %}
+	{% else %}
+	<p class="text-muted">{{ _("No documents yet.") }}</p>
+	{% endfor %}
+</div>
+{% endblock %}
