@@ -61,14 +61,14 @@ class TestAttachInvoicePdf(unittest.TestCase):
              patch.object(frappe, "bold", side_effect=str), \
              patch.object(frappe, "log_error"), \
              patch.object(frappe, "msgprint") as msgprint, \
-             patch.object(invoice_pdf, "DocTags") as tags:
+             patch.object(invoice_pdf, "_add_not_attached_tag") as add_tag:
             invoice_pdf.attach_invoice_pdf(doc, "on_change")
-        return SimpleNamespace(doc=doc, db=db, files=files, get_print=get_print, tags=tags.return_value,
+        return SimpleNamespace(doc=doc, db=db, files=files, get_print=get_print, add_tag=add_tag,
                                msgprint=msgprint)
 
     def assertTagged(self, run):
         run.doc.db_set.assert_not_called()
-        run.tags.add.assert_called_once_with(run.doc.name, "Invoice PDF Not Attached")
+        run.add_tag.assert_called_once_with(run.doc)
 
     def test_vat_company_gets_each_copy_in_its_own_field(self):
         run = self._attach()
@@ -120,7 +120,7 @@ class TestAttachInvoicePdf(unittest.TestCase):
         run.doc.db_set.assert_called_once_with(
             {"tax_invoice_attachment": "/private/files/SINV-082-083-0001-credit-note.pdf"}, update_modified=False
         )
-        run.tags.add.assert_not_called()
+        run.add_tag.assert_not_called()
 
     def test_vat_credit_note_skips_only_when_its_tax_invoice_is_attached(self):
         run = self._attach(rendered=_pdf(["CREDIT NOTE"]), is_return=1, invoice_attachment="/private/files/x.pdf")
@@ -155,7 +155,7 @@ class TestAttachInvoicePdf(unittest.TestCase):
         ):
             run = self._attach(**kwargs)
             run.get_print.assert_not_called()
-            run.tags.add.assert_not_called()
+            run.add_tag.assert_not_called()
 
 
 class TestClearNotAttachedTag(unittest.TestCase):
