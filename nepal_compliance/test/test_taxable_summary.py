@@ -93,6 +93,39 @@ class TestTaxableSummaryCalculation(unittest.TestCase):
         self.assertFalse(check["has_vat_mismatch"])
         self.assertTrue(check["vat_on_added_taxes"])
 
+    @patch("nepal_compliance.utils.get_configured_vat_accounts")
+    def test_previous_row_vat_keeps_the_invoice_currency(self, configured):
+        configured.return_value = {"ACME": {"sales": "VAT Payable"}}
+        # USD 1,000 + 10% service charge + 13% VAT on both, at 143.50
+        invoice = frappe._dict(
+            doctype="Sales Invoice",
+            company="ACME",
+            currency="USD",
+            conversion_rate=143.5,
+            grand_total=1243,
+            items=[frappe._dict(item_code="Room", net_amount=1000)],
+            taxes=[
+                frappe._dict(
+                    account_head="Service Charge",
+                    charge_type="On Net Total",
+                    tax_amount_after_discount_amount=100,
+                    item_wise_tax_detail={"Room": [10, 14350]},
+                ),
+                frappe._dict(
+                    account_head="VAT Payable",
+                    charge_type="On Previous Row Total",
+                    tax_amount_after_discount_amount=143,
+                    # ERPNext keeps the per-item tax in the company currency
+                    item_wise_tax_detail={"Room": [13, 20520.5]},
+                ),
+            ],
+        )
+
+        check = utils.set_taxable_amounts(invoice, None, consider_is_non_taxable_item=True)
+
+        self.assertEqual(invoice.taxable_amount, 1100)
+        self.assertFalse(check["has_vat_mismatch"])
+
     @patch("nepal_compliance.excise._company_excise_config")
     @patch("nepal_compliance.utils.get_configured_vat_accounts")
     def test_licensed_excise_row_fills_the_excise_amount(self, configured, excise_config):

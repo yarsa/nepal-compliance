@@ -633,7 +633,9 @@ def set_taxable_amounts(doc, method, consider_is_non_taxable_item=False):
                 vat_divisor = 1 + flt(tax.rate) / 100
 
     items = list(doc.get("items") or [])
-    row_vat = distribute_item_vat(items, item_vat)
+    # ERPNext keeps item_wise_tax_detail in the company currency; the summary is in the invoice currency
+    conversion_rate = flt(doc.get("conversion_rate")) or 1
+    row_vat = [vat / conversion_rate for vat in distribute_item_vat(items, item_vat)]
     include_added_taxes = vat_charged_on_added_taxes(doc, vat_account)
 
     taxable_amount = non_taxable_amount = taxable_discount = tds_taxable_amount = 0.0

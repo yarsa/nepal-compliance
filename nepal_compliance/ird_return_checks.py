@@ -110,9 +110,11 @@ def _item_vat(doctype, docs, items):
     for name, invoice_items in items.items():
         vat_map = (breakup.get(name) or {}).get("item_vat") or {}
         allocated = distribute_item_vat(invoice_items, vat_map)
+        # the VAT map is in the company currency; the fields it is compared with are in the invoice currency
+        rate = flt(docs[name].get("conversion_rate")) or 1
         result.update(
             {
-                (name, row.name): amount
+                (name, row.name): amount / rate
                 for row, amount in zip(invoice_items, allocated, strict=True)
             }
         )
